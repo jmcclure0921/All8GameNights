@@ -30,7 +30,8 @@ Open the Vite URL printed in the terminal. To scan the QR code from a phone, ope
 10. Apply an admin adjustment with a reason; verify it appears in the breakdown as an admin action. From the player device, confirm there is no score control, and that a direct request to the removed score endpoint is rejected.
 11. Complete the tournament. Verify further check-ins, event changes, and adjustments are rejected.
 12. Open the Hall of Fame. Verify the tournament, the all-time table, and records by event type. Verify tournaments completed before this feature still appear and their names are offered at check-in.
-13. Create a second tournament and scan from the first player device; verify the one-tap "welcome back" check-in.
+13. Open the display link from the admin screen in another window. Verify the lobby shows the QR code, roster, and standings; that it switches to the event's display screen when an event starts and back when it finishes, with no controls; and that it shows final results after completion.
+14. Create a second tournament and scan from the first player device; verify the one-tap "welcome back" check-in.
 
 Run automated checks:
 

@@ -135,6 +135,25 @@ As a maintainer, I want to add a new event type by providing only that event's o
 2. **Given** an event type is removed from the available list, **When** an admin adds events, **Then** it is no longer offered, and past results from that event type remain in standings and the Hall of Fame.
 3. **Given** two different event types ship with this feature, **When** both are run in one tournament, **Then** both contribute scores through the same scoring record.
 
+---
+
+### User Story 8 - Present the tournament on a shared screen (Priority: P2)
+
+As an admin, I want a display mode for the TV everyone is watching, so the room sees the current event's main screen (for example a Jeopardy board), the standings, and the code to join, without any controls or private information.
+
+**Why this priority**: Events like Jeopardy are played around one shared screen while the admin runs them from another device and players answer from their phones. The first two event types are usable without it, so it follows the foundations.
+
+**Independent Test**: Open a tournament in display mode on a second screen, run an event from the admin device, and verify the display follows along with a large-format view, shows no controls, and never shows admin-only information.
+
+**Acceptance Scenarios**:
+
+1. **Given** a tournament, **When** the admin opens the display link on the shared screen, **Then** it shows the tournament in display mode without requiring check-in or admin access.
+2. **Given** display mode and no running event, **When** the tournament is waiting, **Then** the display shows the join code to scan, who has checked in, and the current standings.
+3. **Given** display mode, **When** an event starts, progresses, or finishes, **Then** the display switches to that event's display screen and follows it without anyone touching the shared screen.
+4. **Given** an event with admin-only or player-private information, **When** it is shown in display mode, **Then** that information does not appear and is not delivered to the display device.
+5. **Given** display mode, **When** the tournament is completed, **Then** the display shows the final standings and winners.
+6. **Given** display mode, **When** viewed from across a room, **Then** text and scores are sized for distance and no interactive controls are shown.
+
 ### Edge Cases
 
 - Two devices try to claim the same profile at nearly the same time; exactly one succeeds and the other is told the profile is already checked in.
@@ -148,6 +167,8 @@ As a maintainer, I want to add a new event type by providing only that event's o
 - Two event actions arrive at the same moment, such as two players answering together; both are processed in a definite order and neither is lost or applied twice.
 - A device loses connection during an event; when it reconnects it shows the current authoritative state for its role.
 - Only one event runs at a time; the admin cannot start a second event until the current one is finished or cancelled.
+- The shared screen loses connection or is reloaded; display mode resumes on the current state without anyone signing in again.
+- Several displays are opened for one tournament; all show the same thing.
 - A scanned code refers to a tournament that is completed or does not exist; the person sees a clear message and a way to the Hall of Fame.
 
 ## Requirements _(mandatory)_
@@ -177,7 +198,7 @@ As a maintainer, I want to add a new event type by providing only that event's o
 - **FR-016**: Teams MUST belong to a single event; a player's team in one event MUST NOT affect any other event.
 - **FR-017**: At most one event in a tournament MAY be running at a time.
 - **FR-018**: Finishing an event MUST output a score for each player in that event and MUST make the event unchangeable. Cancelling an event MUST record no scores.
-- **FR-019**: Each event type MUST provide an admin screen and a player screen; viewers who are neither MUST receive a read-only view.
+- **FR-019**: Each event type MUST provide an admin screen, a player screen, and a display screen for the shared screen; viewers who are none of these MUST receive a read-only view.
 - **FR-020**: Information an event marks as admin-only or private to one player MUST NOT be delivered to any other viewer's device.
 - **FR-021**: Actions within an event MUST be accepted only from the admin or from a checked-in player in that event, as that event's rules allow, and MUST be applied in a definite order without loss or duplication.
 - **FR-022**: The existing timed-challenge activity MUST be available as an event type that preserves its current behavior: unique challenge draws per player within the event, one unfinished challenge per player, and independent start, pause, resume, reset, and finish timer controls.
@@ -205,6 +226,12 @@ As a maintainer, I want to add a new event type by providing only that event's o
 - **FR-035**: The Hall of Fame MUST show top performers per event type.
 - **FR-036**: Results recorded before this feature MUST be preserved; each distinct historic player name MUST become a profile that can be picked at check-in, and historic scores MUST count toward that profile's statistics.
 
+**Display mode**
+
+- **FR-037**: The system MUST offer a display mode for a shared screen, reachable from a link the admin can open or copy, that needs neither check-in nor admin access.
+- **FR-038**: Display mode MUST show the join code, checked-in players, and standings when no event is running; the running event's display screen while one is running; and final standings and winners when the tournament is completed. It MUST follow these changes automatically.
+- **FR-039**: Display mode MUST show no controls, MUST be legible from a distance, and MUST receive only information that every person in the room may see.
+
 ### Key Entities
 
 - **Profile**: A person known to the group across tournaments; has a display name and accumulated history.
@@ -229,6 +256,7 @@ As a maintainer, I want to add a new event type by providing only that event's o
 - **SC-007**: Admin-only event information is absent from what player and spectator devices receive in 100% of tested cases.
 - **SC-008**: 95% of accepted event actions and score changes appear on connected devices within one second.
 - **SC-009**: The second event type delivered with this feature is added without modifying the first event type or the shared scoring, check-in, and Hall of Fame behavior.
+- **SC-011**: With display mode open, the shared screen reflects each event change within one second for 95% of changes, with no interaction on that screen for the whole tournament.
 - **SC-010**: All results recorded before this feature remain visible in the Hall of Fame after the change.
 
 ## Assumptions
@@ -241,6 +269,7 @@ As a maintainer, I want to add a new event type by providing only that event's o
 - How a team result becomes per-player scores, and how a late player is placed on a team, are decided by each event type. For the two event types in this feature, each team member receives the team's points and a late player joins the smallest team.
 - Events hold their own provisional scores while running; points reach the tournament standings when the event finishes.
 - Tournament-wide teams from the previous feature are replaced by per-event teams. Team totals are shown within the event they belong to.
+- Display mode is a way of viewing a tournament, not a separate sign-in: anyone with the join code can open it. Sound effects and animations for specific events are left to each event type.
 - Richer event types such as a quiz, Jeopardy, or bingo are follow-on features built on this contract and are out of scope here.
 - Merging duplicate profiles is out of scope for this feature.
 - The existing six-digit join code, admin capability, rate limits, and live-update behavior are reused.

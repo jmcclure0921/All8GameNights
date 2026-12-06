@@ -9,7 +9,7 @@
 ## Format: `[ID] [P?] [Story] Description`
 
 - **[P]**: Can run in parallel (different files, no dependencies)
-- **[Story]**: The user story the task belongs to (US1-US7)
+- **[Story]**: The user story the task belongs to (US1-US8)
 
 ## Phase 1: Setup
 
@@ -108,7 +108,7 @@
 - [ ] T036 [US2] Add `supabase/functions/game-nights/events.ts` with the event endpoints from contracts/tournament-api.md; route them in `supabase/functions/game-nights/index.ts`; include events, event types, and the projected `view` in `supabase/functions/game-nights/shared.ts`.
 - [ ] T037 [US2] Remove tournament-wide team handlers (`supabase/functions/game-nights/teams.ts`, `src/features/tournament/TeamControls.tsx`) and their routes; reject completing a tournament while an event is active in `supabase/functions/game-nights/complete.ts`; allow start without a roster in `start.ts`.
 - [ ] T038 [P] [US2] Add the client plugin contract in `src/events/types.ts` and the registry in `src/events/registry.ts`.
-- [ ] T039 [P] [US2] Add the score-round client plugin (`AdminView`, `PlayerView`, `SpectatorView`, `ConfigForm`) in `src/events/score-round/`.
+- [ ] T039 [P] [US2] Add the score-round client plugin (`AdminView`, `PlayerView`, `ConfigForm`) in `src/events/score-round/`.
 - [ ] T040 [US2] Add `src/features/tournament/EventList.tsx` for the admin to add, configure, reorder, delete, start, finish, and cancel events, including player exclusions, team count, late-join toggle, and limit messages.
 - [ ] T041 [US2] Add `src/features/tournament/EventHost.tsx` that selects the plugin component by viewer role and roster membership, supplies `dispatch`, and falls back to a generic card for unknown types; render it from `src/features/tournament/GameNightPage.tsx`.
 
@@ -178,7 +178,29 @@
 
 ---
 
-## Phase 9: User Story 7 - Add a new event type without changing existing ones (Priority: P3)
+## Phase 9: User Story 8 - Present the tournament on a shared screen (Priority: P2)
+
+**Goal**: A display mode for the TV that follows the tournament with no controls and no private information.
+
+**Independent Test**: Open the display link in a second window, run an event from the admin device, and verify the display follows the lobby, event, and final-results states.
+
+### Tests for User Story 8
+
+- [ ] T063 [P] [US8] Add an end-to-end scenario in `tests/e2e/display-mode.spec.ts` that opens display mode without credentials and checks the lobby (QR, roster, standings), the switch to an event's display screen and back, the absence of controls, and final results.
+- [ ] T064 [P] [US8] Extend `tests/unit/event-plugin-contract.test.ts` to assert every registered client plugin provides a `DisplayView`, and `tests/integration/event-projection.test.ts` to assert an uncredentialed snapshot contains no admin-only fields.
+
+### Implementation for User Story 8
+
+- [ ] T065 [US8] Update `src/app/App.tsx` to recognise the display parameter on the join link and render the display shell with no navigation, sending no credentials.
+- [ ] T066 [US8] Add `src/features/display/DisplayShell.tsx` with lobby, running-event, between-event standings, and final-results states, and large-format styles in `src/features/display/display.css`.
+- [ ] T067 [P] [US8] Add `DisplayView` to the score-round and timed-challenge client plugins in `src/events/score-round/` and `src/events/timed-challenge/`; update `src/features/tournament/EventHost.tsx` to select it in display mode and as the spectator fallback.
+- [ ] T068 [US8] Add "Open display" and "Copy display link" controls beside the join code in `src/features/check-in/JoinCode.tsx`.
+
+**Checkpoint**: The room can follow the whole tournament on one shared screen.
+
+---
+
+## Phase 10: User Story 7 - Add a new event type without changing existing ones (Priority: P3)
 
 **Goal**: Prove and document that event types are self-contained.
 
@@ -190,7 +212,7 @@
 
 ---
 
-## Phase 10: Polish & Cross-Cutting Concerns
+## Phase 11: Polish & Cross-Cutting Concerns
 
 - [ ] T059 [P] Update `README.md` for tournaments, check-in, events, scoring, and the deploy-between-nights migration note.
 - [ ] T060 [P] Review mobile layout and accessibility of check-in, player home, and event screens in `src/app/App.css`.
@@ -210,8 +232,9 @@
 - **US4 (Phase 6)**: needs US2 (engine).
 - **US5 (Phase 7)**: needs US1 and US2.
 - **US6 (Phase 8)**: needs Phase 2; richer after US2.
-- **US7 (Phase 9)**: needs US2 and US4 (two plugins to test against).
-- **Polish (Phase 10)**: after the desired stories.
+- **US8 (Phase 9)**: needs US2 and US4 (events to display); the lobby alone needs only US1.
+- **US7 (Phase 10)**: needs US2 and US4 (two plugins to test against).
+- **Polish (Phase 11)**: after the desired stories.
 
 ### Parallel Opportunities
 
@@ -233,6 +256,7 @@ Phases 1-3: players check in by QR and devices are remembered. The existing scor
 3. Phase 5 → events with the score round; tournament-wide teams removed.
 4. Phase 6 → timed challenge as an event; old challenge endpoints removed.
 5. Phases 7-8 → admin as player, Hall of Fame.
-6. Phases 9-10 → contract hardening, docs, polish.
+6. Phase 9 → display mode for the shared screen.
+7. Phases 10-11 → contract hardening, docs, polish.
 
 Each numbered step ends with build, lint, and the relevant test suites passing.

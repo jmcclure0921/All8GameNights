@@ -102,7 +102,8 @@ interface ClientEventPlugin<View = unknown, Config = unknown> {
   key: string;
   AdminView: ComponentType<EventViewProps<View>>;
   PlayerView: ComponentType<EventViewProps<View>>;
-  SpectatorView: ComponentType<EventViewProps<View>>; // read-only
+  DisplayView: ComponentType<EventViewProps<View>>; // shared screen: large format, no controls
+  SpectatorView?: ComponentType<EventViewProps<View>>; // read-only on a phone; defaults to DisplayView // read-only
   ConfigForm?: ComponentType<{ value: Config; onChange(next: Config): void }>;
 }
 
@@ -116,7 +117,13 @@ interface EventViewProps<View> {
 }
 ```
 
-The tournament page picks the component by `viewer.role` and whether the viewer is in the event roster. If the client has no plugin for an event's `typeKey` (type removed or app out of date), a generic read-only card is shown.
+The tournament page picks the component by `viewer.role`, whether the viewer is in the event roster, and whether the app was opened in display mode. If the client has no plugin for an event's `typeKey` (type removed or app out of date), a generic read-only card is shown.
+
+### Display view
+
+- `DisplayView` receives the **viewer** projection: the same data a spectator gets. There is no display-only data, so a plugin's `view` for `role: 'viewer'` must contain everything the shared screen needs (for Jeopardy: the board, the revealed clue, who buzzed, scores) and nothing the room should not see (the answer, until the admin reveals it).
+- `dispatch` is a no-op in display mode; the component must not render controls.
+- Design for a large landscape screen read from a distance. The shell supplies the tournament header and handles the lobby, between-event standings, and final results; the plugin fills the rest.
 
 ## Event types in this feature
 
@@ -126,6 +133,7 @@ The tournament page picks the component by `viewer.role` and whether the viewer 
 - Config: `{ pointsPerCompletedChallenge: number }` (default 0, meaning the admin scores separately).
 - Admin actions: `draw { participantId }`, `timer { participantId, action: start|pause|resume|reset|finish, durationSeconds? }`, `markCompleted { participantId, roundId, completed }`.
 - Player actions: none (read-only view of their own challenge and timer first, then others').
+- Display: every player's current challenge and countdown in a grid.
 - Rules preserved from feature 002: a challenge is drawn at most once per event; one unfinished round per player; reset does not finish a round; timers are independent and stored as deadlines.
 - Results: completed rounds × `pointsPerCompletedChallenge`.
 
@@ -136,4 +144,5 @@ The tournament page picks the component by `viewer.role` and whether the viewer 
 - Admin actions: `award { targetType: 'player' | 'team', targetId, points }` (non-zero integer, |points| ≤ 10,000), `undo`.
 - Player actions: none.
 - Late join: a late player joins the smallest team and starts at 0.
+- Display: team and player scores for the round, largest first.
 - Results: each player's own points plus their team's points.

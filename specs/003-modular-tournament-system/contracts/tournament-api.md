@@ -10,6 +10,8 @@ Base path: `/functions/v1/game-nights`. `{code}` is the six-digit join code (leg
 | Player | `X-Player-Token: <token>` issued at check-in | Player projection; event actions the event's rules allow |
 | Admin  | `Authorization: Bearer <hostCapability>`     | All tournament, event, roster, and score administration  |
 
+Display mode sends no credentials: it is a viewer and receives the viewer projection. It is opened with the join link plus a display parameter, which only changes the client layout.
+
 A device may send both headers. Invalid credentials are rejected with `401`, never silently downgraded.
 
 Errors keep the existing shape `{ "error": { "code": "...", "message": "..." } }`.

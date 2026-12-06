@@ -82,6 +82,14 @@
 
 **Rationale**: An interface designed from one example fits only that example. The timed challenge (per-player assignments, timers, catalogue access) and the score round (teams, admin-awarded points, late join) stress different parts of the contract.
 
+## Display mode
+
+### Decision: Display mode is a public viewer with its own layout, not a new role
+
+**Rationale**: A shared screen is seen by everyone in the room, so what it may show is exactly what a spectator may see. Reusing the viewer projection means there is nothing extra to secure and plugins write one public projection. Only the layout differs, so it is a client concern: a `DisplayView` per event type and a shell for the moments between events.
+
+**Alternatives considered**: A separate display credential with its own projection was rejected: it adds a token to manage on a device nobody is logged in to, and invites putting data on the TV that spectators' phones cannot see, which has no use in a shared room.
+
 ## Threat and mitigation review
 
 | Threat                                      | Mitigation                                                                                                                                                  |
@@ -91,5 +99,6 @@
 | Someone claims another person's profile     | One active check-in per profile per tournament; admin release; accepted casual-play tradeoff disclosed in the spec.                                         |
 | Join-code guessing to harvest profile names | Existing invalid-code throttle; new per-IP limits on profile search and check-in; search returns at most a small page and requires at least two characters. |
 | Stolen player token                         | Token is scoped to one tournament and revoked by admin release; hashes only at rest.                                                                        |
+| Private data shown on the shared screen     | Display mode has viewer-level access only and receives the public projection.                                                                               |
 | Admin capability exposed through the QR     | The QR encodes only the join code.                                                                                                                          |
 | Replay or duplicate actions                 | Idempotency keys on check-in, adjustments, and event actions; versioned event state.                                                                        |

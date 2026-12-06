@@ -65,6 +65,7 @@ src/
 ├── features/
 │   ├── tournament/           # tournament page, admin event list, roster (from game-night/)
 │   ├── check-in/             # QR display, check-in screen, profile picker
+│   ├── display/              # shared-screen shell: lobby, event display, final results
 │   ├── scoring/              # standings, per-player breakdown, admin adjustment
 │   └── history/              # Hall of Fame: tournaments, all-time, event records
 └── events/
@@ -105,6 +106,7 @@ tests/
 - **Events**: One `events` table holds type key, options, status, late-join flag, versioned JSON state, and results. No per-event-type tables or endpoints. The timed-challenge plugin reads the existing `challenges` catalogue through the engine context.
 - **Engine**: A single action endpoint loads the event, authorizes the actor, runs the plugin's pure rule function, and saves the new state with a version check, retrying on conflict. Finishing an event writes its ledger entries and locks the event in one database transaction.
 - **Role projection**: Every read of an event passes through the plugin's `view(state, viewer)` on the server. The snapshot endpoint accepts optional admin or player credentials and returns the matching projection.
+- **Display mode**: A third way to open a tournament, selected by a URL parameter alongside the join code. It uses viewer-level access, so it receives the same public projection as a spectator and can never hold private data. The shell renders a lobby (QR, roster, standings), the running event's `DisplayView`, or final results. No new credential or server role.
 - **Teams**: Per event only. The tournament-wide team tables and handlers are retired; balanced random assignment and the space-themed name list are reused by the engine.
 - **Removed behavior**: The shared-code score endpoint is removed. Challenge draw and timer endpoints are replaced by timed-challenge event actions. Historic `challenge_rounds` rows are kept but no longer read.
 - **Hall of Fame**: Derived from completed tournaments and score entries joined to profiles. Legacy participants are linked to one profile per distinct case-insensitive name.
@@ -118,7 +120,8 @@ tests/
 4. Timed-challenge event and per-role screens (US2, US4).
 5. Admin as player (US5).
 6. Hall of Fame (US6).
-7. Contract hardening and plugin author guide (US7).
+7. Display mode for the shared screen (US8).
+8. Contract hardening and plugin author guide (US7).
 
 Each increment leaves the app usable. Increment 3 is the first point at which the previous scoring path is removed.
 
