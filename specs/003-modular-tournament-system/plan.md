@@ -1,0 +1,131 @@
+# Implementation Plan: Modular Tournament System
+
+**Branch**: `003-modular-tournament-system` | **Date**: 2026-12-06 | **Spec**: [spec.md](./spec.md)
+
+**Input**: Feature specification from `specs/003-modular-tournament-system/spec.md`
+
+## Summary
+
+Turn the single-activity game night into a tournament made of pluggable events. Add persistent profiles with QR check-in and device-bound player tokens, a score ledger that replaces the mutable score column as the source of truth, a generic event engine (one table, one action endpoint, per-role state projection) with event types supplied as self-contained plugins, and an all-time Hall of Fame. The existing challenge-and-timer activity is re-homed as the first plugin and an admin-awarded "score round" is the second, so the plugin contract is proven by two different events before richer ones are built.
+
+## Technical Context
+
+**Language/Version**: TypeScript 5.8; React 19; Deno Edge Functions; PostgreSQL (Supabase)
+
+**Primary Dependencies**: Existing Vite/React frontend, Supabase Postgres, Realtime, and Edge Functions. One new frontend dependency for rendering the QR code (candidate: `qrcode`; confirm maintenance, license, and current API when the task is implemented). No router library: the app reads the join code from a URL query parameter.
+
+**Storage**: Supabase Postgres. One additive migration introducing profiles, player tokens, score entries, events, event players, and event teams, with backfill from existing participants. Browser local storage holds the admin capability, the player token per tournament, and the remembered profile.
+
+**Testing**: Vitest unit tests for plugin rules and pure helpers, local Supabase integration tests for database functions and Edge Function handlers, Playwright end-to-end flows against the mock backend, TypeScript build, and ESLint.
+
+**Target Platform**: Modern mobile and desktop browsers; phones are the primary player device. Existing local and hosted Supabase environments.
+
+**Project Type**: Single web application with server-side Edge Functions and a relational database.
+
+**Performance Goals**: 95% of accepted event actions and score changes visible to connected viewers within one second; QR scan to roster in under 30 seconds.
+
+**Constraints**: Keep the existing admin capability and six-digit join code. Never deliver admin-only or other players' private event state to a device. All score changes go through the ledger. Completed tournaments are immutable. Existing completed results must survive the migration. No privileged credentials in the browser. Event state changes must be serialized per event.
+
+**Scale/Scope**: One friend group per deployment; tens of players per tournament, a handful of events per tournament, low hundreds of profiles overall. Two event types ship with this feature.
+
+## Constitution Check
+
+| Principle                          | Plan check                                                                                                                                                                                                                                                                                                                                                                                                                         | Status                                |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| Maintainable, Modular Architecture | Event types are isolated behind one narrow contract on the server and one on the client. Shared code never branches on a specific event type; the only shared edit to add an event is one registry line per side. Scoring, check-in, and Hall of Fame are separate modules with their own handlers.                                                                                                                                | Pass                                  |
+| Secure by Design                   | Three trust levels enforced at the Edge Function boundary: admin capability, per-player device token, and anonymous join-code viewer. Tokens are stored hashed and compared in constant time. The public score endpoint is removed. Event state is projected per viewer on the server so private data never reaches other devices. Check-in and profile search are rate-limited. Threat review is in [research.md](./research.md). | Pass with documented product tradeoff |
+| Verifiable Quality                 | Plugin rules are pure functions with unit tests. Integration tests cover check-in races, ledger totals, event lifecycle, limits, late join, role projection, and completed-tournament rejection. End-to-end tests cover check-in, running both event types, and the Hall of Fame.                                                                                                                                                  | Pass                                  |
+| Stable Integration Contracts       | [contracts/tournament-api.md](./contracts/tournament-api.md) and [contracts/event-plugin.md](./contracts/event-plugin.md) define the HTTP and plugin contracts. Three endpoint groups are removed (public score, tournament-wide teams, challenge draw/timer); the bundled frontend is their only consumer and ships in the same change. Migration guidance is in [data-model.md](./data-model.md).                                | Pass with coordinated breaking change |
+| Operational Readiness              | Stable error codes for every rejection; save failures surfaced in the UI; snapshot refetch on reconnect remains the recovery path; event state carries a version so lost or conflicting updates are detectable.                                                                                                                                                                                                                    | Pass                                  |
+
+Selecting a previous profile at check-in is not identity verification. This is a user-selected casual-play tradeoff, bounded by one active check-in per profile per tournament, the admin release control, and rate limits.
+
+## Project Structure
+
+### Documentation (this feature)
+
+```text
+specs/003-modular-tournament-system/
+├── plan.md
+├── research.md
+├── data-model.md
+├── quickstart.md
+├── contracts/
+│   ├── tournament-api.md
+│   └── event-plugin.md
+└── tasks.md
+```
+
+### Source Code (repository root)
+
+```text
+src/
+├── app/                      # shell, join-link handling, page selection
+├── lib/                      # api client, config, device identity storage
+├── features/
+│   ├── tournament/           # tournament page, admin event list, roster (from game-night/)
+│   ├── check-in/             # QR display, check-in screen, profile picker
+│   ├── scoring/              # standings, per-player breakdown, admin adjustment
+│   └── history/              # Hall of Fame: tournaments, all-time, event records
+└── events/
+    ├── registry.ts           # the one client-side list of event types
+    ├── types.ts              # client plugin contract
+    ├── timed-challenge/      # AdminView, PlayerView, SpectatorView
+    └── score-round/
+
+supabase/
+├── functions/
+│   ├── _shared/
+│   │   ├── game-night-auth.ts   # admin, player, and viewer resolution
+│   │   └── events/
+│   │       ├── registry.ts      # the one server-side list of event types
+│   │       ├── types.ts         # server plugin contract
+│   │       ├── engine.ts        # start, act, finish, cancel, project
+│   │       ├── timed-challenge/
+│   │       └── score-round/
+│   ├── game-nights/             # tournament, check-in, events, scores handlers
+│   └── leaderboard/             # Hall of Fame
+└── migrations/
+    └── 006_modular_tournaments.sql
+
+tests/
+├── unit/                     # plugin rules, ledger and standings helpers
+├── integration/              # check-in, ledger, event engine, Hall of Fame
+└── e2e/                      # check-in, run tournament, Hall of Fame
+```
+
+**Structure Decision**: Keep the single React application and Supabase project. Keep the `game_nights` table and the `game-nights` function path as the tournament's storage and API root so existing data, join codes, and deployments continue to work; "tournament" is the product term. Event types live in their own folders on each side and are reached only through the two registries.
+
+## Implementation Decisions
+
+- **Identity**: Check-in creates a tournament player (the existing `participants` row, now linked to a profile) and returns a high-entropy player token. Only its hash is stored. The token is sent in a dedicated header so it can accompany the admin capability on the same device.
+- **Remembering devices**: The browser stores the admin capability and player token per tournament, and the last profile used. A later tournament offers that profile for one-tap check-in.
+- **Join link**: The QR encodes the app URL with the join code as a query parameter. No server routing or hosting fallback is required.
+- **Ledger**: `score_entries` is the source of truth. `participants.score` remains as a trigger-maintained total so existing readers and constraints keep working. Existing non-zero scores are backfilled as one legacy entry each.
+- **Events**: One `events` table holds type key, options, status, late-join flag, versioned JSON state, and results. No per-event-type tables or endpoints. The timed-challenge plugin reads the existing `challenges` catalogue through the engine context.
+- **Engine**: A single action endpoint loads the event, authorizes the actor, runs the plugin's pure rule function, and saves the new state with a version check, retrying on conflict. Finishing an event writes its ledger entries and locks the event in one database transaction.
+- **Role projection**: Every read of an event passes through the plugin's `view(state, viewer)` on the server. The snapshot endpoint accepts optional admin or player credentials and returns the matching projection.
+- **Teams**: Per event only. The tournament-wide team tables and handlers are retired; balanced random assignment and the space-themed name list are reused by the engine.
+- **Removed behavior**: The shared-code score endpoint is removed. Challenge draw and timer endpoints are replaced by timed-challenge event actions. Historic `challenge_rounds` rows are kept but no longer read.
+- **Hall of Fame**: Derived from completed tournaments and score entries joined to profiles. Legacy participants are linked to one profile per distinct case-insensitive name.
+- **Realtime**: Unchanged model. Database triggers send the existing payload-free notification for the new tables; clients refetch their own projection.
+
+## Delivery Increments
+
+1. Foundations: migration, auth resolution, device storage, ledger-backed standings (US3 read side).
+2. Check-in by QR (US1).
+3. Event engine with the score-round event (US2, US3 write side).
+4. Timed-challenge event and per-role screens (US2, US4).
+5. Admin as player (US5).
+6. Hall of Fame (US6).
+7. Contract hardening and plugin author guide (US7).
+
+Each increment leaves the app usable. Increment 3 is the first point at which the previous scoring path is removed.
+
+## Complexity Tracking
+
+| Item                                     | Why needed                                                                 | Simpler alternative rejected because                                                                    |
+| ---------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| JSON event state instead of typed tables | New event types must not require schema or shared-code changes (FR-024).   | Per-event tables keep database constraints but make every new event a migration and a router change.    |
+| Server-side per-role projection          | Admin-only and private data must not reach other devices (FR-020).         | Sending full state and hiding it in the UI exposes answers to anyone inspecting network traffic.        |
+| Cached score total alongside the ledger  | Existing queries, constraints, and Hall of Fame read `participants.score`. | Dropping the column forces every reader to change in the same step and loses a cheap consistency check. |

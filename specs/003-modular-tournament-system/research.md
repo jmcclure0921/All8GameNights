@@ -1,0 +1,95 @@
+# Research: Modular Tournament System
+
+## Existing project patterns
+
+### Decision: Keep `game_nights` as the tournament and extend it
+
+**Rationale**: Join codes, the admin capability, rate limits, realtime notifications, and completed history all hang off `game_nights`. Renaming tables would touch every function and test for no user benefit. The product term changes to "tournament"; storage names stay.
+
+**Alternatives considered**: A new `tournaments` table with a data copy was rejected as a larger, riskier migration with two sources of history during the transition.
+
+### Decision: Keep Edge Function handlers with payload-free realtime and snapshot refetch
+
+**Rationale**: The current model makes the database authoritative and recovery trivial. It also suits per-role projection: each device refetches its own view, so no private data ever travels on the shared realtime channel.
+
+**Alternatives considered**: Broadcasting state over realtime was rejected because one channel cannot carry different content per viewer.
+
+## Identity and check-in
+
+### Decision: Device-bound player token issued at check-in
+
+**Rationale**: Mirrors the existing admin capability: random 256-bit value, SHA-256 hash stored, constant-time comparison. It gives each device a verifiable identity for the tournament without accounts or passwords.
+
+**Alternatives considered**: Supabase Auth anonymous users would add a second identity system and session handling for little gain at this scale. Per-player PINs were rejected as friction at a party.
+
+### Decision: Profiles are picked, not authenticated
+
+**Rationale**: The user chose self-registration with a profile picker. Stakes are low and the group is small. Safeguards: a profile can hold one active check-in per tournament (database uniqueness), the admin can release a check-in, and check-in and search are rate-limited per IP.
+
+**Alternatives considered**: Profile PINs or magic links were rejected as out of proportion; they can be added later without changing the model.
+
+### Decision: Join code in a URL query parameter; no router
+
+**Rationale**: The app is a static single-page build with no routing. A query parameter works on any static host without rewrite rules, and the app only needs to read it once on load.
+
+**Alternatives considered**: Path-based routes need host fallback configuration and a router dependency for one link.
+
+### Decision: Render the QR code in the browser
+
+**Rationale**: The code only encodes a URL the admin's browser already knows. Client-side rendering needs no backend and no third-party request that would leak the join code.
+
+**Alternatives considered**: Remote QR image services were rejected because they receive the join code.
+
+## Scoring
+
+### Decision: Append-only score ledger with a cached total
+
+**Rationale**: Per-event breakdowns, visible admin adjustments, and Hall of Fame statistics by event type all fall out of one table. An insert trigger keeps `participants.score` in step, preserving existing readers. Entries are never updated; corrections are new entries.
+
+**Alternatives considered**: Per-event score columns cannot represent admin adjustments or an open-ended set of events.
+
+### Decision: Events commit scores when they finish
+
+**Rationale**: A single atomic write per event keeps the ledger simple and makes cancellation clean. Events show their own provisional scores while running.
+
+**Alternatives considered**: Committing during play requires reversing entries on cancel and exposes half-finished results in the standings.
+
+## Event engine
+
+### Decision: One generic event table with versioned JSON state
+
+**Rationale**: FR-024 requires that a new event type needs no change outside itself. Storing each event's state as JSON owned by its plugin means no migrations or routes per event type.
+
+**Alternatives considered**: Typed tables per event (as challenges have today) give stronger constraints but make every new event a cross-cutting change.
+
+### Decision: Pure rule functions with optimistic version checks
+
+**Rationale**: `reduce(state, action, actor, context)` is easy to unit-test and cannot perform side effects. The handler saves with `where version = expected` and retries a small number of times, giving a definite order for simultaneous actions without long-held locks. Idempotency keys reuse the existing `mutation_requests` table.
+
+**Alternatives considered**: Row locks held across the Edge Function call would require the rules to run inside the database.
+
+### Decision: Server time and randomness are supplied through the context
+
+**Rationale**: Timers and random draws must be authoritative and testable. The engine passes `now` and a random source into the plugin; plugins store deadlines, as the current timer does.
+
+### Decision: Separate server and client plugin halves joined by a type key
+
+**Rationale**: Rules run in Deno and screens in the browser; the two only share the shape of the projected view. Keeping them in separate folders avoids cross-runtime imports.
+
+**Alternatives considered**: A shared package for both runtimes adds build tooling the project does not have.
+
+### Decision: Ship two event types
+
+**Rationale**: An interface designed from one example fits only that example. The timed challenge (per-player assignments, timers, catalogue access) and the score round (teams, admin-awarded points, late join) stress different parts of the contract.
+
+## Threat and mitigation review
+
+| Threat                                      | Mitigation                                                                                                                                                  |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A player changes another player's score     | Public score endpoint removed; ledger writes only from event finish and admin-authorized adjustments.                                                       |
+| A player reads admin-only event data        | State is projected on the server per viewer; realtime carries no payload.                                                                                   |
+| Someone claims another person's profile     | One active check-in per profile per tournament; admin release; accepted casual-play tradeoff disclosed in the spec.                                         |
+| Join-code guessing to harvest profile names | Existing invalid-code throttle; new per-IP limits on profile search and check-in; search returns at most a small page and requires at least two characters. |
+| Stolen player token                         | Token is scoped to one tournament and revoked by admin release; hashes only at rest.                                                                        |
+| Admin capability exposed through the QR     | The QR encodes only the join code.                                                                                                                          |
+| Replay or duplicate actions                 | Idempotency keys on check-in, adjustments, and event actions; versioned event state.                                                                        |

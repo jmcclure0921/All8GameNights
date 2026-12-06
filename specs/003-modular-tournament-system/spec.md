@@ -1,0 +1,246 @@
+# Feature Specification: Modular Tournament System
+
+**Feature Branch**: `003-modular-tournament-system`
+
+**Created**: 2026-12-06
+
+**Status**: Draft
+
+**Input**: User description: "A modular approach so you can add/remove stuff easily down the line. Players have a name, score total, and can be assigned a team or challenges for an event. Events are built as a plugin system: each event has its own rules, screens, objectives and challenges (think Jeopardy, a quiz, bingo), a min and max number of teams and players, takes in a player list and optional number of teams, outputs the score to add to each player, has an admin and a player view screen, and can enable or disable late join. A tournament is a set of events. The admin runs each event and can opt in to being a player before an event starts. Scoring is done per event and can't be changed by players outside of the event; admins can edit scores; players can see everyone's total as well as the breakdown by event or admin action. One QR code brings a person directly to a check-in screen where they self-register, picking a previous profile or creating a new one, and their device remembers who they are. There is a Hall of Fame."
+
+## User Scenarios & Testing _(mandatory)_
+
+### User Story 1 - Check in by scanning one code (Priority: P1)
+
+As a player, I want to scan a single code shown by the admin, pick who I am or register as someone new, and have my device remember me, so I can join the tournament in seconds without the admin typing my name.
+
+**Why this priority**: Every other capability depends on knowing which device belongs to which player. Without it there is no player view and no way to stop players changing each other's scores.
+
+**Independent Test**: Create a tournament, scan its code on a second device, register a new name, and verify the player appears on the admin's roster. Reload the second device and verify it is still recognized as that player.
+
+**Acceptance Scenarios**:
+
+1. **Given** a tournament that has not been completed, **When** the admin opens it, **Then** one scannable code and the matching short join code are shown.
+2. **Given** a person scans the code, **When** the page opens, **Then** they land directly on the check-in screen for that tournament without entering anything.
+3. **Given** the check-in screen, **When** a person types a name, **Then** matching previous profiles are offered with enough detail to tell them apart, alongside the option to create a new profile.
+4. **Given** a person picks a previous profile or creates a new one, **When** check-in completes, **Then** they appear on the tournament roster and their device shows the player view as that player.
+5. **Given** a checked-in device, **When** the page is reloaded or the code is scanned again, **Then** the device is still recognized as the same player without checking in again.
+6. **Given** a device that checked in at an earlier tournament, **When** it scans the code for a new tournament, **Then** it is greeted by name and can check in with one confirmation.
+7. **Given** a profile already checked in to this tournament, **When** another device tries to pick it, **Then** the choice is refused with a clear explanation.
+8. **Given** a player picked the wrong profile or lost their device, **When** the admin releases that check-in, **Then** the profile can be claimed again and the previous device is no longer recognized as that player.
+
+---
+
+### User Story 2 - Run a tournament as a set of events (Priority: P1)
+
+As an admin, I want to build a tournament from a list of available events and run them one at a time, so a night is a sequence of different games rather than one fixed activity.
+
+**Why this priority**: This is the core structural change: the tournament becomes a container and each activity is an event with its own rules.
+
+**Independent Test**: Create a tournament, add two events of different types, start the first with the checked-in players, finish it, start the second, finish it, and complete the tournament.
+
+**Acceptance Scenarios**:
+
+1. **Given** a tournament, **When** the admin adds an event, **Then** they choose from the available event types and can set that event's options, including whether late join is allowed.
+2. **Given** an event that has not started, **When** the admin chooses its players, **Then** all checked-in players are included by default and the admin can leave individuals out.
+3. **Given** an event type with a minimum and maximum number of players or teams, **When** the admin tries to start it outside those limits, **Then** the event does not start and the admin is told which limit was not met.
+4. **Given** an event that uses teams, **When** the admin provides a number of teams, **Then** the event's players are divided into that many balanced teams that belong only to that event.
+5. **Given** an event is running, **When** the admin finishes it, **Then** the event's resulting scores are added to each player and the event can no longer be changed.
+6. **Given** an event with late join disabled, **When** a player checks in after it has started, **Then** the player is on the tournament roster but not in that event, and is included by default from the next event.
+7. **Given** an event with late join enabled, **When** a player checks in after it has started, **Then** the admin can add them to the running event and, for a team event, they are placed on a team.
+8. **Given** the existing timed-challenge activity, **When** the admin adds it as an event, **Then** it behaves as it does today: each player can be drawn a unique challenge and has an independent timer.
+
+---
+
+### User Story 3 - Trustworthy scoring with a visible breakdown (Priority: P1)
+
+As a player, I want scores to come only from events or from the admin, and to see where everyone's points came from, so the standings are trusted.
+
+**Why this priority**: Today anyone with the join code can change anyone's score. Tournament play requires that scores cannot be altered by players outside an event.
+
+**Independent Test**: Finish an event that awards points, apply an admin adjustment, and verify each player's total equals the sum of their recorded entries and that every entry shows its origin. Verify a player device has no way to change a score directly.
+
+**Acceptance Scenarios**:
+
+1. **Given** an event finishes, **When** its results are recorded, **Then** each participating player receives a score entry attributed to that event.
+2. **Given** a player device, **When** it attempts to change any score outside an event's own rules, **Then** the change is rejected.
+3. **Given** the admin, **When** they add or subtract points for a player with a reason, **Then** the adjustment is recorded as an admin action and the player's total changes accordingly.
+4. **Given** any viewer of the tournament, **When** they open the standings, **Then** they see every player's total and can see each player's breakdown by event and by admin action.
+5. **Given** a completed tournament, **When** anyone attempts to change a score, **Then** the change is rejected.
+
+---
+
+### User Story 4 - Separate admin and player screens for each event (Priority: P2)
+
+As a player, I want my own screen for the current event that shows only what I should see, while the admin has the controls to run it, so events like quizzes can be played from each person's phone.
+
+**Why this priority**: Per-role screens are what make richer events possible; the first events work with simple screens, so this follows the foundations.
+
+**Independent Test**: Run an event with one admin device and one player device and verify the admin device shows controls the player device does not, and that information marked as admin-only never reaches the player device.
+
+**Acceptance Scenarios**:
+
+1. **Given** a running event, **When** the admin opens the tournament, **Then** they see that event's admin screen.
+2. **Given** a running event, **When** a checked-in player in that event opens the tournament, **Then** they see that event's player screen with their own assignments, such as their team or challenge.
+3. **Given** an event holds information only the admin should see, **When** a player or spectator views the event, **Then** that information is not delivered to their device.
+4. **Given** a checked-in player who is not in the running event, or a spectator who has not checked in, **When** they open the tournament, **Then** they see a read-only view of the event and the standings.
+
+---
+
+### User Story 5 - Admin plays in an event (Priority: P2)
+
+As an admin, I want to opt in as a player for an event before it starts, so I can take part in the games I am running.
+
+**Why this priority**: In a friend group the admin is usually also a player, but the tournament works without this.
+
+**Independent Test**: As admin, check in as a player, opt in to an event before starting it, and verify the admin receives a score from that event while still being able to run it.
+
+**Acceptance Scenarios**:
+
+1. **Given** an admin who has checked in as a player, **When** an event has not started, **Then** the admin can opt in or out of playing in it.
+2. **Given** an event has started with late join disabled, **When** the admin tries to opt in, **Then** the request is refused.
+3. **Given** an event type that does not allow the admin to play, **When** the admin tries to opt in, **Then** the request is refused with an explanation.
+4. **Given** an admin who opted in, **When** the event finishes, **Then** the admin's player receives a score entry like any other player.
+
+---
+
+### User Story 6 - Hall of Fame across tournaments (Priority: P2)
+
+As a member of the group, I want a Hall of Fame showing past tournaments and all-time records per person, so results carry over from night to night.
+
+**Why this priority**: The existing Hall of Fame must keep working; the all-time view is the reason for persistent profiles.
+
+**Independent Test**: Complete two tournaments in which the same profile takes part and verify the Hall of Fame lists both tournaments with winners and shows that profile's combined statistics.
+
+**Acceptance Scenarios**:
+
+1. **Given** completed tournaments, **When** the Hall of Fame is opened, **Then** each tournament is listed with its date, final standings, and winners.
+2. **Given** a profile that played in several tournaments, **When** the all-time table is shown, **Then** it shows that profile's tournaments won, total points, and tournaments attended.
+3. **Given** completed events of the same type across tournaments, **When** records by event type are shown, **Then** the top performers for each event type are listed.
+4. **Given** results recorded before this feature, **When** the Hall of Fame is opened, **Then** those results still appear and each historic name exists as a profile that can be picked at check-in.
+
+---
+
+### User Story 7 - Add a new event type without changing existing ones (Priority: P3)
+
+As a maintainer, I want to add a new event type by providing only that event's own rules and screens, so the catalogue of events can grow or shrink without risk to the rest of the system.
+
+**Why this priority**: It is the long-term goal of the design, but it is proven by building the first events rather than delivered on its own.
+
+**Independent Test**: Add a new event type and verify it can be selected, run, and scored in a tournament while no existing event type or shared screen was modified beyond listing the new event as available.
+
+**Acceptance Scenarios**:
+
+1. **Given** a new event type that declares its player and team limits, options, rules, and admin and player screens, **When** it is listed as available, **Then** admins can add it to a tournament like any other event.
+2. **Given** an event type is removed from the available list, **When** an admin adds events, **Then** it is no longer offered, and past results from that event type remain in standings and the Hall of Fame.
+3. **Given** two different event types ship with this feature, **When** both are run in one tournament, **Then** both contribute scores through the same scoring record.
+
+### Edge Cases
+
+- Two devices try to claim the same profile at nearly the same time; exactly one succeeds and the other is told the profile is already checked in.
+- Two people create new profiles with the same name; both are allowed, and the check-in screen distinguishes them by their history.
+- A device's saved identity is cleared or the player switches browsers; the device is treated as new, and the admin can release the earlier check-in so the player can claim their profile again.
+- The admin's device is reloaded mid-tournament; it keeps admin control.
+- More players are checked in than an event's maximum; the admin must choose who sits out before the event can start.
+- The admin removes a player who already has scores; the player's past entries remain in the record and in completed standings.
+- A player is added to a running team event by late join; the event places them on a team according to its own rule.
+- An event is cancelled after starting; no scores from it are recorded and it is shown as cancelled.
+- Two event actions arrive at the same moment, such as two players answering together; both are processed in a definite order and neither is lost or applied twice.
+- A device loses connection during an event; when it reconnects it shows the current authoritative state for its role.
+- Only one event runs at a time; the admin cannot start a second event until the current one is finished or cancelled.
+- A scanned code refers to a tournament that is completed or does not exist; the person sees a clear message and a way to the Hall of Fame.
+
+## Requirements _(mandatory)_
+
+### Functional Requirements
+
+**Players and check-in**
+
+- **FR-001**: The system MUST keep a persistent profile for each person, with a display name of 1-40 characters after trimming, that exists independently of any single tournament.
+- **FR-002**: The admin screen MUST show one scannable code per tournament, together with the short join code it represents.
+- **FR-003**: Opening the scanned link MUST take the person directly to that tournament's check-in screen.
+- **FR-004**: The check-in screen MUST let a person search previous profiles by name and either pick one or create a new profile; each offered profile MUST show summary history so that same-named profiles can be told apart.
+- **FR-005**: A profile MUST NOT be checked in to the same tournament by more than one device at a time.
+- **FR-006**: After check-in, the device MUST be recognized as that player for the rest of the tournament, including after reloads and repeat scans.
+- **FR-007**: A device that has checked in before MUST be offered its remembered profile when checking in to a later tournament.
+- **FR-008**: The admin MUST be able to release a player's check-in so the profile can be claimed again, and MUST be able to remove a player from the tournament; removal MUST NOT delete score entries already recorded. The admin MUST also be able to add a player on behalf of someone without a device.
+- **FR-009**: Check-in and profile search MUST be limited in rate per source to discourage abuse of the shared join code.
+- **FR-010**: Check-in MUST be available while a tournament is in setup or active, and MUST be refused for completed tournaments.
+
+**Tournaments and events**
+
+- **FR-011**: A tournament MUST consist of an ordered list of events and MUST keep the existing setup, active, and completed lifecycle.
+- **FR-012**: The admin MUST be able to add, configure, reorder, and remove events that have not started, choosing each from the available event types.
+- **FR-013**: Each event type MUST declare a minimum and maximum number of players, a minimum and maximum number of teams (which may be zero for events without teams), whether the admin may play in it, and its configurable options.
+- **FR-014**: Starting an event MUST take the event's chosen player list and optional number of teams as input, and MUST be refused when the declared limits are not met, with a message naming the unmet limit.
+- **FR-015**: Each event MUST have a late-join setting. When disabled, the player list MUST be fixed at start. When enabled, the admin MUST be able to add checked-in players while the event is running.
+- **FR-016**: Teams MUST belong to a single event; a player's team in one event MUST NOT affect any other event.
+- **FR-017**: At most one event in a tournament MAY be running at a time.
+- **FR-018**: Finishing an event MUST output a score for each player in that event and MUST make the event unchangeable. Cancelling an event MUST record no scores.
+- **FR-019**: Each event type MUST provide an admin screen and a player screen; viewers who are neither MUST receive a read-only view.
+- **FR-020**: Information an event marks as admin-only or private to one player MUST NOT be delivered to any other viewer's device.
+- **FR-021**: Actions within an event MUST be accepted only from the admin or from a checked-in player in that event, as that event's rules allow, and MUST be applied in a definite order without loss or duplication.
+- **FR-022**: The existing timed-challenge activity MUST be available as an event type that preserves its current behavior: unique challenge draws per player within the event, one unfinished challenge per player, and independent start, pause, resume, reset, and finish timer controls.
+- **FR-023**: A second, different event type in which the admin awards points to players or teams MUST be included, so that the event contract is exercised by more than one kind of event.
+- **FR-024**: Adding or removing an event type MUST NOT require changing any other event type or the shared tournament, scoring, check-in, or Hall of Fame behavior, other than listing the event type as available.
+
+**Admin**
+
+- **FR-025**: The admin MUST have the admin screen for every event, and admin control MUST survive a reload of the admin's device.
+- **FR-026**: An admin who has checked in as a player MUST be able to opt in to or out of an event before it starts; after it starts, opting in MUST follow the event's late-join setting. Event types that declare the admin may not play MUST refuse the opt-in.
+
+**Scoring**
+
+- **FR-027**: Every change to a player's score MUST be recorded as an entry that states its amount, its origin (a specific event or an admin action), and when it was made. A player's total MUST equal the sum of their entries.
+- **FR-028**: Players and spectators MUST NOT be able to change any score directly; the existing shared-code score submission MUST be removed.
+- **FR-029**: The admin MUST be able to add or subtract points for any player with a short reason while the tournament is active; each adjustment MUST be a non-zero whole number between -10,000 and 10,000.
+- **FR-030**: Any viewer of a tournament MUST be able to see every player's total and each player's breakdown by event and by admin action.
+- **FR-031**: Completed tournaments MUST reject check-ins, event changes, and score changes.
+- **FR-032**: Accepted score changes and event updates MUST appear for all connected viewers within one second, and failures to save MUST be shown to the user and never presented as success.
+
+**Hall of Fame**
+
+- **FR-033**: The Hall of Fame MUST list completed tournaments with date, final standings, and winners.
+- **FR-034**: The Hall of Fame MUST show all-time statistics per profile: tournaments won, total points, and tournaments attended.
+- **FR-035**: The Hall of Fame MUST show top performers per event type.
+- **FR-036**: Results recorded before this feature MUST be preserved; each distinct historic player name MUST become a profile that can be picked at check-in, and historic scores MUST count toward that profile's statistics.
+
+### Key Entities
+
+- **Profile**: A person known to the group across tournaments; has a display name and accumulated history.
+- **Tournament**: One night of play; owns a roster of checked-in players and an ordered list of events. Replaces today's "game night".
+- **Tournament player**: A profile's participation in one tournament, bound to the device that checked in; has a score total derived from score entries.
+- **Event type**: A kind of game that can be added to a tournament; declares its limits, options, rules, and admin and player screens.
+- **Event**: One use of an event type within a tournament; has options, a late-join setting, a player list, optional teams, a status, and results.
+- **Event team**: A named group of an event's players that exists only within that event.
+- **Score entry**: One recorded change to a player's score, attributed to an event or to an admin action.
+- **Hall of Fame record**: The completed tournaments and the per-profile and per-event-type statistics derived from score entries.
+
+## Success Criteria _(mandatory)_
+
+### Measurable Outcomes
+
+- **SC-001**: A new player can go from scanning the code to appearing on the roster in under 30 seconds.
+- **SC-002**: A returning player on a remembered device can check in to a new tournament in under 10 seconds with a single confirmation.
+- **SC-003**: A checked-in device is still recognized as the same player after a reload in 100% of tested cases.
+- **SC-004**: An admin can add an event, start it with the checked-in players, and reach its admin screen in under 60 seconds.
+- **SC-005**: Every player's displayed total equals the sum of their score entries in 100% of tested cases, and every entry shows its origin.
+- **SC-006**: Attempts by a player or spectator device to change a score directly are rejected in 100% of tested cases.
+- **SC-007**: Admin-only event information is absent from what player and spectator devices receive in 100% of tested cases.
+- **SC-008**: 95% of accepted event actions and score changes appear on connected devices within one second.
+- **SC-009**: The second event type delivered with this feature is added without modifying the first event type or the shared scoring, check-in, and Hall of Fame behavior.
+- **SC-010**: All results recorded before this feature remain visible in the Hall of Fame after the change.
+
+## Assumptions
+
+- One friend group uses a deployment. Profiles and the Hall of Fame are shared by everyone who has a valid join code; there is no separate group or league concept.
+- Picking a previous profile is not identity verification. Anyone with the join code can claim any profile that is not already checked in; this is an accepted casual-play tradeoff, mitigated by one check-in per profile per tournament and the admin's release control.
+- A device is remembered through information saved in that browser. Clearing it, using private browsing, or switching browsers makes the device new again.
+- Spectators who do not check in can still open a tournament with the join code and watch standings and events read-only.
+- When late join is enabled for an event, an admin who has checked in may also opt in after the event has started, on the same terms as any other late player.
+- How a team result becomes per-player scores, and how a late player is placed on a team, are decided by each event type. For the two event types in this feature, each team member receives the team's points and a late player joins the smallest team.
+- Events hold their own provisional scores while running; points reach the tournament standings when the event finishes.
+- Tournament-wide teams from the previous feature are replaced by per-event teams. Team totals are shown within the event they belong to.
+- Richer event types such as a quiz, Jeopardy, or bingo are follow-on features built on this contract and are out of scope here.
+- Merging duplicate profiles is out of scope for this feature.
+- The existing six-digit join code, admin capability, rate limits, and live-update behavior are reused.
