@@ -62,11 +62,27 @@
 
 **Alternatives considered**: Typed tables per event (as challenges have today) give stronger constraints but make every new event a cross-cutting change.
 
-### Decision: Pure rule functions with optimistic version checks
+### Decision: Pure rule functions applied under a per-event lock
 
-**Rationale**: `reduce(state, action, actor, context)` is easy to unit-test and cannot perform side effects. The handler saves with `where version = expected` and retries a small number of times, giving a definite order for simultaneous actions without long-held locks. Idempotency keys reuse the existing `mutation_requests` table.
+**Rationale**: `reduce(state, action, actor, roster, context)` is easy to unit-test and cannot perform side effects. Review of the first draft showed that optimistic version checks with bounded retries would drop actions when a room of phones answers within the same second, and would not preserve arrival order for buzzers. Holding the event's row lock for the short load-reduce-save sequence gives a definite order and loses nothing. Idempotency keys reuse the existing `mutation_requests` table.
 
-**Alternatives considered**: Row locks held across the Edge Function call would require the rules to run inside the database.
+**Alternatives considered**: Optimistic versioning (rejected as above). An append-only action log with a separate processor needs a worker the project does not have.
+
+### Decision: Client-triggered, server-verified wake-ups instead of a scheduler
+
+**Rationale**: Naming votes and event timers must end by themselves (FR-063), but the project has no background worker. Publishing the next `wakeAt` and letting every connected client call an idempotent `tick` when it passes means the change happens within moments as long as anyone is watching, which is always true during play. The server trusts only its own clock.
+
+**Alternatives considered**: A database cron job would work without clients but adds an extension and a second code path to operate; it can be added later behind the same `tick` function.
+
+### Decision: Device-generated player tokens
+
+**Rationale**: Returning a token once conflicts with making check-in safely retryable on poor Wi-Fi. If the device creates the token and sends its hash, a retry is the same request and no plaintext token is ever held by the server.
+
+### Decision: The host of an event is a role that can move
+
+**Rationale**: The user asked for the tournament admin to hand one event to another player. Modelling "host" as a per-event role resolved in the auth layer keeps plugins unaware of who the admin is, and sending host-only data to exactly one device is what lets the organiser play Jeopardy fairly. The player who is offered the role accepts on their own device; the admin can always take it back.
+
+**Alternatives considered**: A co-admin with full tournament rights was rejected as more power than the request needs. A separate host link or code was rejected because the player's existing check-in already identifies their device.
 
 ### Decision: Server time and randomness are supplied through the context
 
@@ -124,15 +140,17 @@
 
 ## Threat and mitigation review
 
-| Threat                                            | Mitigation                                                                                                                                                               |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| A player changes another player's score           | Public score endpoint removed; ledger writes only from event finish and admin-authorized adjustments.                                                                    |
-| A player reads admin-only event data              | State is projected on the server per viewer; realtime carries no payload.                                                                                                |
-| Someone claims another person's profile           | One active check-in per profile per tournament; admin release; accepted casual-play tradeoff disclosed in the spec.                                                      |
-| Join-code guessing to harvest profile names       | Existing invalid-code throttle; new per-IP limits on profile search and check-in; search returns at most a small page and requires at least two characters.              |
-| Stolen player token                               | Token is scoped to one tournament and revoked by admin release; hashes only at rest.                                                                                     |
-| A player stuffs or reads another team's name vote | Options and ballots are accepted only from that team's members by player token, limited to 8 options per team, and projected only to members and the admin until closed. |
-| Wi-Fi password harvested by guessing join codes   | Wi-Fi details are never sent to or stored on the server; they travel only in the display link's fragment.                                                                |
-| Private data shown on the shared screen           | Display mode has viewer-level access only and receives the public projection.                                                                                            |
-| Admin capability exposed through the QR           | The QR encodes only the join code.                                                                                                                                       |
-| Replay or duplicate actions                       | Idempotency keys on check-in, adjustments, and event actions; versioned event state.                                                                                     |
+| Threat                                            | Mitigation                                                                                                                                                                     |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A player changes another player's score           | Public score endpoint removed; ledger writes only from event finish and admin-authorized adjustments.                                                                          |
+| A player reads admin-only event data              | State is projected on the server per viewer; realtime carries no payload.                                                                                                      |
+| Someone claims another person's profile           | One active check-in per profile per tournament; admin release; accepted casual-play tradeoff disclosed in the spec.                                                            |
+| Join-code guessing to harvest profile names       | Existing invalid-code throttle; per-tournament and per-device limits on profile search and check-in; search returns at most a small page and requires at least two characters. |
+| Stolen player token                               | Token is scoped to one tournament and revoked by admin release; hashes only at rest.                                                                                           |
+| A player stuffs or reads another team's name vote | Options and ballots are accepted only from that team's members by player token, limited to 8 options per team, and projected only to members and the admin until closed.       |
+| Wi-Fi password harvested by guessing join codes   | Wi-Fi details are never sent to or stored on the server; they travel only in the display link's fragment.                                                                      |
+| Private data shown on the shared screen           | Display mode has viewer-level access only and receives the public projection.                                                                                                  |
+| Admin capability exposed through the QR           | The QR encodes only the join code.                                                                                                                                             |
+| Replay or duplicate actions                       | Idempotency keys on adjustments and event actions; check-in keyed by the device's token hash; event actions serialised under a row lock.                                       |
+| A delegated host exceeds their role               | Host rights are checked per event and cover only that event's endpoints; they end when the event ends and the admin can reclaim at any time.                                   |
+| The admin reads host-only data while playing      | While another player hosts, the admin receives the player or viewer projection and must reclaim the role, giving up playing where the event forbids it, to see more.           |

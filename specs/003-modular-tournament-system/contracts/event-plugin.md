@@ -19,7 +19,7 @@ interface EventPlugin<Config, State, View> {
   kind: 'individual' | 'team'; // an event type is one or the other
   minTeams: number; // team events only; ignored (treated as 0) for individual events
   maxTeams: number; // team events only. There is no per-team player limit.
-  adminCanPlay: boolean;
+  hostCanPlay: boolean; // may this event's host also be a player in it
   defaultAllowLateJoin: boolean;
   defaultConfig: Config;
 
@@ -32,6 +32,14 @@ interface EventPlugin<Config, State, View> {
   // Called when a player is added to a running event (late join enabled).
   // For a team event the admin has already placed the player; player.teamId is set.
   addPlayer(state: State, player: RosterPlayer, roster: Roster, ctx: EventContext): State;
+
+  // Called when a player leaves a running event: marked away, removed, or made host
+  // of an event whose host may not play. Must leave the event able to continue.
+  removePlayer(state: State, participantId: string, roster: Roster, ctx: EventContext): State;
+
+  // Optional. The next moment the event needs to change by itself (a timer ending), or null.
+  // When it passes, the engine calls reduce with { type: '@wake' } and a system actor.
+  wakeAt?(state: State): Date | null;
 
   // Apply one action. Must be deterministic given its inputs.
   // Throw EventError('ACTION_NOT_ALLOWED' | 'INVALID_ACTION', message) to reject.
@@ -56,12 +64,13 @@ interface EventResults {
 }
 
 type Actor =
-  | { role: 'admin'; participantId: string | null } // participantId set when the admin opted in
+  | { role: 'host'; participantId: string | null } // whoever is hosting this event: the tournament admin or a delegated player. participantId is set when they are also playing (hostCanPlay only).
   | { role: 'player'; participantId: string } // a checked-in player in this event
-  | { role: 'viewer'; participantId: string | null }; // spectator, or a player not in this event
+  | { role: 'viewer'; participantId: string | null } // spectator, the display, a player not in this event, or the tournament admin while someone else hosts
+  | { role: 'system' }; // the engine itself, for timed wake-ups only
 
 interface Roster {
-  players: RosterPlayer[]; // { participantId, displayName, teamId, joinedLate, isAdmin }
+  players: RosterPlayer[]; // { participantId, displayName, teamId, joinedLate, hasDevice }
   teams: { id: string; name: string }[];
 }
 
@@ -70,13 +79,11 @@ interface EventAction {
   payload: unknown;
 }
 
-interface EventContext {
+interface EventContext<Config> {
+  config: Config; // this event's validated options; available to every method
   now: Date; // server time; store deadlines, not durations remaining
   random(): number; // [0, 1); injected so rules are testable
-  catalog: {
-    // read-only shared content
-    challenges(): Promise<{ id: string; name: string; instructions: string }[]>;
-  };
+  content(source: string): Promise<unknown[]>; // read-only shared content by name, e.g. 'challenges'
 }
 ```
 
@@ -85,7 +92,9 @@ interface EventContext {
 - `init` runs only after player and team limits are satisfied, every player is on a team, and every team has its final name. Team forming, fixed or random teams, and the naming vote are handled by the engine; a plugin never sees an unnamed or incomplete team.
 - Team ids are stable for the life of a team set, so with fixed teams the same ids appear in every team event of the tournament. Plugins must not store data against a team beyond their own event state.
 - `reduce` is never called for a non-active event or by an actor who is not the admin, a roster player, or a viewer the plugin chooses to allow (viewers are rejected before `reduce` unless the plugin opts in).
-- Actions are applied one at a time per event: the engine saves with a version check and re-runs `reduce` on the latest state if another action landed first.
+- Actions are applied strictly one at a time per event, in the order the server received them. `reduce` never sees stale state and is never re-run for the same action.
+- The host can change during an event. A plugin must not store who the host is; it receives the current host as the actor on each call.
+- If `wakeAt` returns a time, the engine delivers `@wake` shortly after it passes, at most once per returned time, provided at least one device is viewing the tournament. Plugins must tolerate it arriving late.
 - A repeated `idempotencyKey` returns the earlier outcome without calling `reduce` again.
 - `results` is called once, at finish. `players` is written to the score ledger atomically with the status change; missing players receive 0 and unknown ids are an engine error. `teams` is stored with the event and shown in the event list and on the display for that event; it never feeds a tournament-wide ranking.
 - Individual events always receive a roster with no teams. Team events always receive at least `minTeams` teams, each with at least one player; team sizes may be uneven and are not capped.
@@ -93,6 +102,8 @@ interface EventContext {
 ### Rules for plugins
 
 - State must be JSON-serializable and should stay small (target under 64 KB).
+- `@wake` must be handled idempotently and must re-check `ctx.now` against the stored deadline.
+- Events that need every player to act must not wait for players with `hasDevice: false` or for players removed through `removePlayer`.
 - No I/O except through `ctx`. No reading other events or the ledger.
 - Never rely on the client to hide data: anything returned by `view` for a viewer is visible to that viewer.
 - A plugin may not write scores; it only returns `results`.
@@ -103,17 +114,19 @@ interface EventContext {
 ```ts
 interface ClientEventPlugin<View = unknown, Config = unknown> {
   key: string;
-  AdminView: ComponentType<EventViewProps<View>>;
+  HostView: ComponentType<EventViewProps<View>>; // shown to whoever is hosting
   PlayerView: ComponentType<EventViewProps<View>>;
   DisplayView: ComponentType<EventViewProps<View>>; // shared screen: large format, no controls
-  SpectatorView?: ComponentType<EventViewProps<View>>; // read-only on a phone; defaults to DisplayView // read-only
+  SpectatorView?: ComponentType<EventViewProps<View>>; // read-only on a phone; defaults to DisplayView
   ConfigForm?: ComponentType<{ value: Config; onChange(next: Config): void }>;
 }
 
 interface EventViewProps<View> {
   event: EventSummary; // id, title, status, players, teams, version
   view: View; // projection for this viewer
-  viewer: { role: 'admin' | 'player' | 'viewer'; participantId: string | null };
+  viewer: { role: 'host' | 'player' | 'viewer'; participantId: string | null };
+  serverNow(): number; // server-aligned clock in ms; use for every countdown
+  host: { participantId: string | null; displayName: string }; // who is hosting, for display
   participants: Participant[]; // names for display
   dispatch(type: string, payload?: unknown): Promise<void>; // posts an event action
   busy: boolean;
@@ -128,13 +141,17 @@ The tournament page picks the component by `viewer.role`, whether the viewer is 
 - `dispatch` is a no-op in display mode; the component must not render controls.
 - Design for a large landscape screen read from a distance. The shell supplies the tournament header and handles the lobby, between-event standings, and final results; the plugin fills the rest.
 
+### Hosting
+
+`role: 'host'` is whoever currently hosts the event. The tournament admin is not special inside a plugin: while another player hosts, the admin is a `player` or `viewer` and must receive that projection. Any field a plugin would describe as "admin-only" is host-only.
+
 ## Event types in this feature
 
 ### `timed-challenge`
 
-- Kind: individual. Limits: 1-64 players, admin may play, late join on by default.
+- Kind: individual. Limits: 1-64 players, host may play, late join on by default.
 - Config: `{ pointsPerCompletedChallenge: number }` (default 0, meaning the admin scores separately).
-- Admin actions: `draw { participantId }`, `timer { participantId, action: start|pause|resume|reset|finish, durationSeconds? }`, `markCompleted { participantId, roundId, completed }`.
+- Host actions: `draw { participantId }`, `timer { participantId, action: start|pause|resume|reset|finish, durationSeconds? }`, `markCompleted { participantId, roundId, completed }`.
 - Player actions: none (read-only view of their own challenge and timer first, then others').
 - Display: every player's current challenge and countdown in a grid.
 - Rules preserved from feature 002: a challenge is drawn at most once per event; one unfinished round per player; reset does not finish a round; timers are independent and stored as deadlines.
@@ -142,9 +159,9 @@ The tournament page picks the component by `viewer.role`, whether the viewer is 
 
 ### `score-round`
 
-- Kind: team. Limits: 2-64 players, 2-8 teams, admin may play, late join on by default.
+- Kind: team. Limits: 2-64 players, 2-8 teams, host may play, late join on by default.
 - Config: `{ presets: number[] }` (default `[1, 5, 10]`).
-- Admin actions: `award { targetType: 'team' | 'player', targetId, points }` (non-zero integer, |points| ≤ 10,000), `undo`.
+- Host actions: `award { targetType: 'team' | 'player', targetId, points }` (non-zero integer, |points| ≤ 10,000), `undo`.
 - Player actions: none.
 - Late join: a late player starts at 0 on the team the admin placed them on.
 - Display: team ranking and player scores for the round, largest first. This is the only place team rankings appear.

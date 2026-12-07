@@ -170,18 +170,41 @@ As an admin, I want to decide when creating a tournament whether teams stay the 
 **Acceptance Scenarios**:
 
 1. **Given** the admin is creating a tournament, **When** they set it up, **Then** they choose fixed or random teams and manual or random team names, and these choices cannot be changed after creation.
-2. **Given** a team event is being started and teams must be formed, **When** the admin starts it, **Then** they choose the number of teams within the event type's limits and choose either a random balanced draw, which they may adjust, or assigning every player by hand.
+2. **Given** a team event is being started and teams must be formed, **When** the admin starts it, **Then** they choose the number of teams within the event type's limits and choose either a random balanced draw, which they may adjust, or assigning every player by hand. Players see their teams, and any naming vote begins, only after the admin confirms the teams.
 3. **Given** a tournament with random teams, **When** each team event starts, **Then** new teams are formed for that event only.
 4. **Given** a tournament with fixed teams, **When** the first team event starts, **Then** the teams formed become the tournament's teams, and every later team event uses the same teams, members, and names without asking again.
 5. **Given** fixed teams exist, **When** a player has checked in since they were formed, **Then** the admin places that player on a team before the next team event starts, and no other membership changes are possible.
 6. **Given** fixed teams exist, **When** the admin starts a team event whose limits the existing number of teams does not meet, **Then** the event does not start and the admin is told why.
 7. **Given** random team names, **When** teams are formed, **Then** each team immediately receives a unique generated name.
-8. **Given** manual team names, **When** teams are formed, **Then** each member's device shows a naming screen for their own team where they can submit names, add a generated option, and rank the options in order of preference.
+8. **Given** manual team names, **When** the teams are confirmed, **Then** each member's device shows a naming screen for their own team where they can submit names, add a generated option, and rank the options in order of preference.
 9. **Given** a naming vote, **When** every member with a device has voted, the time limit ends, or the admin closes it, **Then** the winner is decided by ranked-choice counting and becomes the team's name.
 10. **Given** a naming vote closes with no options or no ballots for a team, **When** names are decided, **Then** that team receives a generated name.
 11. **Given** fixed teams with manual names, **When** later team events start, **Then** no further naming vote is held; with random teams and manual names, a vote is held each time teams are formed.
 12. **Given** a naming vote is in progress, **When** the shared screen and other teams' devices show the tournament, **Then** they see the teams and members but not another team's submitted names until the winning names are revealed.
 13. **Given** a team event finishes, **When** results are shown, **Then** team rankings are shown for that event only and each player's points are added to their individual total.
+
+---
+
+### User Story 10 - Hand an event to another host (Priority: P2)
+
+As the tournament admin, I want to hand the running of a single event to another player, so that someone else can host a game (say Ken calls the bingo) while I play in it.
+
+**Why this priority**: It lets the organiser take part in events that have hidden information, and spreads the work of running the night. Every event can still be run by the admin without it.
+
+**Independent Test**: Offer the host role for one event to a checked-in player, accept it on that player's device, run and finish the event from that device while the admin plays, and verify the host role ends with the event and gave no power outside it.
+
+**Acceptance Scenarios**:
+
+1. **Given** an event that is not finished, **When** the tournament admin offers its host role to a checked-in player, **Then** that player's device asks them to accept or decline, and the admin remains host until they accept.
+2. **Given** a player accepts the host role, **When** they open the event, **Then** they have the event's host screen and can start it, form teams, add late players, run it, and finish or cancel it.
+3. **Given** a player is hosting an event, **When** they try anything outside that event, such as adjusting scores, changing the roster, or changing other events, **Then** it is refused.
+4. **Given** another player is hosting, **When** the tournament admin views that event, **Then** the admin sees only what a player or spectator sees, including no host-only information.
+5. **Given** another player is hosting, **When** the tournament admin takes the host role back, **Then** it returns immediately without the other player's agreement, and the admin is asked whether to host the event themselves or offer it to someone else.
+6. **Given** an event type that allows its host to play, **When** a player in the event becomes host, **Then** nothing changes about their playing and they score as normal.
+7. **Given** an event type that does not allow its host to play, **When** a player in the event becomes host, including the tournament admin taking the role back, **Then** they are told before confirming that they will stop playing, they are taken out of the event as a player, and they receive no points for that event.
+8. **Given** a host of an event type that does not allow its host to play gives up or loses the role during the event, **When** the event continues, **Then** they do not rejoin it as a player.
+9. **Given** a hosted event finishes or is cancelled, **When** the next event begins, **Then** the former host has no host powers and is an ordinary player again.
+10. **Given** any viewer, **When** they look at the event list or the shared screen, **Then** they can see who is hosting each event.
 
 ---
 
@@ -203,7 +226,11 @@ As an admin, I want to decide when creating a tournament whether teams stay the 
 - Every member of a team is without a device; the team receives a generated name without waiting.
 - A member submits a name already submitted for their team, or a blank or over-long name; it is refused with a reason.
 - A member changes their ranking before the vote closes; only their latest ballot counts.
-- A team event is cancelled in a fixed-team tournament after forming the teams; the teams and names remain for later events.
+- A team event is cancelled in a fixed-team tournament before its newly formed teams have been confirmed and named; those teams are discarded and formed again at the next team event. Once confirmed and named, they remain for later events.
+- A device whose check-in was released, or whose saved identity is no longer valid, is returned to the check-in or spectator view with an explanation rather than an error.
+- A check-in request is sent but the reply is lost on a poor connection; trying again completes the same check-in rather than reporting the profile as taken.
+- The host's device stops responding during an event; the tournament admin takes the host role back and continues from the current state.
+- A player declines a host offer or does not respond; the admin remains host and can offer it to someone else.
 - A fixed-team player is left out of one event; their team plays that event without them.
 - An assigned placement leaves a team empty; the admin is told every team needs at least one player.
 - The Wi-Fi password contains punctuation or the network has no password; the Wi-Fi code still works.
@@ -224,14 +251,14 @@ As an admin, I want to decide when creating a tournament whether teams stay the 
 - **FR-006**: After check-in, the device MUST be recognized as that player for the rest of the tournament, including after reloads and repeat scans.
 - **FR-007**: A device that has checked in before MUST be offered its remembered profile when checking in to a later tournament.
 - **FR-008**: The admin MUST be able to release a player's check-in so the profile can be claimed again, and MUST be able to remove a player from the tournament; removal MUST NOT delete score entries already recorded. The admin MUST also be able to add a player on behalf of someone without a device.
-- **FR-009**: Check-in and profile search MUST be limited in rate per source to discourage abuse of the shared join code.
+- **FR-009**: Check-in and profile search MUST be limited in rate to discourage abuse of the shared join code, in a way that does not block a full party of guests joining from one network within a few minutes.
 - **FR-010**: Check-in MUST be available while a tournament is in setup or active, and MUST be refused for completed tournaments.
 
 **Tournaments and events**
 
 - **FR-011**: A tournament MUST consist of an ordered list of events and MUST keep the existing setup, active, and completed lifecycle.
 - **FR-012**: The admin MUST be able to add, configure, reorder, and remove events that have not started, choosing each from the available event types.
-- **FR-013**: Each event type MUST declare whether it is an individual event or a team event, a minimum and maximum number of players, for team events a minimum and maximum number of teams, whether the admin may play in it, and its configurable options. Individual events MUST NOT form or use teams.
+- **FR-013**: Each event type MUST declare whether it is an individual event or a team event, a minimum and maximum number of players, for team events a minimum and maximum number of teams, whether its host may play in it, and its configurable options. Individual events MUST NOT form or use teams.
 - **FR-050**: There MUST be no maximum number of players on a team. A random draw MUST balance team sizes to within one player; assigned placement and late arrivals MAY produce teams of any size, provided every team has at least one player.
 - **FR-014**: Starting an event MUST take the event's chosen player list and, for a team event, the number of teams chosen by the admin at that moment, and MUST be refused when the declared limits are not met, with a message naming the unmet limit.
 - **FR-015**: Each event MUST have a late-join setting. When disabled, the player list MUST be fixed at start. When enabled, the admin MUST be able to add checked-in players while the event is running.
@@ -255,7 +282,23 @@ As an admin, I want to decide when creating a tournament whether teams stay the 
 **Admin**
 
 - **FR-025**: The admin MUST have the admin screen for every event, and admin control MUST survive a reload of the admin's device.
-- **FR-026**: An admin who has checked in as a player MUST be able to opt in to or out of an event before it starts; after it starts, opting in MUST follow the event's late-join setting. Event types that declare the admin may not play MUST refuse the opt-in.
+- **FR-026**: An admin who has checked in as a player MUST be able to opt in to or out of an event before it starts; after it starts, opting in MUST follow the event's late-join setting. Whoever is hosting an event MUST be refused as a player when the event type declares its host may not play.
+
+**Event hosts**
+
+- **FR-056**: Every event MUST have exactly one host at a time. The tournament admin is the host unless the role has been handed to a checked-in player.
+- **FR-057**: The tournament admin MUST be able to offer an event's host role to any checked-in player before or during the event. The player MUST accept or decline on their own device; the current host MUST remain host until the offer is accepted, and the admin MUST be able to withdraw an offer.
+- **FR-058**: A player hosting an event MUST be able to do everything within that event that the admin could: start it, form and confirm teams, add late players, perform host actions, and finish or cancel it. They MUST NOT gain any ability outside that event.
+- **FR-059**: The tournament admin MUST be able to take the host role back at any time without the host's agreement, and MUST then be offered the choice of hosting or offering the role to another player.
+- **FR-060**: Host-only information MUST be delivered only to the current host's device. While another player hosts, the tournament admin MUST receive only a player's or spectator's view of that event.
+- **FR-061**: When the event type allows its host to play, becoming or ceasing to be host MUST NOT change whether that person is playing. When it does not, a person who becomes host MUST be warned, removed from the event as a player, and receive no points for that event, and MUST NOT rejoin that event as a player afterwards.
+- **FR-062**: A host role MUST end when its event is finished or cancelled. The current host of each event MUST be visible to all viewers.
+
+**Timing and simultaneous actions**
+
+- **FR-063**: Any time limit in a tournament, including the team-name vote and limits set by an event, MUST take effect when it expires without anyone needing to act, as long as at least one device is viewing the tournament.
+- **FR-064**: Countdowns shown on different devices MUST agree to within one second, regardless of each device's own clock.
+- **FR-065**: When many players act at nearly the same moment, every accepted action MUST be applied exactly once and in the order the system received them.
 
 **Scoring**
 
@@ -299,7 +342,7 @@ As an admin, I want to decide when creating a tournament whether teams stay the 
 - **Tournament**: One night of play; owns a roster of checked-in players and an ordered list of events. Replaces today's "game night".
 - **Tournament player**: A profile's participation in one tournament, bound to the device that checked in; has a score total derived from score entries.
 - **Event type**: A kind of game that can be added to a tournament; declares its limits, options, rules, and admin and player screens.
-- **Event**: One use of an event type within a tournament; has options, a late-join setting, a player list, optional teams, a status, and results.
+- **Event**: One use of an event type within a tournament; has a host, options, a late-join setting, a player list, optional teams, a status, and results.
 - **Team**: A named group of players. With random teams it exists for one event; with fixed teams it is formed at the first team event and reused by every later team event in the tournament.
 - **Team name vote**: The name options a team's members submitted or generated, and each member's ranked ballot, for one team.
 - **Score entry**: One recorded change to a player's score, attributed to an event or to an admin action.
@@ -321,6 +364,9 @@ As an admin, I want to decide when creating a tournament whether teams stay the 
 - **SC-011**: With display mode open, the shared screen reflects each event change within one second for 95% of changes, with no interaction on that screen for the whole tournament.
 - **SC-012**: In a fixed-team tournament, team membership and names are identical across all team events in 100% of tested cases, apart from admin-placed late arrivals.
 - **SC-013**: A team of four can submit, rank, and settle on a name in under 60 seconds, and a naming vote never delays an event by more than its time limit.
+- **SC-014**: Thirty guests on one network can all check in within five minutes without any being refused for making too many requests.
+- **SC-015**: When thirty players act within the same two seconds, every action is recorded exactly once in 100% of tested cases.
+- **SC-016**: A host role can be offered, accepted, and in use on the other player's device in under 20 seconds, and taken back by the admin in under 5 seconds.
 - **SC-010**: All results recorded before this feature remain visible in the Hall of Fame after the change.
 
 ## Assumptions
@@ -329,6 +375,7 @@ As an admin, I want to decide when creating a tournament whether teams stay the 
 - Picking a previous profile is not identity verification. Anyone with the join code can claim any profile that is not already checked in; this is an accepted casual-play tradeoff, mitigated by one check-in per profile per tournament and the admin's release control.
 - A device is remembered through information saved in that browser. Clearing it, using private browsing, or switching browsers makes the device new again.
 - Spectators who do not check in can still open a tournament with the join code and watch standings and events read-only.
+- The offer of a host role is made only by the tournament admin; a host cannot pass the role on themselves.
 - When late join is enabled for an event, an admin who has checked in may also opt in after the event has started, on the same terms as any other late player.
 - How a team result becomes per-player scores is decided by each event type. For the score-round event in this feature, each team member receives the team's points.
 - Events hold their own provisional scores while running; points reach the tournament standings when the event finishes.

@@ -72,7 +72,7 @@ src/
 └── events/
     ├── registry.ts           # the one client-side list of event types
     ├── types.ts              # client plugin contract
-    ├── timed-challenge/      # AdminView, PlayerView, SpectatorView
+    ├── timed-challenge/      # HostView, PlayerView, DisplayView
     └── score-round/
 
 supabase/
@@ -100,12 +100,15 @@ tests/
 
 ## Implementation Decisions
 
-- **Identity**: Check-in creates a tournament player (the existing `participants` row, now linked to a profile) and returns a high-entropy player token. Only its hash is stored. The token is sent in a dedicated header so it can accompany the admin capability on the same device.
+- **Identity**: Check-in creates a tournament player (the existing `participants` row, now linked to a profile). The device generates its own high-entropy player token and sends only the hash, so a retried check-in is naturally idempotent and no token is ever stored or returned in plaintext. The token is sent in a dedicated header so it can accompany the admin capability on the same device. A rejected token is discarded by the client, which falls back to viewer or check-in.
 - **Remembering devices**: The browser stores the admin capability and player token per tournament, and the last profile used. A later tournament offers that profile for one-tap check-in.
 - **Join link**: The QR encodes the app URL with the join code as a query parameter. No server routing or hosting fallback is required.
 - **Ledger**: `score_entries` is the source of truth. `participants.score` remains as a trigger-maintained total so existing readers and constraints keep working. Existing non-zero scores are backfilled as one legacy entry each.
 - **Events**: One `events` table holds type key, options, status, late-join flag, versioned JSON state, and results. No per-event-type tables or endpoints. The timed-challenge plugin reads the existing `challenges` catalogue through the engine context.
-- **Engine**: A single action endpoint loads the event, authorizes the actor, runs the plugin's pure rule function, and saves the new state with a version check, retrying on conflict. Finishing an event writes its ledger entries and locks the event in one database transaction.
+- **Engine**: A single action endpoint runs load, authorize, plugin rule, and save inside one database transaction holding the event's row lock, so actions are applied strictly in arrival order with nothing lost. Edge Functions use a direct Postgres connection for this path (confirm the current recommended driver and pooling mode for Supabase Edge Functions before implementing). Finishing an event writes its ledger entries and locks the event in the same way.
+- **Time**: There is no scheduler. Every snapshot carries the server's time and each event's next `wakeAt`; every connected client calls a `tick` endpoint when it passes and the server, using its own clock, applies whatever is due exactly once. Clients derive a clock offset from the snapshot and use it for all countdowns.
+- **Event host**: `events.host_participant_id` names a delegated host; null means the admin. Host resolution happens in one place in the auth layer and yields the plugin actor role `host`. Host-only projection goes to the current host only, so the admin is an ordinary player or viewer of an event someone else hosts. Offers are accepted on the player's device; the admin can reclaim at once.
+- **Rate limits**: Counted per tournament and per device id, not per IP, because a party shares one address.
 - **Role projection**: Every read of an event passes through the plugin's `view(state, viewer)` on the server. The snapshot endpoint accepts optional admin or player credentials and returns the matching projection.
 - **Display mode**: A third way to open a tournament, selected by a URL parameter alongside the join code. It uses viewer-level access, so it receives the same public projection as a spectator and can never hold private data. The shell renders a fixed header with the join QR and optional Wi-Fi QR above a lobby (roster, standings), the running event's `DisplayView`, or final results. No new credential or server role.
 - **Wi-Fi QR**: Wi-Fi details never reach the server. The admin enters them once; they are saved in the admin browser and carried to the display in the link's URL fragment, then rendered locally as a standard Wi-Fi QR payload.
@@ -130,12 +133,15 @@ tests/
 8. Team modes and the team-name vote (US9). Until then, team events use a random draw with generated names.
 9. Contract hardening and plugin author guide (US7).
 
-Each increment leaves the app usable. Increment 3 is the first point at which the previous scoring path is removed.
+Each increment has its own migration and leaves the app usable. Increments 1 and 2 keep the previous scoring and challenge screens, with the old score function writing ledger entries. Increment 3 removes the previous scoring path and is released together with the ledger UI, so there is never a release with no practical way to score.
+
+Before the timed-challenge event is built, a throwaway mini-quiz event (private per-player answers and a deadline) is written against the contract and run through the engine tests, then deleted. It exists to expose contract gaps while only one real event depends on it.
 
 ## Complexity Tracking
 
-| Item                                     | Why needed                                                                 | Simpler alternative rejected because                                                                    |
-| ---------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| JSON event state instead of typed tables | New event types must not require schema or shared-code changes (FR-024).   | Per-event tables keep database constraints but make every new event a migration and a router change.    |
-| Server-side per-role projection          | Admin-only and private data must not reach other devices (FR-020).         | Sending full state and hiding it in the UI exposes answers to anyone inspecting network traffic.        |
-| Cached score total alongside the ledger  | Existing queries, constraints, and Hall of Fame read `participants.score`. | Dropping the column forces every reader to change in the same step and loses a cheap consistency check. |
+| Item                                         | Why needed                                                                 | Simpler alternative rejected because                                                                               |
+| -------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Direct database connection for event actions | Simultaneous player actions must not be lost or reordered (FR-065).        | Optimistic version retries over the HTTP data API drop actions under contention and do not preserve arrival order. |
+| JSON event state instead of typed tables     | New event types must not require schema or shared-code changes (FR-024).   | Per-event tables keep database constraints but make every new event a migration and a router change.               |
+| Server-side per-role projection              | Admin-only and private data must not reach other devices (FR-020).         | Sending full state and hiding it in the UI exposes answers to anyone inspecting network traffic.                   |
+| Cached score total alongside the ledger      | Existing queries, constraints, and Hall of Fame read `participants.score`. | Dropping the column forces every reader to change in the same step and loses a cheap consistency check.            |
