@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { Participant, Team } from '../tournament/types';
+import type { Participant } from '../tournament/types';
 import { rankParticipants } from '../tournament/leaderboard-rank';
 import { EmptyState } from '../../components/Feedback';
 import { breakdownFor, scoringApi, type ScoreEntry } from './scoring-api';
@@ -7,7 +7,6 @@ import { breakdownFor, scoringApi, type ScoreEntry } from './scoring-api';
 interface ScoreboardProps {
   code: string;
   participants: Participant[];
-  teams: Team[];
 }
 
 function formatPoints(points: number) {
@@ -60,18 +59,9 @@ function Breakdown({
   );
 }
 
-export function Scoreboard({ code, participants, teams }: ScoreboardProps) {
+export function Scoreboard({ code, participants }: ScoreboardProps) {
   const ranked = rankParticipants(participants);
   const entries = useScoreEntries(code, participants);
-  let teamRank = 0;
-  let previousTeamScore: number | null = null;
-  const rankedTeams = [...teams]
-    .sort((left, right) => right.score - left.score)
-    .map((team, index) => {
-      if (team.score !== previousTeamScore) teamRank = index + 1;
-      previousTeamScore = team.score;
-      return { ...team, rank: teamRank };
-    });
   return (
     <section className="panel scoreboard" aria-labelledby="scoreboard-heading">
       <div className="host-toolbar">
@@ -97,14 +87,7 @@ export function Scoreboard({ code, participants, teams }: ScoreboardProps) {
               <span className="rank" aria-label={`Rank ${participant.rank}`}>
                 {participant.rank}
               </span>
-              <span className="score-name">
-                {participant.displayName}
-                {participant.teamId && (
-                  <span className="muted">
-                    {teams.find(({ id }) => id === participant.teamId)?.name}
-                  </span>
-                )}
-              </span>
+              <span className="score-name">{participant.displayName}</span>
               <span className="score-value" aria-label={`${participant.score} points`}>
                 {participant.score}
               </span>
@@ -115,36 +98,6 @@ export function Scoreboard({ code, participants, teams }: ScoreboardProps) {
             </li>
           ))}
         </ol>
-      )}
-      {rankedTeams.length > 0 && (
-        <section aria-labelledby="team-standings-heading">
-          <h3 id="team-standings-heading">Team standings</h3>
-          <ol className="score-list" aria-label="Team standings" aria-live="polite">
-            {rankedTeams.map((team) => {
-              const members = participants
-                .filter((participant) => participant.teamId === team.id)
-                .map((participant) => participant.displayName);
-              return (
-                <li className="score-row" key={team.id}>
-                  <span className="rank" aria-label={`Rank ${team.rank}`}>
-                    {team.rank}
-                  </span>
-                  <div className="score-name">
-                    <span>{team.name}</span>
-                    <span className="team-members">
-                      {members.length > 0
-                        ? `Players: ${members.join(', ')}`
-                        : 'No players assigned'}
-                    </span>
-                  </div>
-                  <span className="score-value" aria-label={`${team.score} points`}>
-                    {team.score}
-                  </span>
-                </li>
-              );
-            })}
-          </ol>
-        </section>
       )}
     </section>
   );

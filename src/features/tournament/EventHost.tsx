@@ -1,0 +1,144 @@
+// The shell around one event's screens: picks the event type's view for this device's
+// role (host, player, or onlooker; display mode shows the display view), wires dispatch,
+// refresh, the live value, and the server clock, and gives the host finish and cancel.
+import { useState } from 'react';
+import { FallbackCard } from '../../events/FallbackCard';
+import { clientEventPlugin } from '../../events/registry';
+import type { EventViewer } from '../../events/types';
+import { serverClock } from '../../lib/server-clock';
+import { eventApi } from './event-api';
+import type { EventSummary, Participant } from './types';
+
+interface EventHostProps {
+  code: string;
+  event: EventSummary;
+  participants: Participant[];
+  viewerParticipantId: string | null;
+  live: unknown | null;
+  display?: boolean;
+  refresh(): Promise<void>;
+  onChanged(): Promise<void> | void;
+  onError(message: string): void;
+}
+
+export function eventViewerFor(event: EventSummary, participantId: string | null): EventViewer {
+  if (event.viewerIsHost) return { role: 'host', participantId };
+  const playing = event.players.some(
+    (player) => player.participantId === participantId && !player.left,
+  );
+  return { role: playing ? 'player' : 'viewer', participantId };
+}
+
+export function EventResults({
+  event,
+  participants,
+}: {
+  event: EventSummary;
+  participants: Participant[];
+}) {
+  if (!event.results) return null;
+  const names = new Map(
+    participants.map((participant) => [participant.id, participant.displayName]),
+  );
+  const rows = Object.entries(event.results.players).sort(
+    ([, left], [, right]) => right.points - left.points,
+  );
+  return (
+    <ol aria-label={`Results of ${event.title}`}>
+      {rows.map(([id, result]) => (
+        <li key={id}>
+          {names.get(id) ?? 'A player'}: {result.points} of {result.possible}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export function EventHost({
+  code,
+  event,
+  participants,
+  viewerParticipantId,
+  live,
+  display = false,
+  refresh,
+  onChanged,
+  onError,
+}: EventHostProps) {
+  const [busy, setBusy] = useState(false);
+  const plugin = clientEventPlugin(event.typeKey);
+  const viewer = eventViewerFor(event, viewerParticipantId);
+
+  async function dispatch(type: string, payload?: unknown) {
+    if (display || viewer.role === 'viewer') return;
+    setBusy(true);
+    try {
+      await eventApi.action(code, event.id, type, payload ?? null);
+      await refresh().catch(() => undefined);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function lifecycle(kind: 'finish' | 'cancel') {
+    const question =
+      kind === 'finish'
+        ? `Finish “${event.title}” and add its results to the scores?`
+        : `Cancel “${event.title}”? Nobody scores from it.`;
+    if (!window.confirm(question)) return;
+    setBusy(true);
+    try {
+      await (kind === 'finish' ? eventApi.finish(code, event.id) : eventApi.cancel(code, event.id));
+      await onChanged();
+    } catch (cause) {
+      onError(cause instanceof Error ? cause.message : 'That did not work.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!plugin || event.view === null || event.view === undefined) {
+    return <FallbackCard event={event} participants={participants} />;
+  }
+  const props = {
+    event,
+    view: event.view,
+    viewer,
+    participants,
+    live,
+    refresh,
+    serverNow: () => serverClock.now(),
+    dispatch,
+    busy,
+  };
+  const Screen = display
+    ? plugin.DisplayView
+    : viewer.role === 'host'
+      ? plugin.HostView
+      : viewer.role === 'player'
+        ? plugin.PlayerView
+        : plugin.SpectatorView;
+  return (
+    <div className="stack" aria-label={`Event: ${event.title}`}>
+      <div className="eyebrow">
+        {event.title} · {event.name}
+        {viewer.role === 'host' ? ' · You are hosting' : ''}
+      </div>
+      <Screen {...props} />
+      {viewer.role === 'host' && !display && (
+        <div className="host-toolbar">
+          <button className="button" disabled={busy} onClick={() => void lifecycle('finish')}>
+            Finish event
+          </button>
+          <button
+            className="button secondary"
+            disabled={busy}
+            onClick={() => void lifecycle('cancel')}
+          >
+            Cancel event
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

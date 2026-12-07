@@ -104,18 +104,42 @@ describe('practice event rules', () => {
     expect(() => answer(state, 'a', '4', later(31))).toThrow(/closed/);
     expect(() => answer(state, 'z', '4')).toThrow(/Only players/);
     expect(() =>
-      practice.reduce(state, { type: 'answer', payload: { text: '4' } }, { role: 'viewer', participantId: 'a' }, roster, ctx()),
+      practice.reduce(
+        state,
+        { type: 'answer', payload: { text: '4' } },
+        { role: 'viewer', participantId: 'a' },
+        roster,
+        ctx(),
+      ),
     ).toThrow(/Only players/);
     expect(() => answer(state, 'a', '')).toThrow(/1 to 60/);
   });
 
   it('applies @wake only once the deadline has passed, idempotently', () => {
     const state = init();
-    const early = practice.reduce(state, { type: '@wake', payload: null }, system, roster, ctx(later(10)));
+    const early = practice.reduce(
+      state,
+      { type: '@wake', payload: null },
+      system,
+      roster,
+      ctx(later(10)),
+    );
     expect(early).toBe(state);
-    const woken = practice.reduce(state, { type: '@wake', payload: null }, system, roster, ctx(later(30))) as PracticeState;
+    const woken = practice.reduce(
+      state,
+      { type: '@wake', payload: null },
+      system,
+      roster,
+      ctx(later(30)),
+    ) as PracticeState;
     expect(woken.closed).toBe(true);
-    const again = practice.reduce(woken, { type: '@wake', payload: null }, system, roster, ctx(later(40)));
+    const again = practice.reduce(
+      woken,
+      { type: '@wake', payload: null },
+      system,
+      roster,
+      ctx(later(40)),
+    );
     expect(again).toEqual(woken);
     expect(() =>
       practice.reduce(state, { type: '@wake', payload: null }, host, roster, ctx(later(40))),
@@ -124,31 +148,81 @@ describe('practice event rules', () => {
 
   it('lets only the host close and move on, and refuses finishing mid-question', () => {
     let state = init();
-    expect(() => practice.reduce(state, { type: 'close', payload: null }, as('a'), roster, ctx())).toThrow();
-    expect(() => practice.reduce(state, { type: 'next', payload: null }, host, roster, ctx())).toThrow(/Close/);
+    expect(() =>
+      practice.reduce(state, { type: 'close', payload: null }, as('a'), roster, ctx()),
+    ).toThrow();
+    expect(() =>
+      practice.reduce(state, { type: 'next', payload: null }, host, roster, ctx()),
+    ).toThrow(/Close/);
     expect(() => practice.results(state, roster, ctx())).toThrow(/Close the current question/);
-    state = practice.reduce(state, { type: 'close', payload: null }, host, roster, ctx()) as PracticeState;
-    expect(practice.reduce(state, { type: 'close', payload: null }, host, roster, ctx())).toBe(state);
-    state = practice.reduce(state, { type: 'next', payload: null }, host, roster, ctx(later(5))) as PracticeState;
+    state = practice.reduce(
+      state,
+      { type: 'close', payload: null },
+      host,
+      roster,
+      ctx(),
+    ) as PracticeState;
+    expect(practice.reduce(state, { type: 'close', payload: null }, host, roster, ctx())).toBe(
+      state,
+    );
+    state = practice.reduce(
+      state,
+      { type: 'next', payload: null },
+      host,
+      roster,
+      ctx(later(5)),
+    ) as PracticeState;
     expect(state).toMatchObject({ index: 1, closed: false, deadline: later(35).toISOString() });
-    state = practice.reduce(state, { type: 'close', payload: null }, host, roster, ctx()) as PracticeState;
-    state = practice.reduce(state, { type: 'next', payload: null }, host, roster, ctx()) as PracticeState;
+    state = practice.reduce(
+      state,
+      { type: 'close', payload: null },
+      host,
+      roster,
+      ctx(),
+    ) as PracticeState;
+    state = practice.reduce(
+      state,
+      { type: 'next', payload: null },
+      host,
+      roster,
+      ctx(),
+    ) as PracticeState;
     expect(state.done).toBe(true);
-    expect(() => practice.reduce(state, { type: 'next', payload: null }, host, roster, ctx())).toThrow(/over/);
+    expect(() =>
+      practice.reduce(state, { type: 'next', payload: null }, host, roster, ctx()),
+    ).toThrow(/over/);
   });
 
   it('scores one point per correct answer, with possible counting questions since joining', () => {
     let state = answer(init(), 'a', ' four ');
     state = answer(state, 'b', '4');
-    state = practice.reduce(state, { type: 'close', payload: null }, host, roster, ctx()) as PracticeState;
-    state = practice.reduce(state, { type: 'next', payload: null }, host, roster, ctx()) as PracticeState;
+    state = practice.reduce(
+      state,
+      { type: 'close', payload: null },
+      host,
+      roster,
+      ctx(),
+    ) as PracticeState;
+    state = practice.reduce(
+      state,
+      { type: 'next', payload: null },
+      host,
+      roster,
+      ctx(),
+    ) as PracticeState;
     const late = player('d', { joinedLate: true });
     const withLate: Roster = { players: [...roster.players, late], teams: [] };
     state = practice.addPlayer(state, late, withLate, ctx()) as PracticeState;
     expect(practice.addPlayer(state, late, withLate, ctx())).toBe(state);
     state = answer(state, 'a', 'PARIS', start, withLate);
     state = answer(state, 'd', 'paris', start, withLate);
-    state = practice.reduce(state, { type: 'close', payload: null }, host, withLate, ctx()) as PracticeState;
+    state = practice.reduce(
+      state,
+      { type: 'close', payload: null },
+      host,
+      withLate,
+      ctx(),
+    ) as PracticeState;
     const results = practice.results(state, withLate, ctx());
     expect(results.players).toEqual({
       a: { points: 1, possible: 2 },
@@ -162,7 +236,9 @@ describe('practice event rules', () => {
     let state = answer(init(), 'a', '4');
     state = answer(state, 'b', '4');
     const departed: Roster = {
-      players: roster.players.map((entry) => (entry.participantId === 'c' ? { ...entry, left: true } : entry)),
+      players: roster.players.map((entry) =>
+        entry.participantId === 'c' ? { ...entry, left: true } : entry,
+      ),
       teams: [],
     };
     expect((practice.removePlayer(state, 'c', departed, ctx()) as PracticeState).closed).toBe(true);
@@ -184,13 +260,24 @@ describe('practice event, team form', () => {
   };
 
   it('declares a team event whose host may not play', () => {
-    expect(practiceTeam).toMatchObject({ key: 'practice-team', kind: 'team', hostCanPlay: false, minTeams: 2 });
+    expect(practiceTeam).toMatchObject({
+      key: 'practice-team',
+      kind: 'team',
+      hostCanPlay: false,
+      minTeams: 2,
+    });
   });
 
   it('scores a question for a team when any member is right and gives members the team score', () => {
     let state = practiceTeam.init(teams, ctx()) as PracticeState;
     const act = (id: string, text: string) =>
-      (state = practiceTeam.reduce(state, { type: 'answer', payload: { text } }, as(id), teams, ctx()) as PracticeState);
+      (state = practiceTeam.reduce(
+        state,
+        { type: 'answer', payload: { text } },
+        as(id),
+        teams,
+        ctx(),
+      ) as PracticeState);
     act('a', 'wrong');
     act('b', '4');
     act('c', 'wrong');

@@ -7,7 +7,6 @@ const player = (id: string, score: number): Participant => ({
   gameNightId: 'night',
   displayName: id,
   score,
-  teamId: null,
   createdAt: '',
 });
 

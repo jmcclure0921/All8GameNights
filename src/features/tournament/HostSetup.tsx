@@ -17,7 +17,7 @@ export function HostSetup({ onCreated, onJoin }: HostSetupProps) {
       <section className="page-heading">
         <div className="eyebrow">Ready, set, play</div>
         <h1>Make game night legendary.</h1>
-        <p>Keep the scores, challenges, and bragging rights all in one place.</p>
+        <p>Keep the events, scores, and bragging rights all in one place.</p>
       </section>
       <div className="setup-grid">
         <CreateTournament onCreated={onCreated} />
