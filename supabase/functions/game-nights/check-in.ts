@@ -1,6 +1,6 @@
 // Check-in by scanning one code: profile search, check-in by device token hash (retries
 // return the same check-in), move-to-this-phone requests, and "Not me".
-import { requirePlayer } from '../_shared/auth.ts';
+import { requirePlayer, resolveAdmin } from '../_shared/auth.ts';
 import { noteActorRole } from '../_shared/errors.ts';
 import { HttpError, jsonResponse, readJson } from '../_shared/http.ts';
 import { enforceRateLimit } from '../_shared/rate-limit.ts';
@@ -90,7 +90,9 @@ export async function searchProfiles(request: Request, spectatorCode: string) {
 /** POST /game-nights/{code}/check-in */
 export async function checkIn(request: Request, spectatorCode: string) {
   const { client, night } = await resolveNight(request, spectatorCode);
-  noteActorRole(request, 'viewer');
+  // An admin device that checks in makes that player the admin's own player.
+  const fromAdminDevice = await resolveAdmin(client, request, night);
+  noteActorRole(request, fromAdminDevice ? 'admin' : 'viewer');
   const body = await readJson<{ profileId?: unknown; displayName?: unknown; tokenHash?: unknown }>(
     request,
   );
@@ -110,6 +112,10 @@ export async function checkIn(request: Request, spectatorCode: string) {
            ${who.displayName}::text, ${tokenHash}::text)`,
       CHECK_IN_ERRORS,
     );
+    if (fromAdminDevice) {
+      await tx`update public.game_nights set admin_participant_id = ${row.id as string}
+               where id = ${night.id}`;
+    }
     // In a running individual event that allows it, the player joins at once.
     await joinRunningEvent(tx, night.id, row.id as string);
     return row;

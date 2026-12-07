@@ -8,6 +8,7 @@ import { addParticipant, adminRosterAction, setAway } from './roster.ts';
 import { checkIn, moveStatus, requestMove, searchProfiles, undoCheckIn } from './check-in.ts';
 import { addAdjustment, listScores } from './scores.ts';
 import { completeGameNight } from './complete.ts';
+import { changeAdminPin, claimAdmin, setAdminSitOut } from './admin.ts';
 import { readGameNight } from './read.ts';
 import {
   cancelEventRoute,
@@ -80,6 +81,12 @@ async function handle(request: Request): Promise<Response> {
       action === 'move')
   ) {
     return adminRosterAction(request, spectatorCode, id, action);
+  }
+  if (resource === 'admin' && id === 'claim' && !action) return claimAdmin(request, spectatorCode);
+  if (resource === 'admin' && id === 'pin' && !action)
+    return changeAdminPin(request, spectatorCode);
+  if (resource === 'admin' && id === 'sit-out' && !action) {
+    return setAdminSitOut(request, spectatorCode);
   }
   if (resource === 'start') return startGameNight(request, spectatorCode);
   if (resource === 'scores' && id === 'adjustments' && !action) {
