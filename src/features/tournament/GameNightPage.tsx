@@ -124,8 +124,8 @@ export function GameNightPage({ spectatorCode, hostCapability, onLeave }: GameNi
             <p className="muted">Share this 6-digit join code with your players and viewers:</p>
             <code className="share-code">{spectatorCode}</code>
             <p className="muted">
-              Host controls stay in this tab. Anyone with the shared code can submit score changes
-              under any player&apos;s name.
+              Admin control is remembered on this device. Anyone with the shared code can submit
+              score changes under any player&apos;s name.
             </p>
           </div>
         </section>

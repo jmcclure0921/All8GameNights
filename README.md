@@ -18,15 +18,26 @@ A React game-night scoreboard with live spectator updates, timed video-game chal
    npm run start:local
    ```
 
+Before the first start, set the organiser PIN: copy `supabase/functions/.env.example` to `supabase/functions/.env` and set `ORGANISER_PIN` to 4 to 12 digits. Creating a tournament asks for this PIN. The file is ignored by git and is passed to the Edge Functions by `npm run start:local`; the PIN never reaches the browser. Leave `ENABLE_TEST_EVENTS` unset on a real night: it exists only for automated tests and makes the test-only practice event available.
+
 The command starts Supabase, applies any pending migrations, and writes the local URL and publishable key to the ignored `.env.local` file automatically. It does not reset the database, so local game results are preserved between runs. Vite and the Supabase Edge Functions run together in this terminal; open the address Vite prints, usually `http://localhost:5173`.
+
+### Hosting on your home network
+
+The app is meant to run on one machine on your home network and be opened by guests' phones over plain HTTP. Vite listens on every interface and prints a "Network" address such as `http://192.168.1.20:5173`.
+
+- Open the app on the admin device using that network address, not `localhost`. The join code and QR encode the address in use, and phones cannot reach `localhost`; the app warns you when it is opened that way.
+- When `VITE_SUPABASE_URL` points at `127.0.0.1` or `localhost`, the browser reaches the API at the same host name the page was opened with (port 54321), so phones need no extra configuration. Your firewall must allow ports 5173 and 54321 from the local network.
+- Plain HTTP is not a secure browser context, so the app does not use `crypto.subtle`, `crypto.randomUUID`, the async clipboard, or wake locks (ESLint enforces this in `src/`). Hashing uses the bundled SHA-256 in `src/lib/sha256.ts`.
+- Do not expose the site to the internet: Wi-Fi details and viewer access rely on LAN-only hosting.
 
 Press `Ctrl+C` to stop the app and function servers. To also stop the local Supabase containers, run `npm run stop:local`. The local database is preserved between starts; `npm run start:local` does not reset it.
 
 If you intentionally want to erase and recreate the local database and reload the challenge catalog, run `supabase db reset`. This only affects the local Supabase database.
 
-For a deployed environment, configure `ALLOWED_ORIGIN` on the Edge Functions with the exact website origin. Configure Supabase's project URL and publishable key in the frontend environment. Keep the server-side Supabase secret/service-role key in Supabase function secrets only; never use a `VITE_` prefix for a privileged key.
+By default the Edge Functions allow the calling page's origin (no cookies are used; every credential is a header only the app's own page can read). To restrict this, set `ALLOWED_ORIGIN` on the Edge Functions to a comma-separated list of exact origins. Configure Supabase's project URL and publishable key in the frontend environment. Keep the server-side Supabase secret/service-role key in Supabase function secrets only; never use a `VITE_` prefix for a privileged key.
 
-The host capability is separate from the spectator code and is held only in the host tab's in-memory session. Keep the host tab open during the event. Completed game results are retained in the database; completed results are not editable in this initial version.
+Each tournament has an admin PIN chosen at creation. The creating device keeps admin control in its browser storage, including after a reload. The join code alone gives read-only access. Completed game results are retained in the database; completed results are not editable in this initial version.
 
 ## Validation
 
@@ -38,4 +49,11 @@ npm run test:integration
 npm run test:e2e
 ```
 
-Integration tests run against the local Edge Functions when `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` are configured. Without them, those integration tests are skipped. End-to-end tests use a mocked backend so core browser journeys can be exercised without a hosted service.
+Integration tests run against the local stack (`npm run start:local`, or `supabase start` plus `supabase functions serve --env-file supabase/functions/.env`) when `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` are configured and `ORGANISER_PIN` is exported with the same value as in `supabase/functions/.env`. Tests that inspect the database directly, including the migration test, also need `TEST_DATABASE_URL` (locally `postgresql://postgres:postgres@127.0.0.1:54322/postgres`). Without these, the affected tests are skipped.
+
+End-to-end tests use a mocked backend by default. `E2E_REAL_STACK=1 npm run test:e2e` instead runs the real-stack specs (`tests/e2e/*.real.spec.ts`) against the running local stack using the harness in `tests/e2e/harness.ts`; it needs the same `ORGANISER_PIN`. Setting `E2E_RESET_DB=1` as well runs `supabase db reset` first, which **erases the local database**.
+
+## Dependencies
+
+- `uqr` (MIT, no dependencies) renders join QR codes in the browser, so the join code is never sent to a third-party service.
+- SHA-256 for the browser is a small bundled implementation in `src/lib/sha256.ts`, checked against the FIPS 180-4 known-answer vectors in `tests/unit/sha256.test.ts`, because Web Crypto is unavailable over LAN HTTP.

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { installMockBackend } from './mock-backend';
+import { createTournamentViaForm, installMockBackend } from './mock-backend';
 
 test('historical results page shows a clear empty state', async ({ page }) => {
   await installMockBackend(page);
@@ -9,7 +9,7 @@ test('historical results page shows a clear empty state', async ({ page }) => {
   await expect(page.getByRole('heading', { name: /no champions yet/i })).toBeVisible();
 
   await page.getByRole('button', { name: /^play$/i }).click();
-  await page.getByRole('button', { name: /create game night/i }).click();
+  await createTournamentViaForm(page);
   await page.getByLabel(/player name/i).fill('Riley');
   await page.getByRole('button', { name: /add player/i }).click();
   await page.getByLabel(/player name/i).fill('Jordan');

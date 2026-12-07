@@ -1,31 +1,38 @@
 import { apiRequest } from '../../lib/api-client';
+import { randomId } from '../../lib/device';
 import type { GameNight, LeaderboardEntry, Participant, ChallengeRound, Team } from './types';
-import type { CreatedGameNightResponse } from '../../lib/api-types';
+import type { CreatedGameNightResponse, CreateTournamentRequest } from '../../lib/api-types';
 
 export const gameNightApi = {
-  create: () => apiRequest<CreatedGameNightResponse>('game-nights', { method: 'POST', body: {} }),
+  create: (request: CreateTournamentRequest) =>
+    apiRequest<CreatedGameNightResponse>('game-nights', { method: 'POST', body: request }),
 
   snapshot: (spectatorCode: string) =>
-    apiRequest<{ gameNight: GameNight }>(`game-nights/${spectatorCode}`),
+    apiRequest<{ gameNight: GameNight }>(`game-nights/${spectatorCode}`, {
+      tournamentCode: spectatorCode,
+    }),
 
   addParticipant: (spectatorCode: string, hostCapability: string, displayName: string) =>
     apiRequest<{ participant: Participant }>(`game-nights/${spectatorCode}/participants`, {
       method: 'POST',
-      hostCapability,
+      tournamentCode: spectatorCode,
+      adminToken: hostCapability,
       body: { displayName },
     }),
 
   createTeam: (spectatorCode: string, hostCapability: string, name: string) =>
     apiRequest<{ team: Team }>(`game-nights/${spectatorCode}/teams`, {
       method: 'POST',
-      hostCapability,
+      tournamentCode: spectatorCode,
+      adminToken: hostCapability,
       body: { name },
     }),
 
   randomizeTeams: (spectatorCode: string, hostCapability: string) =>
     apiRequest<{ updatedCount: number }>(`game-nights/${spectatorCode}/teams/randomize`, {
       method: 'POST',
-      hostCapability,
+      tournamentCode: spectatorCode,
+      adminToken: hostCapability,
       body: {},
     }),
 
@@ -39,7 +46,8 @@ export const gameNightApi = {
       `game-nights/${spectatorCode}/teams/generate`,
       {
         method: 'POST',
-        hostCapability,
+        tournamentCode: spectatorCode,
+        adminToken: hostCapability,
         body: { mode, count },
       },
     ),
@@ -47,14 +55,16 @@ export const gameNightApi = {
   renameTeam: (spectatorCode: string, hostCapability: string, teamId: string, name: string) =>
     apiRequest<{ team: Team }>(`game-nights/${spectatorCode}/teams/${teamId}`, {
       method: 'POST',
-      hostCapability,
+      tournamentCode: spectatorCode,
+      adminToken: hostCapability,
       body: { name },
     }),
 
   deleteTeam: (spectatorCode: string, hostCapability: string, teamId: string) =>
     apiRequest<{ deleted: boolean }>(`game-nights/${spectatorCode}/teams/${teamId}/delete`, {
       method: 'POST',
-      hostCapability,
+      tournamentCode: spectatorCode,
+      adminToken: hostCapability,
       body: {},
     }),
 
@@ -68,7 +78,8 @@ export const gameNightApi = {
       `game-nights/${spectatorCode}/participants/${participantId}/team`,
       {
         method: 'POST',
-        hostCapability,
+        tournamentCode: spectatorCode,
+        adminToken: hostCapability,
         body: { teamId },
       },
     ),
@@ -76,7 +87,8 @@ export const gameNightApi = {
   start: (spectatorCode: string, hostCapability: string) =>
     apiRequest<{ gameNight: GameNight }>(`game-nights/${spectatorCode}/start`, {
       method: 'POST',
-      hostCapability,
+      tournamentCode: spectatorCode,
+      adminToken: hostCapability,
       body: {},
     }),
 
@@ -85,15 +97,16 @@ export const gameNightApi = {
       `game-nights/${spectatorCode}/participants/${participantId}/score`,
       {
         method: 'POST',
-        body: { delta, idempotencyKey: crypto.randomUUID() },
+        body: { delta, idempotencyKey: randomId() },
       },
     ),
 
   drawChallenge: (spectatorCode: string, hostCapability: string, participantId: string) =>
     apiRequest<{ challengeRound: ChallengeRound }>(`game-nights/${spectatorCode}/challenge-draws`, {
       method: 'POST',
-      hostCapability,
-      body: { participantId, idempotencyKey: crypto.randomUUID() },
+      tournamentCode: spectatorCode,
+      adminToken: hostCapability,
+      body: { participantId, idempotencyKey: randomId() },
     }),
 
   timer: (
@@ -107,7 +120,8 @@ export const gameNightApi = {
       `game-nights/${spectatorCode}/challenge-rounds/${roundId}/timer`,
       {
         method: 'POST',
-        hostCapability,
+        tournamentCode: spectatorCode,
+        adminToken: hostCapability,
         body: { action, durationSeconds },
       },
     ),
@@ -115,7 +129,8 @@ export const gameNightApi = {
   complete: (spectatorCode: string, hostCapability: string) =>
     apiRequest<{ gameNight: GameNight }>(`game-nights/${spectatorCode}/complete`, {
       method: 'POST',
-      hostCapability,
+      tournamentCode: spectatorCode,
+      adminToken: hostCapability,
       body: {},
     }),
 

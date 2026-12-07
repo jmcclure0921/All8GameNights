@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const supabaseCommand = 'supabase';
 const envFile = path.join(projectRoot, '.env.local');
+const functionsEnvFile = path.join(projectRoot, 'supabase', 'functions', '.env');
 const childProcesses = [];
 
 function runSupabase(args, options = {}) {
@@ -97,6 +98,25 @@ function stopServices() {
   }
 }
 
+async function checkFunctionsEnvironment() {
+  let contents = '';
+  try {
+    contents = await readFile(functionsEnvFile, 'utf8');
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    console.warn(
+      '\nNo supabase/functions/.env file was found. Copy supabase/functions/.env.example to it and set ORGANISER_PIN, or nobody will be able to create a tournament.',
+    );
+    return false;
+  }
+  if (!/^\s*ORGANISER_PIN\s*=\s*\d{4,12}\s*$/m.test(contents)) {
+    console.warn(
+      '\nORGANISER_PIN is not set (4 to 12 digits) in supabase/functions/.env; creating tournaments will be refused.',
+    );
+  }
+  return true;
+}
+
 async function main() {
   verifySupabaseCli();
   runSupabase(['start']);
@@ -105,14 +125,18 @@ async function main() {
   await writeLocalEnvironment();
   console.log('\nStarting Edge Functions and the web app. Press Ctrl+C to stop.');
 
+  const hasFunctionsEnv = await checkFunctionsEnvironment();
   const functions = startService('Supabase Edge Functions', supabaseCommand, [
     'functions',
     'serve',
+    ...(hasFunctionsEnv ? ['--env-file', functionsEnvFile] : []),
   ]);
+  // Listen on every interface so phones on the home network can open the app by this
+  // machine's LAN address (Vite prints it as "Network").
   const vite = startService('Vite', process.execPath, [
     'node_modules/vite/bin/vite.js',
     '--host',
-    'localhost',
+    '0.0.0.0',
   ]);
 
   let stoppingBySignal = false;

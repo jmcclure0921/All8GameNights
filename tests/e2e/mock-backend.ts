@@ -1,5 +1,14 @@
 import type { Page, Route } from '@playwright/test';
 
+export const MOCK_ORGANISER_PIN = '135790';
+
+/** Fills in and submits the create-tournament form. */
+export async function createTournamentViaForm(page: Page, organiserPin = MOCK_ORGANISER_PIN) {
+  await page.getByLabel(/organiser pin/i).fill(organiserPin);
+  await page.getByLabel(/admin pin/i).fill('2580');
+  await page.getByRole('button', { name: /create tournament/i }).click();
+}
+
 interface MockParticipant {
   id: string;
   gameNightId: string;
@@ -74,6 +83,28 @@ export async function installMockBackend(page: Page) {
     }
 
     if (segments[0] === 'game-nights' && segments.length === 1 && method === 'POST') {
+      const body = request.postDataJSON() as {
+        organiserPin?: string;
+        adminPin?: string;
+        adminTokenHash?: string;
+      };
+      if (body.organiserPin !== MOCK_ORGANISER_PIN) {
+        return send(
+          {
+            error: {
+              code: 'ORGANISER_PIN_REQUIRED',
+              message: 'The organiser PIN is missing or wrong.',
+            },
+          },
+          403,
+        );
+      }
+      if (
+        !/^\d{4,8}$/.test(body.adminPin ?? '') ||
+        !/^[a-f0-9]{64}$/.test(body.adminTokenHash ?? '')
+      ) {
+        return send({ error: { code: 'VALIDATION_ERROR', message: 'Invalid request.' } }, 400);
+      }
       gameNight = {
         id: 'night-1',
         status: 'setup',
@@ -88,8 +119,13 @@ export async function installMockBackend(page: Page) {
       };
       return send(
         {
-          gameNight: { id: gameNight.id, status: 'setup', createdAt: gameNight.createdAt },
-          hostCapability: 'private-host-capability',
+          gameNight: {
+            id: gameNight.id,
+            status: 'setup',
+            createdAt: gameNight.createdAt,
+            teamMode: 'fixed',
+            teamNameMode: 'manual',
+          },
           spectatorCode,
         },
         201,

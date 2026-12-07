@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createClient, type RealtimeChannel } from '@supabase/supabase-js';
 import { getSupabaseConfig } from '../../lib/config';
+import { sha256Hex } from '../../lib/sha256';
+import { CredentialRejectedError } from '../../lib/api-client';
 import { gameNightApi } from './game-night-api';
 import type { GameNight } from './types';
 
@@ -13,7 +15,7 @@ export function useLiveGameNight(spectatorCode: string) {
 
   const refresh = useCallback(async () => {
     try {
-      const result = await gameNightApi.snapshot(spectatorCode);
+      const result = await loadSnapshot(spectatorCode);
       setGameNight(result.gameNight);
       setError('');
     } catch (cause) {
@@ -41,8 +43,7 @@ export function useLiveGameNight(spectatorCode: string) {
       if (refreshTimeout) return;
       refreshTimeout = setTimeout(() => {
         refreshTimeout = undefined;
-        void gameNightApi
-          .snapshot(spectatorCode)
+        void loadSnapshot(spectatorCode)
           .then((result) => {
             if (active) {
               setGameNight(result.gameNight);
@@ -59,8 +60,7 @@ export function useLiveGameNight(spectatorCode: string) {
       }, 120);
     };
 
-    void gameNightApi
-      .snapshot(spectatorCode)
+    void loadSnapshot(spectatorCode)
       .then((result) => {
         if (active) {
           setGameNight(result.gameNight);
@@ -76,7 +76,7 @@ export function useLiveGameNight(spectatorCode: string) {
       });
 
     let channel: RealtimeChannel | undefined;
-    void hashCapability(spectatorCode)
+    void Promise.resolve(sha256Hex(spectatorCode))
       .then((hashedCode) => {
         if (!active) return;
         channel = supabase
@@ -114,10 +114,17 @@ export function useLiveGameNight(spectatorCode: string) {
   return { gameNight, error, loading, refresh, setError, realtimeConnected };
 }
 
-async function hashCapability(capability: string): Promise<string> {
-  const bytes = new TextEncoder().encode(capability);
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  return Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, '0')).join(
-    '',
-  );
+/**
+ * Loads the snapshot. If the server rejects a credential this device held, the client has
+ * already discarded it; load once more as a viewer and surface the explanation.
+ */
+async function loadSnapshot(spectatorCode: string) {
+  try {
+    return await gameNightApi.snapshot(spectatorCode);
+  } catch (cause) {
+    if (cause instanceof CredentialRejectedError) {
+      return gameNightApi.snapshot(spectatorCode);
+    }
+    throw cause;
+  }
 }

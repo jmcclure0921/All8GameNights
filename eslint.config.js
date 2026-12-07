@@ -19,6 +19,36 @@ export default tseslint.config(
     },
   },
   {
+    // The app is served over plain HTTP on a home network, which is not a secure context:
+    // these browser APIs are missing on guests' phones there.
+    files: ['src/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        {
+          object: 'crypto',
+          property: 'subtle',
+          message: 'Unavailable over LAN HTTP. Use sha256Hex from src/lib/sha256.ts.',
+        },
+        {
+          object: 'crypto',
+          property: 'randomUUID',
+          message: 'Unavailable over LAN HTTP. Use randomId from src/lib/device.ts.',
+        },
+        {
+          object: 'navigator',
+          property: 'clipboard',
+          message: 'Unavailable over LAN HTTP. Offer a manual copy fallback.',
+        },
+        {
+          object: 'navigator',
+          property: 'wakeLock',
+          message: 'Unavailable over LAN HTTP. Nothing may depend on keeping phones awake.',
+        },
+      ],
+    },
+  },
+  {
     files: ['scripts/**/*.mjs'],
     languageOptions: { globals: globals.node },
   },

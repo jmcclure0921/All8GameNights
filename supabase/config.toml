@@ -19,6 +19,14 @@ sql_paths = ["./seed.sql"]
 enabled = true
 port = 54323
 
+# Edge Function settings (not stored here, never VITE_-prefixed):
+#   ORGANISER_PIN       required to create tournaments; 4 to 12 digits
+#   ENABLE_TEST_EVENTS  set to 1 only for automated tests (registers the practice event)
+#   ALLOWED_ORIGIN      optional comma-separated origin list; default reflects the caller
+# Locally they live in supabase/functions/.env (see .env.example there), which
+# `npm run start:local` passes to `supabase functions serve --env-file`. For a deployed
+# project set them with `supabase secrets set`.
+
 [functions.game-nights]
 verify_jwt = false
 

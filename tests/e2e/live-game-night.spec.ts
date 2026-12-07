@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { installMockBackend } from './mock-backend';
+import { createTournamentViaForm, installMockBackend } from './mock-backend';
 
 test('host creates a night, starts the game, and updates live scores', async ({ page }) => {
   await installMockBackend(page);
   await page.goto('/');
-  await page.getByRole('button', { name: /create game night/i }).click();
+  await createTournamentViaForm(page);
   await expect(page.getByText('482731', { exact: true })).toBeVisible();
   await page.getByLabel(/player name/i).fill('Alex');
   await page.getByRole('button', { name: /add player/i }).click();
@@ -55,7 +55,7 @@ test('host creates a night, starts the game, and updates live scores', async ({ 
 test('joins a game night using a six-digit code', async ({ page }) => {
   await installMockBackend(page);
   await page.goto('/');
-  await page.getByRole('button', { name: /create game night/i }).click();
+  await createTournamentViaForm(page);
   await page.getByRole('button', { name: /leave board/i }).click();
   const joinCode = page.getByLabel(/6-digit join code/i);
   const joinButton = page.getByRole('button', { name: /^join$/i });
@@ -70,7 +70,7 @@ test('joins a game night using a six-digit code', async ({ page }) => {
 test('host generates teams by team count or players per team', async ({ page }) => {
   await installMockBackend(page);
   await page.goto('/');
-  await page.getByRole('button', { name: /create game night/i }).click();
+  await createTournamentViaForm(page);
   for (const name of ['Alex', 'Sam', 'Taylor']) {
     await page.getByLabel(/player name/i).fill(name);
     await page.getByRole('button', { name: /add player/i }).click();

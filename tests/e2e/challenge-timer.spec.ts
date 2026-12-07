@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { installMockBackend } from './mock-backend';
+import { createTournamentViaForm, installMockBackend } from './mock-backend';
 
 test('challenge draws are unique and timer controls work', async ({ page }) => {
   await installMockBackend(page);
   await page.goto('/');
-  await page.getByRole('button', { name: /create game night/i }).click();
+  await createTournamentViaForm(page);
   await page.getByLabel(/player name/i).fill('Player A');
   await page.getByRole('button', { name: /add player/i }).click();
   await page.getByLabel(/player name/i).fill('Player B');

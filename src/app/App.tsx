@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { onCredentialRejected } from '../lib/api-client';
+import { credentials } from '../lib/device';
 import { GameNightPage } from '../features/tournament/GameNightPage';
 import { HostSetup } from '../features/tournament/HostSetup';
 import { LeaderboardPage } from '../features/history/LeaderboardPage';
@@ -9,6 +11,15 @@ export function App() {
   const [page, setPage] = useState<Page>('home');
   const [spectatorCode, setSpectatorCode] = useState<string | null>(null);
   const [hostCapability, setHostCapability] = useState<string | null>(null);
+
+  // A rejected admin token has been discarded by the API client; drop admin controls too.
+  useEffect(
+    () =>
+      onCredentialRejected((rejection) => {
+        if (rejection.credential === 'admin') setHostCapability(null);
+      }),
+    [],
+  );
 
   return (
     <div className="site-shell">
@@ -47,7 +58,8 @@ export function App() {
             }}
             onJoin={(code) => {
               setSpectatorCode(code);
-              setHostCapability(null);
+              // A device that created or claimed this tournament keeps admin control.
+              setHostCapability(credentials.getAdminToken(code));
               setPage('game');
             }}
           />
