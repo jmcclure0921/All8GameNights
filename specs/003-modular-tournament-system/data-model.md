@@ -2,11 +2,9 @@
 
 All new tables have row-level security enabled with no anonymous or authenticated grants; only Edge Functions read or write them, as with existing tables. Secrets (tokens, PINs) are stored only as hashes.
 
-## Site settings (new: `site_settings`, single row)
+## Site settings (no table)
 
-| Field                | Type   | Rules                                                                   |
-| -------------------- | ------ | ----------------------------------------------------------------------- |
-| `organiser_pin_hash` | string | Seeded from server configuration at start-up; never set through the app |
+The organiser PIN is read from the server's configuration (`ORGANISER_PIN`, 4-12 digits) each time it is checked and compared in constant time. When it is not set, the PIN is `1234`. It is never stored in the database or set through the app.
 
 ## Profile (new: `profiles`)
 
@@ -160,7 +158,7 @@ The existing `rate_limits` table gains device-id and per-tournament buckets. New
 
 One additive migration per delivery increment, so nothing already applied is edited. The foundations migration, in one transaction:
 
-1. Create `site_settings`, `profiles`, `admin_devices`; insert one profile per distinct `lower(btrim(display_name))` among existing participants, keeping the earliest spelling.
+1. Create `profiles`, `admin_devices`; insert one profile per distinct `lower(btrim(display_name))` among existing participants, keeping the earliest spelling.
 2. Add the new `game_nights` and `participants` columns; set `profile_id`; make it required; swap the unique indexes.
 3. Create `score_entries`; insert one `legacy` entry per participant with a non-zero score; then create the total-maintaining trigger so backfill is not double-counted.
 4. For tournaments created before this feature, keep `host_token_hash` working as an admin credential; they have no admin PIN.

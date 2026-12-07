@@ -482,7 +482,7 @@ As a maintainer, I want to add a new event type by providing only that event's o
 - Picking a previous profile is not identity verification. Anyone on the network can claim a profile that is not checked in. This is an accepted casual-play tradeoff, bounded by one device per profile, admin approval for moving devices, and admin removal.
 - A device is remembered through information saved in that browser. Clearing it, private browsing, or another browser makes the device new.
 - One phone is one player. Two people sharing a device are handled by the admin adding one of them as a player without a phone.
-- The organiser PIN is set by whoever installs the site, as part of its configuration. It is required to create tournaments, which also keeps a library's contents from being read by a guest who creates their own tournament.
+- The organiser PIN is set by whoever installs the site, as part of its configuration. Until it is set it is 1234, and the README and the library area say so and recommend changing it. It is required to create tournaments, which also keeps a library's contents from being read by a guest who creates their own tournament.
 - Wi-Fi details are saved with the tournament and shown to anyone who can open it. This is acceptable only because the site is not reachable from outside the network.
 - The offer of a host role is made only by the tournament admin; a host cannot pass it on.
 - Whoever prepares an event's content has seen it, and so is expected to host rather than play that event; the platform does not enforce this beyond the host-may-not-play rule.

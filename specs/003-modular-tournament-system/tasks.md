@@ -26,7 +26,7 @@
 
 **Purpose**: Schema, credentials, and device plumbing required by every story (increment 1).
 
-- [x] T005 Create `supabase/migrations/006_foundations.sql` per data-model.md: `site_settings`, `profiles`, new `game_nights` columns, `admin_devices`, `participants` extensions, `rejected_actions`, constraints, grants, and the profile backfill for existing participants.
+- [x] T005 Create `supabase/migrations/006_foundations.sql` per data-model.md: `profiles`, new `game_nights` columns, `admin_devices`, `participants` extensions, `rejected_actions`, constraints, grants, and the profile backfill for existing participants.
 - [x] T006 Implement credential resolution in `supabase/functions/_shared/auth.ts` for organiser PIN, library session, admin device, event host, player, and viewer; invalid credentials return `401` and are never downgraded.
 - [x] T007 [P] Implement per-device and per-tournament rate limiting keyed on `X-Device-Id` in `supabase/functions/_shared/rate-limit.ts`, keeping the per-IP invalid-code throttle.
 - [x] T008 [P] Implement the rejected-action log writer (no names, no secrets) in `supabase/functions/_shared/errors.ts`.

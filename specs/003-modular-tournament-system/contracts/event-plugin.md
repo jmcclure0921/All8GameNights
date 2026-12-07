@@ -65,14 +65,27 @@ interface EventPlugin<Config, Setup, State, View, Item = never> {
     ctx: EventContext<Config, Setup>,
   ): State;
 
-  // A player left a running event (away, removed, or became host where hostCanPlay is false).
-  // The event must be able to continue.
+  // A player left a running event (away, removed, or became host where hostCanPlay is false); the roster entry
+  // has left: true and leftReason. The event must be able to continue.
   removePlayer(
     state: State,
     participantId: string,
     roster: Roster,
     ctx: EventContext<Config, Setup>,
   ): State;
+
+  // Optional. A player who left as away has come back; their roster entry has left: false again.
+  // Without this method a returning player stays out of the event.
+  returnPlayer?(
+    state: State,
+    participantId: string,
+    roster: Roster,
+    ctx: EventContext<Config, Setup>,
+  ): State;
+
+  // Optional. A reason the host should think twice before finishing (for example, people who have not played).
+  // The host can finish anyway. Use EventError('EVENT_NOT_READY') in results for a hard refusal.
+  finishWarning?(state: State, roster: Roster): string | null;
 
   // Apply one action. Throw EventError('ACTION_NOT_ALLOWED' | 'INVALID_ACTION', message) to reject.
   reduce(
@@ -113,7 +126,8 @@ interface EventPlugin<Config, Setup, State, View, Item = never> {
 
 interface EventResults {
   players: Record<string, { points: number; possible: number | null }>; // null = no natural maximum
-  teams?: Record<string, number>; // team events: this event's team scores
+  teams?: Record<string, number>; // team events: this event's team scores, used for ranking
+  teamLabels?: Record<string, string>; // optional text shown in place of the number, e.g. "3 of 5"
   usedItemIds?: string[]; // library items this event used
   // Ties that matter, as groups of team ids (team events) or participant ids. When present, nothing is recorded yet:
   // the platform runs the tie-breaker step and calls results again with tieBreaks.
@@ -136,7 +150,7 @@ type Actor =
   | { role: 'system' }; // the engine, for '@wake' only
 
 interface Roster {
-  players: RosterPlayer[]; // { participantId, displayName, teamId, joinedLate, hasDevice, left }
+  players: RosterPlayer[]; // { participantId, displayName, teamId, joinedLate, hasDevice, left, leftReason?: 'away' | 'removed' | 'host' }
   teams: { id: string; name: string }[];
 }
 
@@ -180,9 +194,11 @@ interface SetupContext<Item> {
 - The host can change during an event; the current host arrives as the actor on each call.
 - If `wakeAt` returns a time, the engine delivers `{ type: '@wake' }` from the system actor shortly after it passes, at most once per returned time, provided a device is viewing the tournament.
 - `results` is called at finish, and again after tie-breaks. Player points go to the score ledger with their `possible`; where `possible` is null the engine substitutes the highest points in the event. Players who left keep what `results` gives them; players barred as host get nothing. `usedItemIds` are recorded as used in this tournament. On cancel, `results` is not called; the plugin's `usedItemIds(state)`, if present, is recorded instead.
-- `setup.validate` is called when setup is saved and again when the event is started, with the saved setup as input; what it returns is stored, and the host is shown a summary if it differs.
+- `setup.validate` is called when setup is saved and again when the event is started, with the saved setup as input, or `setup.initial(config)` if setup was never saved; what it returns is stored, and the host is shown a summary if it differs.
 - A tie-breaker receives a roster holding only the tied entrants' players, takes its `kind` from the event it settles, and must return `order`; any points it returns are ignored. An event with `ties: 'tiebreaker'` must return final results, without `unresolved`, once every reported group has a `TieBreak`.
 - Every change to an event's state increases its `version` and sends a realtime message for that event. A call that returns the state unchanged (compared by value) changes no version and sends nothing. `broadcast`, if present, is called after every change, including `@wake`, `addPlayer`, and `removePlayer`, and its value rides on that message.
+- A player missing from `results.players` receives no score entry and the event does not count toward their points possible.
+- Pasted import lines are split on the vertical bar into `importColumns`, trimmed, with the last column taking the rest of the line; throw `EventError('ITEM_REFUSED', reason)` from `validateItem` for a duplicate and anything else for an invalid line.
 - Idempotent replays re-project the current state for the caller; outcomes are never stored per role.
 - A player marked `left` is still a member of their team for the purposes of `view`.
 - Library item data refers to an uploaded file as `{ "$file": "<fileId>" }`, so the platform can find references. A view may contain the same marker for a file attached to one of the event's items; the platform replaces it with `{ "fileId", "url" }` for that caller, where `url` stays valid for several hours and is stable across refetches, so clients key playback on `fileId`. A file never referenced in a caller's view is never released to that caller.
@@ -221,7 +237,12 @@ interface ClientEventPlugin<View = unknown, Config = unknown, Setup = unknown, I
     updateMany(changes: { id: string; item: Item }[]): Promise<void>;
   }>;
   // Optional. Shown for the most recently finished event until the host dismisses it; receives results.recap.
-  ResultsView?: ComponentType<{ event: EventSummary; recap: unknown; display: boolean }>;
+  ResultsView?: ComponentType<{
+    event: EventSummary;
+    recap: unknown;
+    participants: Participant[];
+    display: boolean;
+  }>;
 }
 
 interface EventViewProps<View> {
@@ -241,6 +262,7 @@ interface SetupViewProps<Setup, Item> {
   save(next: Setup): Promise<void>;
   library: { items: LibraryEntry<Item>[]; add(item: Item): Promise<void> }; // entries include usage history
   incomplete: string | null;
+  checkedIn: number; // players currently checked in to the tournament
 }
 ```
 
