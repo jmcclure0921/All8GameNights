@@ -14,21 +14,21 @@ This is the first event type for the [modular tournament platform](../003-modula
 
 It is an original quiz format: a board of categories and point values, teams buzzing on their phones, and a host who reads questions aloud and rules on answers. It uses no name, wording, artwork, sounds, or questions from any television quiz show.
 
-Not included in this version: wagering, bonus or hidden-multiplier squares, a final round, answer timers, and typed answers.
+Not included in this version: answer timers and picture questions.
 
 ## Declarations
 
-| Declaration                   | Value                                           |
-| ----------------------------- | ----------------------------------------------- |
-| Kind                          | Team                                            |
-| Teams                         | 2 to 8                                          |
-| Players                       | 2 or more; no upper limit beyond the platform's |
-| Host may play                 | No. The host sees every answer.                 |
-| Phones needed by every player | No. A team needs at least one phone to buzz.    |
-| Late join                     | On by default                                   |
-| Options                       | Number of rounds, 1 to 5 (default 1)            |
-| Setup                         | Yes, done when starting the event               |
-| Library                       | Yes: questions grouped by category              |
+| Declaration                   | Value                                                                                                          |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Kind                          | Team                                                                                                           |
+| Teams                         | 2 to 8                                                                                                         |
+| Players                       | 2 or more; no upper limit beyond the platform's                                                                |
+| Host may play                 | No. The host sees every answer.                                                                                |
+| Phones needed by every player | No. A team needs at least one phone to buzz.                                                                   |
+| Late join                     | On by default                                                                                                  |
+| Options                       | Rounds, 1 to 5 (default 1); wager squares per round, 0 to 2 (default 1); final question on or off (default on) |
+| Setup                         | Yes, done when starting the event                                                                              |
+| Library                       | Yes: questions grouped by category                                                                             |
 
 ## User Scenarios & Testing
 
@@ -124,7 +124,49 @@ When the last round is done, or the host decides to stop, the event finishes and
 4. **Given** a player joined late or left early, **When** scores are written, **Then** they receive their team's full total.
 5. **Given** the event is cancelled, **When** it closes, **Then** no points are awarded and questions that were opened are still marked used.
 
+---
+
+### User Story 6 - Wager squares (Priority: P2)
+
+Hidden on each round's board are squares where, instead of buzzing, one team stakes points on a single answer. The host chooses which squares these are, or has them placed at random.
+
+**Independent Test**: Set one wager square, open it, name the team, enter a wager, mark the answer wrong, and verify that team alone loses the wager and nobody could buzz.
+
+**Acceptance Scenarios**:
+
+1. **Given** the host is reviewing the boards before play, **When** they set wager squares, **Then** they can tap squares to choose them or have them placed at random, up to the number set for each round.
+2. **Given** a board in play, **When** anyone but the host looks at it, **Then** nothing shows which squares are wager squares.
+3. **Given** the host opens a wager square, **When** it opens, **Then** everyone sees it is a wager square and its category, the question stays hidden, and buzzers stay closed.
+4. **Given** a wager square is open, **When** the host selects the team that chose it and enters the wager the team calls out, **Then** the wager must be at least 100 and no more than the larger of the team's score and the highest value on that round's board.
+5. **Given** a wager is entered, **When** the host shows the question and marks the team right, **Then** the team gains the wager; marked wrong, it loses the wager, never dropping below zero.
+6. **Given** a wager square is resolved, **When** the host selects "Undo", **Then** the score is restored and the wager and team can be re-entered.
+
+---
+
+### User Story 7 - Final question (Priority: P2)
+
+After the last round every team secretly stakes some of its points on one last question and writes its answer on a phone. The host chooses the question beforehand or has one picked at random.
+
+**Independent Test**: With three teams holding points, run the final question, enter different wagers and answers on phones, reveal them one team at a time, and verify each score changes by that team's wager only.
+
+**Acceptance Scenarios**:
+
+1. **Given** the host is setting up and the final question is on, **When** they choose it, **Then** they can pick any unused question not on a board or have one drawn at random from questions marked as final questions.
+2. **Given** the last round is over, **When** the host starts the final question, **Then** everyone sees its category only, and each team with points is asked for a wager.
+3. **Given** wagering is open, **When** any member of a team enters or changes the wager on their phone, **Then** teammates see it, it must be between zero and the team's score, and no other team or the shared screen can see it.
+4. **Given** the host closes wagering, **When** the question is shown, **Then** each team can type and change one shared answer on their phones until the host closes answers.
+5. **Given** answers are closed, **When** the host reveals, **Then** teams are revealed one at a time from the lowest score upward: the answer, the host's ruling, then the wager and new score.
+6. **Given** a team is marked right, **When** its wager is revealed, **Then** it gains the wager; marked wrong, it loses the wager.
+7. **Given** a team has no points, **When** the final question runs, **Then** it may still answer for fun but cannot wager.
+8. **Given** a team has no phone, **When** wagers and answers are collected, **Then** the host can enter them for that team.
+9. **Given** a team entered no wager or no answer before the host closed that step, **When** it is revealed, **Then** the wager counts as zero and a missing answer counts as wrong.
+
 ### Edge Cases
+
+- The host finishes before the final question: allowed after confirmation; the final question stays unused.
+- A wager square is opened by mistake: the host can close it before showing the question and it stays hidden and unused.
+- The host changes during the final question: the new host sees all wagers and answers.
+- Two teammates edit the wager or answer at once: the last change to reach the server stands, and both see it.
 
 - Two buzzes arrive almost together: the server's arrival order decides and is the same on every device.
 - A team has no phones: it cannot buzz; the host is warned before the event starts and may still continue.
@@ -147,7 +189,7 @@ When the last round is done, or the host decides to stop, the event finishes and
 
 **Library**
 
-- **FR-001**: A question MUST have a category, a value level from 1 to 5, question text, and an answer.
+- **FR-001**: A question MUST have a category, question text, an answer, and either a value level from 1 to 5 or a mark that it is a final question. Final-marked questions are never drawn onto a board.
 - **FR-002**: The library MUST refuse a question whose text matches an existing question after ignoring case, spacing, and punctuation, regardless of category, and regardless of whether the existing question is used or archived.
 - **FR-003**: A question MUST be marked used when it has been shown to the room with buzzers opened in any event, including an event that is later cancelled.
 - **FR-004**: A used question MUST never be drawn again, MUST NOT be editable, and MUST NOT be returned to unused.
@@ -168,8 +210,9 @@ When the last round is done, or the host decides to stop, the event finishes and
 
 - **FR-013**: Only the host MUST be able to open a square, open buzzers, rule on a question, undo a ruling, continue to the board, move to the next round, and finish.
 - **FR-014**: Opening a square MUST show the question to everyone with buzzers closed; the host opens buzzers as a separate step.
-- **FR-015**: Any player on a team MUST be able to buzz for that team while buzzers are open; only a team's first buzz counts.
+- **FR-015**: Any player on a team MUST be able to buzz for that team while buzzers are open. Only the first buzz from a team counts and only that player is shown; later buzzes from teammates are not shown anywhere.
 - **FR-016**: Buzz order MUST be the order buzzes reached the server and MUST be identical on every device.
+- **FR-016a**: The buzz button MUST act the instant it is touched, with no confirmation, and MUST show at once that the press was sent. Nothing else in the event may delay a buzz being received, ordered, or shown.
 - **FR-017**: Buzzes received while buzzers are closed MUST be ignored without penalty.
 - **FR-018**: The host MUST rule by marking a team in the buzz order right or wrong, or by selecting "Nobody got it". A right ruling or "Nobody got it" closes the question.
 - **FR-018a**: A team marked wrong MUST lose the question's value, MUST NOT go below zero, and MUST NOT be able to buzz again on that question. Teams that have not buzzed MUST still be able to buzz. When every team has been marked wrong the question MUST close.
@@ -186,23 +229,42 @@ When the last round is done, or the host decides to stop, the event finishes and
 - **FR-026**: A player's phone MUST show a buzz button large enough to hit without looking, its state (closed, open, team already buzzed), and their team's place once buzzed.
 - **FR-027**: The shared screen MUST use the platform's "check your phones" banner only while buzzers are open.
 
+**Wager squares**
+
+- **FR-032**: The admin MUST be able to set 0, 1, or 2 wager squares per round. Before play the host MUST be able to choose which squares they are or place them at random; unplaced ones are placed at random when play begins.
+- **FR-033**: Which squares are wager squares MUST be known only to the host until each is opened.
+- **FR-034**: A wager square MUST be played without buzzers: the host selects one team and enters its wager, of at least 100 and at most the larger of the team's score and the highest value on that round's board, before the question is shown.
+- **FR-035**: The team MUST gain the wager if marked right and lose it, to no lower than zero, if marked wrong. No other team's score changes.
+
+**Final question**
+
+- **FR-036**: The admin MUST be able to turn the final question on or off. When on, the host MUST choose it before play, either by picking any unused question not on a board or by a random draw from unused questions marked as final questions; the event MUST refuse to start without one.
+- **FR-037**: The final question MUST run after the last round in four host-controlled steps: category shown and wagers collected; question shown and answers collected; reveal team by team from lowest score upward; done.
+- **FR-038**: Each team with points MUST be able to set one wager between zero and its score, and each team MUST be able to type one answer, from any member's phone; the host MUST be able to enter either for any team.
+- **FR-039**: A team's wager and answer MUST be visible only to that team and the host until revealed. The shared screen MUST show only which teams have entered them.
+- **FR-040**: At reveal the host MUST mark each team right or wrong; the team gains or loses its wager. A missing wager is zero and a missing answer is wrong.
+- **FR-041**: The final question MUST be marked used once it has been shown to the room.
+
 **Results**
 
 - **FR-028**: At finish every player on a team, including late joiners and those who left, MUST receive that team's total.
-- **FR-029**: Points possible for every player MUST be the total value of all questions opened with buzzers during the event.
+- **FR-029**: Points possible for every player MUST be the total face value of all squares opened during the event, or the highest team total if that is larger.
 - **FR-030**: The event's team results MUST be the team totals.
 - **FR-031**: The event MUST report every question opened with buzzers as used.
 
 ## Success Criteria
 
 - **SC-001**: In a test of 200 near-simultaneous buzzes from 30 devices, every device shows the same order, and it matches the server's arrival order.
-- **SC-002**: A buzz appears on the shared screen within half a second of the press for 95% of buzzes on the home network.
+- **SC-002**: On the home network a buzz appears on the shared screen within a quarter of a second of the touch for 95% of buzzes, and the pressing phone shows the press was sent within a tenth of a second.
 - **SC-003**: Across any number of events, no question is shown to the room twice.
 - **SC-004**: In inspection of every non-host device during play, no unanswered question's answer is ever present.
 - **SC-005**: A host can go from tapping Start to an open board in under two minutes with a prepared library.
 - **SC-006**: A new helper can add 20 questions to the library in under 15 minutes without instruction.
 
 ## Assumptions
+
+- The team that chose a wager square is the one that plays it; the host selects that team because the event does not track whose turn it is.
+- Wagers on wager squares are called out and entered by the host; final-question wagers and answers are entered on phones because they must be secret and simultaneous.
 
 - Answers are spoken aloud; the host judges them. The team first in the buzz order normally answers first, and the host moves down the order by ear.
 - The room decides who picks the next square; a common house rule is the team that last scored.
