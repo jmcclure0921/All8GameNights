@@ -39,6 +39,12 @@ By default the Edge Functions allow the calling page's origin (no cookies are us
 
 Each tournament has an admin PIN chosen at creation. The creating device keeps admin control in its browser storage, including after a reload. The join code alone gives read-only access. Completed game results are retained in the database; completed results are not editable in this initial version.
 
+### Speed
+
+`supabase/config.toml` sets `[edge_runtime] policy = "oneshot"`: every request to the Edge Functions gets a fresh worker. The local runtime limits each worker to about 1 second of CPU time, and under the default policy (`per_worker`) that time adds up across requests, so busy workers are retired and requests in flight on them fail. With `oneshot` that does not happen, but each request takes roughly 80-150 ms instead of about 20 ms, because the worker starts each time.
+
+To measure the other way, change that line to `policy = "per_worker"` and restart the function server. The app retries reads and safe-to-repeat actions when a worker is retired, so it still works, with occasional extra delay.
+
 ## Validation
 
 ```text

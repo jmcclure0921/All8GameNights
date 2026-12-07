@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  checkInOrThrow,
   createEvent,
+  createTournament,
+  hashToken,
+  newDeviceId,
+  newToken,
+  startTournament,
   eventAction,
   eventRoute,
   invoke,
@@ -250,5 +256,122 @@ describe.skipIf(!functionsConfigured)('event hosts', () => {
     const entries = (await scores(code)).body.entries.filter((entry) => entry.eventId === eventId);
     expect(entries.some((entry) => entry.participantId === p1.participantId)).toBe(false);
     expect(entries.some((entry) => entry.participantId === p2.participantId)).toBe(true);
+  });
+
+  it('shows a player host the late arrivals waiting for their team event, and only they place them', async () => {
+    const tournament = await tournamentWithPlayers(4, 'Late', {
+      teamMode: 'random',
+      teamNameMode: 'random',
+    });
+    const code = tournament.spectatorCode;
+    const [p1, p2, p3, host] = tournament.players;
+    const created = await createEvent(code, tournament.adminToken, {
+      typeKey: 'practice-team',
+      title: 'Late team round',
+      allowLateJoin: true,
+      config: questions,
+    });
+    const eventId = created.body.event.id;
+    await eventRoute(code, eventId, 'host/offer', admin(tournament), {
+      participantId: host.participantId,
+    });
+    const accepted = await eventRoute(code, eventId, 'host/respond', asPlayer(host), {
+      accept: true,
+      confirmStopPlaying: true,
+    });
+    expect(accepted.status).toBe(200);
+    const started = await eventRoute(code, eventId, 'start', asPlayer(host), {
+      teamCount: 2,
+      placement: 'assigned',
+      assignments: { [p1.participantId]: 0, [p2.participantId]: 0, [p3.participantId]: 1 },
+    });
+    expect(started.status).toBe(200);
+    await eventRoute(code, eventId, 'teams/confirm', asPlayer(host));
+    expect((await eventRoute(code, eventId, 'begin', asPlayer(host))).status).toBe(200);
+
+    const newcomer = await checkInOrThrow(code, `Newcomer ${newDeviceId().slice(0, 6)}`);
+    const hostView = (await snapshot(code, asPlayer(host))).body.gameNight;
+    expect(hostView.pending?.lateArrivals).toEqual([newcomer.participantId]);
+    expect(hostView.pending?.moveRequests).toEqual([]);
+    // Other players are not told who is waiting.
+    expect((await snapshot(code, asPlayer(p1))).body.gameNight.pending).toBeUndefined();
+
+    const event = await eventIn(code, eventId, asPlayer(host));
+    const byAdmin = await eventRoute(code, eventId, 'players', admin(tournament), {
+      participantId: newcomer.participantId,
+      teamId: event.teams[0].id,
+    });
+    expect(byAdmin.status).toBe(403);
+    const placed = await eventRoute(code, eventId, 'players', asPlayer(host), {
+      participantId: newcomer.participantId,
+      teamId: event.teams[0].id,
+    });
+    expect(placed.status).toBe(200);
+    expect((await snapshot(code, asPlayer(host))).body.gameNight.pending?.lateArrivals).toEqual([]);
+  });
+
+  it('asks the admin to confirm before taking hosting back takes their own player out', async () => {
+    const tournament = await createTournament({ teamMode: 'random', teamNameMode: 'random' });
+    const code = tournament.spectatorCode;
+    const adminPlayerToken = newToken();
+    const adminCheckIn = await invoke<{ participant: { id: string } }>(
+      `game-nights/${code}/check-in`,
+      {
+        method: 'POST',
+        adminToken: tournament.adminToken,
+        body: {
+          displayName: `Admin ${newDeviceId().slice(0, 6)}`,
+          tokenHash: hashToken(adminPlayerToken),
+        },
+      },
+    );
+    expect(adminCheckIn.status).toBe(201);
+    const adminPlayer = adminCheckIn.body.participant.id;
+    const host = await checkInOrThrow(code, `Host ${newDeviceId().slice(0, 6)}`);
+    const p2 = await checkInOrThrow(code, `Second ${newDeviceId().slice(0, 6)}`);
+    const p3 = await checkInOrThrow(code, `Third ${newDeviceId().slice(0, 6)}`);
+    expect((await startTournament(code, tournament.adminToken)).status).toBe(200);
+    const adminDevice = { adminToken: tournament.adminToken, playerToken: adminPlayerToken };
+
+    const created = await createEvent(code, tournament.adminToken, {
+      typeKey: 'practice-team',
+      title: 'Taken back',
+      config: questions,
+    });
+    const eventId = created.body.event.id;
+    await eventRoute(code, eventId, 'host/offer', adminDevice, {
+      participantId: host.participantId,
+    });
+    await eventRoute(code, eventId, 'host/respond', asPlayer(host), {
+      accept: true,
+      confirmStopPlaying: true,
+    });
+    // With a player hosting, the admin's own player plays.
+    await eventRoute(code, eventId, 'start', asPlayer(host), {
+      teamCount: 2,
+      placement: 'assigned',
+      assignments: { [adminPlayer]: 0, [p2.participantId]: 0, [p3.participantId]: 1 },
+    });
+    await eventRoute(code, eventId, 'teams/confirm', asPlayer(host));
+    expect((await eventRoute(code, eventId, 'begin', asPlayer(host))).status).toBe(200);
+    const playing = await eventIn(code, eventId, adminDevice);
+    expect(playing.players.find((row) => row.participantId === adminPlayer)?.left).toBe(false);
+
+    const unconfirmed = await eventRoute(code, eventId, 'host/reclaim', adminDevice);
+    expect(unconfirmed.status).toBe(409);
+    expect(unconfirmed.body).toMatchObject({ error: { code: 'HOST_CANNOT_PLAY' } });
+    const unchanged = await eventIn(code, eventId, adminDevice);
+    expect(unchanged.viewerIsHost).toBe(false);
+    expect(unchanged.host.participantId).toBe(host.participantId);
+
+    const confirmed = await eventRoute(code, eventId, 'host/reclaim', adminDevice, {
+      confirmStopPlaying: true,
+    });
+    expect(confirmed.status).toBe(200);
+    const reclaimed = await eventIn(code, eventId, adminDevice);
+    expect(reclaimed.viewerIsHost).toBe(true);
+    expect(reclaimed.host.participantId).toBeNull();
+    expect(reclaimed.players.find((row) => row.participantId === adminPlayer)?.left).toBe(true);
+    expect((await eventIn(code, eventId, asPlayer(host))).viewerIsHost).toBe(false);
   });
 });
