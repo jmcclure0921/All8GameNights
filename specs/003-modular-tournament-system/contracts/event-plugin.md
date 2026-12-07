@@ -16,8 +16,9 @@ interface EventPlugin<Config, State, View> {
   description: string;
   minPlayers: number;
   maxPlayers: number;
-  minTeams: number; // 0 when the event can run without teams
-  maxTeams: number; // 0 when the event never uses teams
+  kind: 'individual' | 'team'; // an event type is one or the other
+  minTeams: number; // team events only; ignored (treated as 0) for individual events
+  maxTeams: number; // team events only. There is no per-team player limit.
   adminCanPlay: boolean;
   defaultAllowLateJoin: boolean;
   defaultConfig: Config;
@@ -46,7 +47,12 @@ interface EventPlugin<Config, State, View> {
   view(state: State, viewer: Actor, roster: Roster, ctx: EventContext): View;
 
   // Final score per roster player. Throw EventError('EVENT_NOT_READY', message) if not finishable.
-  results(state: State, roster: Roster): Record<string /* participantId */, number>;
+  results(state: State, roster: Roster): EventResults;
+}
+
+interface EventResults {
+  players: Record<string /* participantId */, number>; // written to the score ledger
+  teams?: Record<string /* teamId */, number>; // team events: this event's team ranking only
 }
 
 type Actor =
@@ -81,7 +87,8 @@ interface EventContext {
 - `reduce` is never called for a non-active event or by an actor who is not the admin, a roster player, or a viewer the plugin chooses to allow (viewers are rejected before `reduce` unless the plugin opts in).
 - Actions are applied one at a time per event: the engine saves with a version check and re-runs `reduce` on the latest state if another action landed first.
 - A repeated `idempotencyKey` returns the earlier outcome without calling `reduce` again.
-- `results` is called once, at finish, and its output is written to the score ledger atomically with the status change. Missing players receive 0; unknown ids are an engine error.
+- `results` is called once, at finish. `players` is written to the score ledger atomically with the status change; missing players receive 0 and unknown ids are an engine error. `teams` is stored with the event and shown in the event list and on the display for that event; it never feeds a tournament-wide ranking.
+- Individual events always receive a roster with no teams. Team events always receive at least `minTeams` teams, each with at least one player; team sizes may be uneven and are not capped.
 
 ### Rules for plugins
 
@@ -125,7 +132,7 @@ The tournament page picks the component by `viewer.role`, whether the viewer is 
 
 ### `timed-challenge`
 
-- Limits: 1-64 players, no teams, admin may play, late join on by default.
+- Kind: individual. Limits: 1-64 players, admin may play, late join on by default.
 - Config: `{ pointsPerCompletedChallenge: number }` (default 0, meaning the admin scores separately).
 - Admin actions: `draw { participantId }`, `timer { participantId, action: start|pause|resume|reset|finish, durationSeconds? }`, `markCompleted { participantId, roundId, completed }`.
 - Player actions: none (read-only view of their own challenge and timer first, then others').
@@ -135,10 +142,10 @@ The tournament page picks the component by `viewer.role`, whether the viewer is 
 
 ### `score-round`
 
-- Limits: 1-64 players, 0-8 teams, admin may play, late join on by default.
+- Kind: team. Limits: 2-64 players, 2-8 teams, admin may play, late join on by default.
 - Config: `{ presets: number[] }` (default `[1, 5, 10]`).
-- Admin actions: `award { targetType: 'player' | 'team', targetId, points }` (non-zero integer, |points| ≤ 10,000), `undo`.
+- Admin actions: `award { targetType: 'team' | 'player', targetId, points }` (non-zero integer, |points| ≤ 10,000), `undo`.
 - Player actions: none.
 - Late join: a late player starts at 0 on the team the admin placed them on.
 - Display: team ranking and player scores for the round, largest first. This is the only place team rankings appear.
-- Results: each player's own points plus their team's points.
+- Results: `players` is each player's own points plus their team's points; `teams` is each team's points.

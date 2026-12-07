@@ -84,6 +84,9 @@ As a player, I want my own screen for the current event that shows only what I s
 2. **Given** a running event, **When** a checked-in player in that event opens the tournament, **Then** they see that event's player screen with their own assignments, such as their team or challenge.
 3. **Given** an event holds information only the admin should see, **When** a player or spectator views the event, **Then** that information is not delivered to their device.
 4. **Given** a checked-in player who is not in the running event, or a spectator who has not checked in, **When** they open the tournament, **Then** they see a read-only view of the event and the standings.
+5. **Given** a checked-in player at any point in the tournament, **When** they use their device, **Then** they can move between the currently active event, the tournament's event list, the scoreboard, and the Hall of Fame without losing their place in the event.
+6. **Given** the event list, **When** a player opens it, **Then** every event is shown in order with its status, whether it is an individual or team event, and, once finished, its results.
+7. **Given** a player who is on a team, **When** they use their device, **Then** their team's name and members are always shown: for the whole tournament once fixed teams are formed, or for the duration of the event with random teams.
 
 ---
 
@@ -148,11 +151,13 @@ As an admin, I want a display mode for the TV everyone is watching, so the room 
 **Acceptance Scenarios**:
 
 1. **Given** a tournament, **When** the admin opens the display link on the shared screen, **Then** it shows the tournament in display mode without requiring check-in or admin access.
-2. **Given** display mode and no running event, **When** the tournament is waiting, **Then** the display shows the join code to scan, who has checked in, and the current standings.
-3. **Given** display mode, **When** an event starts, progresses, or finishes, **Then** the display switches to that event's display screen and follows it without anyone touching the shared screen.
-4. **Given** an event with admin-only or player-private information, **When** it is shown in display mode, **Then** that information does not appear and is not delivered to the display device.
-5. **Given** display mode, **When** the tournament is completed, **Then** the display shows the final standings and winners.
-6. **Given** display mode, **When** viewed from across a room, **Then** text and scores are sized for distance and no interactive controls are shown.
+2. **Given** display mode, **When** anything is shown, **Then** a fixed header stays on screen with a code to scan for joining the tournament and, when the admin has provided Wi-Fi details, a second code to scan for joining the Wi-Fi network, each clearly labelled.
+3. **Given** display mode and no running event, **When** the tournament is waiting, **Then** below the header the display shows who has checked in and the current standings.
+4. **Given** the admin has not provided Wi-Fi details, **When** display mode is shown, **Then** the header shows only the join code.
+5. **Given** display mode, **When** an event starts, progresses, or finishes, **Then** the display switches to that event's display screen and follows it without anyone touching the shared screen.
+6. **Given** an event with admin-only or player-private information, **When** it is shown in display mode, **Then** that information does not appear and is not delivered to the display device.
+7. **Given** display mode, **When** the tournament is completed, **Then** the display shows the final standings and winners.
+8. **Given** display mode, **When** viewed from across a room, **Then** text and scores are sized for distance and no interactive controls are shown.
 
 ### User Story 9 - Fixed or random teams that name themselves (Priority: P2)
 
@@ -200,6 +205,9 @@ As an admin, I want to decide when creating a tournament whether teams stay the 
 - A member changes their ranking before the vote closes; only their latest ballot counts.
 - A team event is cancelled in a fixed-team tournament after forming the teams; the teams and names remain for later events.
 - A fixed-team player is left out of one event; their team plays that event without them.
+- An assigned placement leaves a team empty; the admin is told every team needs at least one player.
+- The Wi-Fi password contains punctuation or the network has no password; the Wi-Fi code still works.
+- A player is browsing the scoreboard when an event starts or needs their input; their device draws their attention to it.
 - A scanned code refers to a tournament that is completed or does not exist; the person sees a clear message and a way to the Hall of Fame.
 
 ## Requirements _(mandatory)_
@@ -223,7 +231,8 @@ As an admin, I want to decide when creating a tournament whether teams stay the 
 
 - **FR-011**: A tournament MUST consist of an ordered list of events and MUST keep the existing setup, active, and completed lifecycle.
 - **FR-012**: The admin MUST be able to add, configure, reorder, and remove events that have not started, choosing each from the available event types.
-- **FR-013**: Each event type MUST declare a minimum and maximum number of players, a minimum and maximum number of teams (which may be zero for events without teams), whether the admin may play in it, and its configurable options.
+- **FR-013**: Each event type MUST declare whether it is an individual event or a team event, a minimum and maximum number of players, for team events a minimum and maximum number of teams, whether the admin may play in it, and its configurable options. Individual events MUST NOT form or use teams.
+- **FR-050**: There MUST be no maximum number of players on a team. A random draw MUST balance team sizes to within one player; assigned placement and late arrivals MAY produce teams of any size, provided every team has at least one player.
 - **FR-014**: Starting an event MUST take the event's chosen player list and, for a team event, the number of teams chosen by the admin at that moment, and MUST be refused when the declared limits are not met, with a message naming the unmet limit.
 - **FR-015**: Each event MUST have a late-join setting. When disabled, the player list MUST be fixed at start. When enabled, the admin MUST be able to add checked-in players while the event is running.
 - **FR-016**: A team event's teams MUST come from the tournament's team mode (FR-040 to FR-043). Team rankings MUST exist only within an event; there MUST NOT be a tournament-wide team ranking, and tournament standings and the Hall of Fame remain per player.
@@ -235,6 +244,13 @@ As an admin, I want to decide when creating a tournament whether teams stay the 
 - **FR-022**: The existing timed-challenge activity MUST be available as an event type that preserves its current behavior: unique challenge draws per player within the event, one unfinished challenge per player, and independent start, pause, resume, reset, and finish timer controls.
 - **FR-023**: A second, different event type in which the admin awards points to players or teams MUST be included, so that the event contract is exercised by more than one kind of event.
 - **FR-024**: Adding or removing an event type MUST NOT require changing any other event type or the shared tournament, scoring, check-in, or Hall of Fame behavior, other than listing the event type as available.
+
+**Player navigation**
+
+- **FR-052**: A checked-in player MUST be able to view, from their own device at any time during the tournament, the currently active event, the list of the tournament's events, the scoreboard with breakdowns, and the Hall of Fame. Spectators MUST have the same views read-only.
+- **FR-053**: The event list MUST show each event's order, title, type, whether it is individual or team, status, and, once finished, its results: each player's points and, for team events, the team ranking for that event.
+- **FR-054**: A player's device MUST show the player's current team name and members whenever they are on a team.
+- **FR-055**: Moving between these views MUST NOT interrupt or reset the player's participation in the active event, and the device MUST make it obvious when an event is active or needs the player's input.
 
 **Admin**
 
@@ -273,7 +289,8 @@ As an admin, I want to decide when creating a tournament whether teams stay the 
 **Display mode**
 
 - **FR-037**: The system MUST offer a display mode for a shared screen, reachable from a link the admin can open or copy, that needs neither check-in nor admin access.
-- **FR-038**: Display mode MUST show the join code, checked-in players, and standings when no event is running; the running event's display screen while one is running; and final standings and winners when the tournament is completed. It MUST follow these changes automatically.
+- **FR-038**: Display mode MUST keep a fixed header visible at all times containing a scannable code for joining the tournament. Below it, display mode MUST show checked-in players and standings when no event is running; the running event's display screen while one is running; and final standings and winners when the tournament is completed. It MUST follow these changes automatically.
+- **FR-051**: The admin MUST be able to provide Wi-Fi details (network name, password, and security type). When provided, the display header MUST also show a scannable code that joins a device to that network; when not provided, only the join code is shown. Wi-Fi details MUST NOT be obtainable by anyone who merely knows or guesses the join code.
 - **FR-039**: Display mode MUST show no controls, MUST be legible from a distance, and MUST receive only information that every person in the room may see.
 
 ### Key Entities
@@ -319,6 +336,9 @@ As an admin, I want to decide when creating a tournament whether teams stay the 
 - The team mode and team-name mode are chosen when the tournament is created and cannot be changed afterwards.
 - Ranked-choice counting uses instant runoff: the option with the fewest first choices is eliminated and its ballots move to their next choice until one option has a majority. Members may rank any number of options, including their own. Unbreakable ties are decided at random.
 - Players added by the admin without a device do not vote.
+- Wi-Fi details are kept on the admin's device and passed to the shared screen through the display link; they are not stored with the tournament. A display opened without them shows only the join code.
+- Team sizes are not capped. Fairness with uneven teams is left to the admin and to each event type's scoring.
+- An event type is either individual or team. A game wanted in both forms is offered as two event types.
 - Display mode is a way of viewing a tournament, not a separate sign-in: anyone with the join code can open it. Sound effects and animations for specific events are left to each event type.
 - Richer event types such as a quiz, Jeopardy, or bingo are follow-on features built on this contract and are out of scope here.
 - Merging duplicate profiles is out of scope for this feature.

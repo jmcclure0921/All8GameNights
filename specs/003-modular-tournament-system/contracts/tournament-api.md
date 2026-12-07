@@ -54,7 +54,8 @@ Errors keep the existing shape `{ "error": { "code": "...", "message": "..." } }
         "version": 7,
         "players": [{ "participantId": "uuid", "teamId": "uuid|null", "joinedLate": false }],
         "teams": [{ "id": "uuid", "name": "Nebula Foxes" }],
-        "view": {}
+        "view": {},
+        "results": null
       }
     ],
     "eventTypes": [
@@ -63,7 +64,8 @@ Errors keep the existing shape `{ "error": { "code": "...", "message": "..." } }
         "name": "Score round",
         "minPlayers": 1,
         "maxPlayers": 64,
-        "minTeams": 0,
+        "kind": "team",
+        "minTeams": 2,
         "maxTeams": 8,
         "adminCanPlay": true,
         "defaultAllowLateJoin": true
@@ -74,7 +76,7 @@ Errors keep the existing shape `{ "error": { "code": "...", "message": "..." } }
 }
 ```
 
-`view` is produced by the event type for this viewer and is present only for the `active` event. `config` is returned to the admin for `pending` events. Raw event state is never returned.
+`results` is `null` until the event is finished, then `{ "players": { "<participantId>": 10 }, "teams": { "<teamId>": 30 } }` (`teams` only for team events) and is returned to every viewer, as are the teams and members of finished events. `view` is produced by the event type for this viewer and is present only for the `active` event. `config` is returned to the admin for `pending` events. Raw event state is never returned.
 
 ## Check-in
 
@@ -102,7 +104,7 @@ All admin unless stated.
 - `POST /{code}/events/{eventId}/actions` (admin or player) with `{ "type": "...", "payload": {}, "idempotencyKey": "..." }`.
   The engine authorizes the actor through the event type, applies the rule, and saves with a version check. Response `200`: `{ "version": 8, "view": {} }` projected for the caller.
   Errors: `403 ACTION_NOT_ALLOWED`, `400 INVALID_ACTION`, `409 EVENT_NOT_ACTIVE`, `409 CONFLICT_RETRY` (version retries exhausted).
-- `POST /{code}/events/{eventId}/finish` asks the event type for results, writes one score entry per event player, and sets `finished`. Response includes the per-player results. `409 EVENT_NOT_READY` when the event type reports it cannot finish yet.
+- `POST /{code}/events/{eventId}/finish` asks the event type for results, writes one score entry per event player, and sets `finished`. Response includes the per-player results and, for team events, the per-team results, which are stored on the event. `409 EVENT_NOT_READY` when the event type reports it cannot finish yet.
 - `POST /{code}/events/{eventId}/cancel` sets `cancelled`; writes no score entries.
 
 ## Team names
@@ -153,6 +155,10 @@ In the snapshot, an event in `forming` carries:
   ]
 }
 ```
+
+## Wi-Fi details
+
+There is no endpoint. Wi-Fi name, password, and security type are stored only in the admin browser and appended to the display link as a URL fragment, which browsers do not send to any server. The display reads the fragment, keeps it in its own storage for reloads, and renders the standard Wi-Fi QR payload locally.
 
 ## Removed endpoints
 

@@ -110,6 +110,18 @@
 
 **Alternatives considered**: A separate display credential with its own projection was rejected: it adds a token to manage on a device nobody is logged in to, and invites putting data on the TV that spectators' phones cannot see, which has no use in a shared room.
 
+### Decision: Keep Wi-Fi details out of the server
+
+**Rationale**: The join code is six digits and viewer access needs nothing else, so anything stored with the tournament can be read by someone who guesses a code. A home Wi-Fi password is more sensitive than anything else in the system and outlives the tournament. Passing it in the display link's URL fragment keeps it on the two devices that need it; the room still sees the QR on the TV, which is the intent.
+
+**Alternatives considered**: Storing it with the tournament behind the admin capability would need a separate display credential to read it, reversing the decision that the display is a plain viewer. Typing it on the TV itself was rejected as awkward with a remote; it remains possible as a fallback.
+
+### Decision: Event types are either individual or team
+
+**Rationale**: The user asked for events to define themselves as one or the other. A single declared kind removes the ambiguous "zero teams allowed" case from the engine and the admin UI: individual events never show team controls, team events always form or reuse teams.
+
+**Alternatives considered**: Letting the admin choose per event was rejected as contrary to the request; a game wanted both ways can be registered as two event types sharing code.
+
 ## Threat and mitigation review
 
 | Threat                                            | Mitigation                                                                                                                                                               |
@@ -120,6 +132,7 @@
 | Join-code guessing to harvest profile names       | Existing invalid-code throttle; new per-IP limits on profile search and check-in; search returns at most a small page and requires at least two characters.              |
 | Stolen player token                               | Token is scoped to one tournament and revoked by admin release; hashes only at rest.                                                                                     |
 | A player stuffs or reads another team's name vote | Options and ballots are accepted only from that team's members by player token, limited to 8 options per team, and projected only to members and the admin until closed. |
+| Wi-Fi password harvested by guessing join codes   | Wi-Fi details are never sent to or stored on the server; they travel only in the display link's fragment.                                                                |
 | Private data shown on the shared screen           | Display mode has viewer-level access only and receives the public projection.                                                                                            |
 | Admin capability exposed through the QR           | The QR encodes only the join code.                                                                                                                                       |
 | Replay or duplicate actions                       | Idempotency keys on check-in, adjustments, and event actions; versioned event state.                                                                                     |

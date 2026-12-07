@@ -95,14 +95,14 @@
 ### Tests for User Story 2
 
 - [ ] T028 [P] [US2] Add unit tests for the engine (limit checks, balanced team building, version retry, idempotent actions, finish writes results, cancel writes nothing) using a fake plugin in `tests/unit/event-engine.test.ts`.
-- [ ] T029 [P] [US2] Add unit tests for score-round rules (award to player and team, undo, late player on an admin-chosen team, results) in `tests/unit/score-round.test.ts`.
+- [ ] T029 [P] [US2] Add unit tests for score-round rules (team kind, award to team and player, undo, player and team results, late player on an admin-chosen team, results) in `tests/unit/score-round.test.ts`.
 - [ ] T030 [P] [US2] Add integration coverage for event create, update, delete, start, late join enabled and disabled, one active event per tournament, finish, and cancel in `tests/integration/events.test.ts`.
 - [ ] T031 [P] [US2] Add an end-to-end scenario running a two-team score round from start to finished standings in `tests/e2e/tournament-events.spec.ts`.
 
 ### Implementation for User Story 2
 
 - [ ] T032 [P] [US2] Add the server plugin contract in `supabase/functions/_shared/events/types.ts` per contracts/event-plugin.md.
-- [ ] T033 [US2] Add `supabase/functions/_shared/events/engine.ts` implementing create, configure, start (roster, limits, teams, `init`), late join (`addPlayer`), act (`reduce` with version check and idempotency), finish (`results` to ledger), cancel, and per-viewer projection.
+- [ ] T033 [US2] Add `supabase/functions/_shared/events/engine.ts` implementing create, configure, start (roster, limits, teams for team-kind events only, `init`), late join (`addPlayer`), act (`reduce` with version check and idempotency), finish (player results to ledger, team results stored on the event), cancel, and per-viewer projection.
 - [ ] T034 [P] [US2] Add the score-round server plugin in `supabase/functions/_shared/events/score-round/index.ts`.
 - [ ] T035 [US2] Add `supabase/functions/_shared/events/registry.ts` listing the score-round plugin.
 - [ ] T036 [US2] Add `supabase/functions/game-nights/events.ts` with the event endpoints from contracts/tournament-api.md; route them in `supabase/functions/game-nights/index.ts`; include events, event types, and the projected `view` in `supabase/functions/game-nights/shared.ts`.
@@ -133,7 +133,9 @@
 - [ ] T045 [US4] Add the timed-challenge server plugin in `supabase/functions/_shared/events/timed-challenge/index.ts`, reading the catalogue through the engine context, and list it in `supabase/functions/_shared/events/registry.ts`.
 - [ ] T046 [US4] Add the timed-challenge client plugin in `src/events/timed-challenge/`, moving `src/features/challenge/ChallengePanel.tsx` and `src/features/timer/ChallengeTimer.tsx` into it, and list it in `src/events/registry.ts`.
 - [ ] T047 [US4] Remove `supabase/functions/game-nights/draw-challenge.ts`, `challenge-timer.ts`, their routes, and the challenge-round fields from the snapshot and `src/features/tournament/types.ts`.
-- [ ] T048 [US4] Add the player home in `src/features/tournament/PlayerHome.tsx` showing who the device is, the current event's player screen, and standings; show the read-only view to spectators and players outside the event.
+- [ ] T048 [US4] Add the player home in `src/features/tournament/PlayerHome.tsx` as a tabbed shell (Now, Events, Scoreboard, Hall of Fame) with a persistent strip showing who the device is and their current team and members; keep the active event mounted across tabs and badge the Now tab when an event starts or needs input; give spectators the same views read-only.
+- [ ] T080 [P] [US4] Add `src/features/tournament/EventTimeline.tsx` listing every event with order, title, type, individual or team, status, and finished results (player points and, for team events, that event's team ranking); return `results`, teams, and members for finished events from `supabase/functions/game-nights/shared.ts`.
+- [ ] T081 [P] [US4] Add an end-to-end scenario in `tests/e2e/player-home.spec.ts` for tab navigation during an active event, finished results in the event list, and the team strip.
 
 **Checkpoint**: Two different event types run through the same engine with role-specific screens.
 
@@ -192,7 +194,9 @@
 ### Implementation for User Story 8
 
 - [ ] T065 [US8] Update `src/app/App.tsx` to recognise the display parameter on the join link and render the display shell with no navigation, sending no credentials.
-- [ ] T066 [US8] Add `src/features/display/DisplayShell.tsx` with lobby, running-event, between-event standings, and final-results states, and large-format styles in `src/features/display/display.css`.
+- [ ] T066 [US8] Add `src/features/display/DisplayShell.tsx` with a fixed header (labelled join QR, optional labelled Wi-Fi QR) above lobby, running-event, between-event standings, and final-results states, and large-format styles in `src/features/display/display.css`.
+- [ ] T082 [P] [US8] Add `src/features/display/wifi.ts` to build and parse the Wi-Fi QR payload with correct escaping and to read Wi-Fi details from the display link fragment into display storage, with unit tests in `tests/unit/wifi.test.ts` (special characters, open network, missing details).
+- [ ] T083 [US8] Add a Wi-Fi details form to the admin view, saved through `src/lib/device-identity.ts`, and include the details in the fragment of the links produced by `src/features/check-in/JoinCode.tsx`.
 - [ ] T067 [P] [US8] Add `DisplayView` to the score-round and timed-challenge client plugins in `src/events/score-round/` and `src/events/timed-challenge/`; update `src/features/tournament/EventHost.tsx` to select it in display mode and as the spectator fallback.
 - [ ] T068 [US8] Add "Open display" and "Copy display link" controls beside the join code in `src/features/check-in/JoinCode.tsx`.
 
@@ -208,7 +212,7 @@
 
 ### Tests for User Story 9
 
-- [ ] T069 [P] [US9] Add unit tests for instant-runoff counting (majority, elimination, exhausted ballots, ties, no ballots) and balanced draw in `tests/unit/team-naming.test.ts`.
+- [ ] T069 [P] [US9] Add unit tests for instant-runoff counting (majority, elimination, exhausted ballots, ties, no ballots), balanced draw, and uncapped uneven assigned teams with no empty team in `tests/unit/team-naming.test.ts`.
 - [ ] T070 [P] [US9] Add integration coverage in `tests/integration/teams.test.ts` for mode selection at creation and immutability, random versus assigned placement, moving players while forming, fixed-team reuse and limit refusal, late-arrival placement as the only fixed-team change, option and ballot validation, non-member rejection, close on all-voted, deadline, and admin close, generated fallback, and tournament-unique names.
 - [ ] T071 [P] [US9] Extend `tests/integration/event-projection.test.ts` to assert name options and ballots are returned only to team members and the admin while a vote is open.
 - [ ] T072 [P] [US9] Add an end-to-end scenario in `tests/e2e/team-naming.spec.ts` with two player pages on one team ranking names, a display page showing progress then the reveal, and a second event reusing fixed teams.

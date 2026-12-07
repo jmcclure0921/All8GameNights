@@ -77,6 +77,7 @@ One use of an event type in a tournament.
 | `config`                    | JSON                | Options validated by the event type                                                    |
 | `state`                     | JSON                | Owned by the event type; never returned unprojected                                    |
 | `version`                   | integer             | Incremented on every state change                                                      |
+| `results`                   | JSON, nullable      | Set at finish: per-player points and, for team events, per-team points for this event  |
 | `started_at`, `finished_at` | timestamp, nullable |                                                                                        |
 
 **State transitions**: `pending → forming → active → finished`; `pending → active` directly for events without teams and for fixed-team events whose teams already exist and have no unplaced players; `pending`, `forming`, or `active → cancelled`. `forming` covers team placement and the naming vote; the event type's `init` runs on entry to `active`. `finished` and `cancelled` are terminal.
@@ -121,6 +122,8 @@ With `team_mode = fixed` a tournament has at most one team set; the forming func
 | `team_set_id` | UUID             | Required                                                                                          |
 | `position`    | integer          | Order; the placeholder name is "Team {position + 1}" while naming is open                         |
 | `name`        | string, nullable | Trimmed, 1-40 characters; unique within the tournament without regard to case; null until decided |
+
+Teams have no maximum size. Every team in a set must have at least one member before an event using it can begin.
 
 ## Team member (new: `set_team_members`)
 
