@@ -9,7 +9,7 @@
 ## Format: `[ID] [P?] [Story] Description`
 
 - **[P]**: Can run in parallel (different files, no dependencies)
-- **[Story]**: The user story the task belongs to (US1-US8)
+- **[Story]**: The user story the task belongs to (US1-US9)
 
 ## Phase 1: Setup
 
@@ -25,7 +25,7 @@
 
 **Purpose**: Schema, credential resolution, and device storage required by every user story.
 
-- [ ] T004 Create `supabase/migrations/006_modular_tournaments.sql` per data-model.md: `profiles`, new `participants` columns, `score_entries` with the total-maintaining trigger, `events`, `event_players`, `event_teams`, constraints, grants, notification triggers, and the legacy backfill in the documented order.
+- [ ] T004 Create `supabase/migrations/006_modular_tournaments.sql` per data-model.md: `profiles`, new `participants` columns, `score_entries` with the total-maintaining trigger, `events`, `event_players`, `team_sets`, `set_teams`, `set_team_members`, tournament team and name modes, constraints, grants, notification triggers, and the legacy backfill in the documented order.
 - [ ] T005 Add database functions in `supabase/migrations/006_modular_tournaments.sql` for atomic check-in (`check_in_profile`), admin adjustment (`add_score_adjustment`), event state save with version check (`save_event_state`), event start (`start_event`), and event finish (`finish_event`), each rejecting completed tournaments.
 - [ ] T006 [P] Add integration coverage for the migration backfill (profiles per distinct name, legacy entries equal prior scores, cached total equals ledger sum) in `tests/integration/migration.test.ts`.
 - [ ] T007 Extend `supabase/functions/_shared/game-night-auth.ts` with `resolveViewer(request, night)` returning admin, player, or viewer from the `Authorization` and `X-Player-Token` headers, rejecting invalid credentials with `401`; update `supabase/functions/_shared/http.ts` CORS headers to allow `X-Player-Token`.
@@ -95,7 +95,7 @@
 ### Tests for User Story 2
 
 - [ ] T028 [P] [US2] Add unit tests for the engine (limit checks, balanced team building, version retry, idempotent actions, finish writes results, cancel writes nothing) using a fake plugin in `tests/unit/event-engine.test.ts`.
-- [ ] T029 [P] [US2] Add unit tests for score-round rules (award to player and team, undo, late player joins smallest team, results) in `tests/unit/score-round.test.ts`.
+- [ ] T029 [P] [US2] Add unit tests for score-round rules (award to player and team, undo, late player on an admin-chosen team, results) in `tests/unit/score-round.test.ts`.
 - [ ] T030 [P] [US2] Add integration coverage for event create, update, delete, start, late join enabled and disabled, one active event per tournament, finish, and cancel in `tests/integration/events.test.ts`.
 - [ ] T031 [P] [US2] Add an end-to-end scenario running a two-team score round from start to finished standings in `tests/e2e/tournament-events.spec.ts`.
 
@@ -109,7 +109,7 @@
 - [ ] T037 [US2] Remove tournament-wide team handlers (`supabase/functions/game-nights/teams.ts`, `src/features/tournament/TeamControls.tsx`) and their routes; reject completing a tournament while an event is active in `supabase/functions/game-nights/complete.ts`; allow start without a roster in `start.ts`.
 - [ ] T038 [P] [US2] Add the client plugin contract in `src/events/types.ts` and the registry in `src/events/registry.ts`.
 - [ ] T039 [P] [US2] Add the score-round client plugin (`AdminView`, `PlayerView`, `ConfigForm`) in `src/events/score-round/`.
-- [ ] T040 [US2] Add `src/features/tournament/EventList.tsx` for the admin to add, configure, reorder, delete, start, finish, and cancel events, including player exclusions, team count, late-join toggle, and limit messages.
+- [ ] T040 [US2] Add `src/features/tournament/EventList.tsx` for the admin to add, configure, reorder, delete, start, finish, and cancel events, including player exclusions, team count at start, late-join toggle, and limit messages.
 - [ ] T041 [US2] Add `src/features/tournament/EventHost.tsx` that selects the plugin component by viewer role and roster membership, supplies `dispatch`, and falls back to a generic card for unknown types; render it from `src/features/tournament/GameNightPage.tsx`.
 
 **Checkpoint**: A full tournament can be run with score-round events; scores flow only through event results and admin adjustments.
@@ -200,7 +200,34 @@
 
 ---
 
-## Phase 10: User Story 7 - Add a new event type without changing existing ones (Priority: P3)
+## Phase 10: User Story 9 - Fixed or random teams that name themselves (Priority: P2)
+
+**Goal**: Tournament-level team mode and team-name mode, admin-chosen count and placement when teams are formed, and a ranked-choice naming vote.
+
+**Independent Test**: Run two team events in a fixed/manual tournament and in a random/random tournament; verify carry-over versus redraw, the vote, privacy of options, and generated fallbacks.
+
+### Tests for User Story 9
+
+- [ ] T069 [P] [US9] Add unit tests for instant-runoff counting (majority, elimination, exhausted ballots, ties, no ballots) and balanced draw in `tests/unit/team-naming.test.ts`.
+- [ ] T070 [P] [US9] Add integration coverage in `tests/integration/teams.test.ts` for mode selection at creation and immutability, random versus assigned placement, moving players while forming, fixed-team reuse and limit refusal, late-arrival placement as the only fixed-team change, option and ballot validation, non-member rejection, close on all-voted, deadline, and admin close, generated fallback, and tournament-unique names.
+- [ ] T071 [P] [US9] Extend `tests/integration/event-projection.test.ts` to assert name options and ballots are returned only to team members and the admin while a vote is open.
+- [ ] T072 [P] [US9] Add an end-to-end scenario in `tests/e2e/team-naming.spec.ts` with two player pages on one team ranking names, a display page showing progress then the reveal, and a second event reusing fixed teams.
+
+### Implementation for User Story 9
+
+- [ ] T073 [US9] Add `team_name_options`, `team_name_ballots`, the `forming` event status, and database functions `form_teams`, `move_team_member`, `place_late_player`, and `close_team_naming` (instant runoff, generated fallback, unique names) to `supabase/migrations/006_modular_tournaments.sql`.
+- [ ] T074 [US9] Accept and return `teamMode` and `teamNameMode` on tournament creation in `supabase/functions/game-nights/index.ts` and `shared.ts`; add the two choices to `src/features/tournament/HostSetup.tsx`.
+- [ ] T075 [US9] Extend `supabase/functions/_shared/events/engine.ts` so start takes count and placement, reuses the fixed team set, requires placement of unplaced players, holds the event in `forming`, and runs `init` on begin; add the move and begin endpoints in `supabase/functions/game-nights/events.ts`.
+- [ ] T076 [US9] Add `supabase/functions/game-nights/team-names.ts` with the option and ballot handlers and automatic begin when a vote completes or expires; route them in `supabase/functions/game-nights/index.ts`; add the `teamSet` projection to `supabase/functions/game-nights/shared.ts`.
+- [ ] T077 [P] [US9] Add `src/features/teams/FormTeams.tsx` for the admin: team count, random draw with adjustment or manual assignment, placement of late arrivals, vote progress, and close/begin controls.
+- [ ] T078 [P] [US9] Add `src/features/teams/NameYourTeam.tsx` for players: submit a name, add a generated one, reorder options to rank, countdown, and the result.
+- [ ] T079 [US9] Show team forming and the name reveal in `src/features/display/DisplayShell.tsx`, and render the forming step from `src/features/tournament/EventHost.tsx` and `PlayerHome.tsx`.
+
+**Checkpoint**: Team events honour the tournament's team and naming modes.
+
+---
+
+## Phase 11: User Story 7 - Add a new event type without changing existing ones (Priority: P3)
 
 **Goal**: Prove and document that event types are self-contained.
 
@@ -212,7 +239,7 @@
 
 ---
 
-## Phase 11: Polish & Cross-Cutting Concerns
+## Phase 12: Polish & Cross-Cutting Concerns
 
 - [ ] T059 [P] Update `README.md` for tournaments, check-in, events, scoring, and the deploy-between-nights migration note.
 - [ ] T060 [P] Review mobile layout and accessibility of check-in, player home, and event screens in `src/app/App.css`.
@@ -233,8 +260,9 @@
 - **US5 (Phase 7)**: needs US1 and US2.
 - **US6 (Phase 8)**: needs Phase 2; richer after US2.
 - **US8 (Phase 9)**: needs US2 and US4 (events to display); the lobby alone needs only US1.
-- **US7 (Phase 10)**: needs US2 and US4 (two plugins to test against).
-- **Polish (Phase 11)**: after the desired stories.
+- **US9 (Phase 10)**: needs US2 (team events) and US1 (player tokens for voting); the display parts need US8.
+- **US7 (Phase 11)**: needs US2 and US4 (two plugins to test against).
+- **Polish (Phase 12)**: after the desired stories.
 
 ### Parallel Opportunities
 
@@ -257,6 +285,7 @@ Phases 1-3: players check in by QR and devices are remembered. The existing scor
 4. Phase 6 → timed challenge as an event; old challenge endpoints removed.
 5. Phases 7-8 → admin as player, Hall of Fame.
 6. Phase 9 → display mode for the shared screen.
-7. Phases 10-11 → contract hardening, docs, polish.
+7. Phase 10 → team modes and the naming vote.
+8. Phases 11-12 → contract hardening, docs, polish.
 
 Each numbered step ends with build, lint, and the relevant test suites passing.

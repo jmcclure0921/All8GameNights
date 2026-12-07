@@ -29,13 +29,8 @@ interface EventPlugin<Config, State, View> {
   init(roster: Roster, config: Config, ctx: EventContext): State | Promise<State>;
 
   // Called when a player is added to a running event (late join enabled).
-  // May assign a team by returning teamId; the engine persists it.
-  addPlayer(
-    state: State,
-    player: RosterPlayer,
-    roster: Roster,
-    ctx: EventContext,
-  ): { state: State; teamId?: string | null };
+  // For a team event the admin has already placed the player; player.teamId is set.
+  addPlayer(state: State, player: RosterPlayer, roster: Roster, ctx: EventContext): State;
 
   // Apply one action. Must be deterministic given its inputs.
   // Throw EventError('ACTION_NOT_ALLOWED' | 'INVALID_ACTION', message) to reject.
@@ -81,7 +76,8 @@ interface EventContext {
 
 ### Guarantees the engine gives a plugin
 
-- `init` runs only after player and team limits are satisfied and teams are built (balanced, random, uniquely named).
+- `init` runs only after player and team limits are satisfied, every player is on a team, and every team has its final name. Team forming, fixed or random teams, and the naming vote are handled by the engine; a plugin never sees an unnamed or incomplete team.
+- Team ids are stable for the life of a team set, so with fixed teams the same ids appear in every team event of the tournament. Plugins must not store data against a team beyond their own event state.
 - `reduce` is never called for a non-active event or by an actor who is not the admin, a roster player, or a viewer the plugin chooses to allow (viewers are rejected before `reduce` unless the plugin opts in).
 - Actions are applied one at a time per event: the engine saves with a version check and re-runs `reduce` on the latest state if another action landed first.
 - A repeated `idempotencyKey` returns the earlier outcome without calling `reduce` again.
@@ -143,6 +139,6 @@ The tournament page picks the component by `viewer.role`, whether the viewer is 
 - Config: `{ presets: number[] }` (default `[1, 5, 10]`).
 - Admin actions: `award { targetType: 'player' | 'team', targetId, points }` (non-zero integer, |points| ≤ 10,000), `undo`.
 - Player actions: none.
-- Late join: a late player joins the smallest team and starts at 0.
-- Display: team and player scores for the round, largest first.
+- Late join: a late player starts at 0 on the team the admin placed them on.
+- Display: team ranking and player scores for the round, largest first. This is the only place team rankings appear.
 - Results: each player's own points plus their team's points.

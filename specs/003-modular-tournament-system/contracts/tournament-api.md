@@ -18,7 +18,7 @@ Errors keep the existing shape `{ "error": { "code": "...", "message": "..." } }
 
 ## Tournament
 
-- `POST /` creates a tournament. Unchanged: returns `gameNight`, `hostCapability`, `spectatorCode`.
+- `POST /` creates a tournament with `{ "teamMode": "fixed|random", "teamNameMode": "manual|random" }` (both default to `random`). Returns `gameNight` (now including both modes), `hostCapability`, `spectatorCode`. The modes cannot be changed later.
 - `POST /{code}/start` (admin) moves `setup → active`. A roster is no longer required to start.
 - `POST /{code}/complete` (admin) completes the tournament. Rejected with `409 EVENT_ACTIVE` while an event is running.
 - `GET /{code}` returns the snapshot projected for the caller:
@@ -50,7 +50,7 @@ Errors keep the existing shape `{ "error": { "code": "...", "message": "..." } }
         "position": 0,
         "status": "active",
         "allowLateJoin": true,
-        "teamCount": 2,
+        "teamSetId": "uuid|null",
         "version": 7,
         "players": [{ "participantId": "uuid", "teamId": "uuid|null", "joinedLate": false }],
         "teams": [{ "id": "uuid", "name": "Nebula Foxes" }],
@@ -92,16 +92,37 @@ Errors keep the existing shape `{ "error": { "code": "...", "message": "..." } }
 
 All admin unless stated.
 
-- `POST /{code}/events` with `{ "typeKey": "score-round", "title": "Round 1", "allowLateJoin": true, "teamCount": 2, "config": {} }` → `201` with the event. Errors: `400 UNKNOWN_EVENT_TYPE`, `400 VALIDATION_ERROR`.
-- `POST /{code}/events/{eventId}` updates title, late-join flag, team count, config, position, excluded player ids, and admin opt-in while `pending`. `409 INVALID_STATE_TRANSITION` otherwise.
+- `POST /{code}/events` with `{ "typeKey": "score-round", "title": "Round 1", "allowLateJoin": true, "config": {} }` → `201` with the event. Errors: `400 UNKNOWN_EVENT_TYPE`, `400 VALIDATION_ERROR`.
+- `POST /{code}/events/{eventId}` updates title, late-join flag, config, position, excluded player ids, and admin opt-in while `pending`. `409 INVALID_STATE_TRANSITION` otherwise.
 - `POST /{code}/events/{eventId}/delete` removes a `pending` event.
-- `POST /{code}/events/{eventId}/start` fixes the roster, builds teams, and initializes state. Errors: `409 EVENT_ACTIVE` (another event is running), `409 PLAYER_LIMIT` or `409 TEAM_LIMIT` with the unmet limit in the message, `409 ADMIN_CANNOT_PLAY`, `409 INVALID_STATE_TRANSITION` (tournament not active).
-- `POST /{code}/events/{eventId}/players` with `{ "participantId": "uuid" }` adds a late player. `409 LATE_JOIN_DISABLED`, `409 PLAYER_LIMIT`.
+- `POST /{code}/events/{eventId}/start` fixes the roster and either begins play or enters `forming`. For a team event that must form teams (random mode, or the first team event in fixed mode) the body is `{ "teamCount": 3, "placement": "random" }` or `{ "teamCount": 2, "placement": "assigned", "assignments": { "<participantId>": 0 } }` (team index per player; every roster player required). For a fixed-mode event with existing teams the body is `{ "assignments": { "<participantId>": "<teamId>" } }` covering exactly the roster players not yet on a team, and may be empty. Errors: `409 EVENT_ACTIVE` (another event is forming or running), `409 PLAYER_LIMIT` or `409 TEAM_LIMIT` with the unmet limit in the message, `400 VALIDATION_ERROR` (incomplete or unknown assignments), `409 ADMIN_CANNOT_PLAY`, `409 INVALID_STATE_TRANSITION` (tournament not active).
+- `POST /{code}/events/{eventId}/teams/move` (admin) with `{ "participantId": "uuid", "teamId": "uuid" }` adjusts a draw while the event is `forming` and its team set is new. `409 TEAMS_LOCKED` otherwise.
+- `POST /{code}/events/{eventId}/begin` (admin) leaves `forming`: closes an open naming vote, assigns generated names where needed, runs the event type's `init`, and sets `active`. Called automatically when a vote completes or its deadline passes and no adjustment is pending; with random names the admin calls it to confirm the draw.
+- `POST /{code}/events/{eventId}/players` with `{ "participantId": "uuid", "teamId": "uuid" }` adds a late player (`teamId` required for team events; with fixed teams this also adds them to the tournament's teams). `409 LATE_JOIN_DISABLED`, `409 PLAYER_LIMIT`.
 - `POST /{code}/events/{eventId}/actions` (admin or player) with `{ "type": "...", "payload": {}, "idempotencyKey": "..." }`.
   The engine authorizes the actor through the event type, applies the rule, and saves with a version check. Response `200`: `{ "version": 8, "view": {} }` projected for the caller.
   Errors: `403 ACTION_NOT_ALLOWED`, `400 INVALID_ACTION`, `409 EVENT_NOT_ACTIVE`, `409 CONFLICT_RETRY` (version retries exhausted).
 - `POST /{code}/events/{eventId}/finish` asks the event type for results, writes one score entry per event player, and sets `finished`. Response includes the per-player results. `409 EVENT_NOT_READY` when the event type reports it cannot finish yet.
 - `POST /{code}/events/{eventId}/cancel` sets `cancelled`; writes no score entries.
+
+## Team names
+
+Available while the event's team set has `namingStatus: "open"`. Player token required; the player must be a member of `{teamId}`.
+
+- `POST /{code}/teams/{teamId}/names` with `{ "name": "Quiz Pro Quo" }` or `{ "generate": true }` adds an option. Errors: `409 DUPLICATE_TEAM_NAME`, `409 NAME_OPTION_LIMIT` (8 per team), `409 NAMING_CLOSED`, `403 NOT_ON_TEAM`.
+- `POST /{code}/teams/{teamId}/ballot` with `{ "ranking": ["optionId", "optionId"] }` saves or replaces the caller's ranked ballot. Errors: `400 VALIDATION_ERROR` (empty, repeated, or foreign option ids), `409 NAMING_CLOSED`, `403 NOT_ON_TEAM`.
+
+In the snapshot, an event in `forming` carries:
+
+```json
+"teamSet": {
+  "id": "uuid", "namingStatus": "open", "namingDeadline": "...",
+  "teams": [{ "id": "uuid", "name": null, "placeholder": "Team 1", "memberIds": ["uuid"], "votesIn": 2, "votersTotal": 3 }],
+  "myTeam": { "teamId": "uuid", "options": [{ "id": "uuid", "name": "Quiz Pro Quo", "mine": true }], "myRanking": ["uuid"] }
+}
+```
+
+`myTeam` is present only for a player on a team; the admin receives `options` for every team. Viewers and the display receive team membership and vote progress but no options.
 
 ## Scores
 
@@ -135,14 +156,14 @@ All admin unless stated.
 
 ## Removed endpoints
 
-| Endpoint                                                        | Replacement                          |
-| --------------------------------------------------------------- | ------------------------------------ |
-| `POST /{code}/participants/{id}/score`                          | Event results and admin adjustments  |
-| `POST /{code}/teams…`, `…/participants/{id}/team`               | Per-event teams built at event start |
-| `POST /{code}/challenge-draws`, `…/challenge-rounds/{id}/timer` | Timed-challenge event actions        |
+| Endpoint                                                        | Replacement                                   |
+| --------------------------------------------------------------- | --------------------------------------------- |
+| `POST /{code}/participants/{id}/score`                          | Event results and admin adjustments           |
+| `POST /{code}/teams…`, `…/participants/{id}/team`               | Teams formed at event start (fixed or random) |
+| `POST /{code}/challenge-draws`, `…/challenge-rounds/{id}/timer` | Timed-challenge event actions                 |
 
 Removed endpoints return `404`. The bundled frontend is the only consumer and is updated in the same release.
 
 ## Realtime
 
-Unchanged: payload-free `state_changed` on `game-night:{shareCodeHash}` after any committed change to participants, events, event players, event teams, or score entries. Clients refetch their own snapshot.
+Unchanged: payload-free `state_changed` on `game-night:{shareCodeHash}` after any committed change to participants, events, event players, teams, name options, ballots, or score entries. Clients refetch their own snapshot.

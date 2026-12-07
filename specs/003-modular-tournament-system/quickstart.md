@@ -18,12 +18,12 @@ Open the Vite URL printed in the terminal. To scan the QR code from a phone, ope
 
 ## Validate the feature
 
-1. Create a tournament. Verify the admin screen shows a QR code and the six-digit code. Reload and verify admin controls remain.
+1. Create a tournament with **Random teams** and **Random team names**. Verify the admin screen shows a QR code and the six-digit code. Reload and verify admin controls remain.
 2. Scan the code on a second device. Verify it opens the check-in screen directly. Type a new name, create the profile, and verify the player appears on the admin roster.
 3. Reload the player device and scan again; verify it is still recognized without checking in.
 4. On a third device, try to pick the same profile; verify it is refused. Release the check-in as admin and verify the profile can be claimed again and the earlier device is no longer that player.
-5. Start the tournament. Add a **Score round** event with two teams and start it. Verify balanced teams, the admin controls on the admin device, and the read-only team view on the player device.
-6. Check in a new player during the event. With late join enabled, add them and verify they join the smallest team. Repeat with late join disabled on another event and verify they are held until the next event.
+5. Start the tournament. Add a **Score round** event and start it; choose two teams and a random draw, move one player, and confirm. Verify balanced teams with generated names, the admin controls on the admin device, and the read-only team view on the player device.
+6. Check in a new player during the event. With late join enabled, add them, choosing their team. Repeat with late join disabled on another event and verify they are held until the next event.
 7. Award points and finish the event. Verify each player's total changed and the breakdown shows the event as the source.
 8. Add a **Timed challenge** event and leave every player out; verify start is refused and the message names the minimum player limit. Restore the roster, start it, draw challenges for two players, and verify independent timers and that each player device highlights its own challenge.
 9. Check in on the admin device and opt in to a pending event; verify the admin receives a score entry when it finishes.
@@ -31,7 +31,8 @@ Open the Vite URL printed in the terminal. To scan the QR code from a phone, ope
 11. Complete the tournament. Verify further check-ins, event changes, and adjustments are rejected.
 12. Open the Hall of Fame. Verify the tournament, the all-time table, and records by event type. Verify tournaments completed before this feature still appear and their names are offered at check-in.
 13. Open the display link from the admin screen in another window. Verify the lobby shows the QR code, roster, and standings; that it switches to the event's display screen when an event starts and back when it finishes, with no controls; and that it shows final results after completion.
-14. Create a second tournament and scan from the first player device; verify the one-tap "welcome back" check-in.
+14. Create a second tournament with **Fixed teams** and **Manual team names**; verify on the first player device the one-tap "welcome back" check-in. Start a team event with assigned placement. On each player device submit names, add a generated option, and rank them; verify other teams and the display cannot see the options, that the vote closes when all have voted, and that the ranked-choice winner becomes the name. Let one team submit nothing and verify it receives a generated name. Start a second team event and verify the same teams and names are used with no vote; check in a new player and verify the admin must place them before starting. Verify team rankings appear only inside each event.
+15. Create a third tournament and scan from the first player device; verify the one-tap "welcome back" check-in.
 
 Run automated checks:
 

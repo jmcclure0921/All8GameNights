@@ -82,6 +82,26 @@
 
 **Rationale**: An interface designed from one example fits only that example. The timed challenge (per-player assignments, timers, catalogue access) and the score round (teams, admin-awarded points, late join) stress different parts of the contract.
 
+## Teams and naming
+
+### Decision: Teams belong to a team set that events reference
+
+**Rationale**: Fixed and random teams differ only in how long a formation lives. Modelling the formation as its own record lets a random tournament create one per event and a fixed tournament reuse one, with the same placement, naming, and late-arrival code for both.
+
+**Alternatives considered**: Copying fixed teams into each event duplicates names and membership and lets them drift. Tournament-level teams only would not support random mode.
+
+### Decision: Naming is a shared step before an event becomes active
+
+**Rationale**: Every team event needs it and no event type should reimplement it. Holding the event in a `forming` status keeps the plugin contract unchanged: plugins still receive a complete, named roster at `init`.
+
+**Alternatives considered**: A naming "event type" was rejected because it scores nothing, must run inside another event's start, and would have to be special-cased by the engine anyway.
+
+### Decision: Instant-runoff counting with a time limit
+
+**Rationale**: The user chose ranked-choice voting. Instant runoff is the familiar form and is simple to compute for a handful of ballots. A default 45-second limit and an admin close control keep the vote from stalling the night; teams without a result fall back to a generated name.
+
+**Alternatives considered**: Plurality voting was the earlier assumption and was replaced at the user's request.
+
 ## Display mode
 
 ### Decision: Display mode is a public viewer with its own layout, not a new role
@@ -92,13 +112,14 @@
 
 ## Threat and mitigation review
 
-| Threat                                      | Mitigation                                                                                                                                                  |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A player changes another player's score     | Public score endpoint removed; ledger writes only from event finish and admin-authorized adjustments.                                                       |
-| A player reads admin-only event data        | State is projected on the server per viewer; realtime carries no payload.                                                                                   |
-| Someone claims another person's profile     | One active check-in per profile per tournament; admin release; accepted casual-play tradeoff disclosed in the spec.                                         |
-| Join-code guessing to harvest profile names | Existing invalid-code throttle; new per-IP limits on profile search and check-in; search returns at most a small page and requires at least two characters. |
-| Stolen player token                         | Token is scoped to one tournament and revoked by admin release; hashes only at rest.                                                                        |
-| Private data shown on the shared screen     | Display mode has viewer-level access only and receives the public projection.                                                                               |
-| Admin capability exposed through the QR     | The QR encodes only the join code.                                                                                                                          |
-| Replay or duplicate actions                 | Idempotency keys on check-in, adjustments, and event actions; versioned event state.                                                                        |
+| Threat                                            | Mitigation                                                                                                                                                               |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A player changes another player's score           | Public score endpoint removed; ledger writes only from event finish and admin-authorized adjustments.                                                                    |
+| A player reads admin-only event data              | State is projected on the server per viewer; realtime carries no payload.                                                                                                |
+| Someone claims another person's profile           | One active check-in per profile per tournament; admin release; accepted casual-play tradeoff disclosed in the spec.                                                      |
+| Join-code guessing to harvest profile names       | Existing invalid-code throttle; new per-IP limits on profile search and check-in; search returns at most a small page and requires at least two characters.              |
+| Stolen player token                               | Token is scoped to one tournament and revoked by admin release; hashes only at rest.                                                                                     |
+| A player stuffs or reads another team's name vote | Options and ballots are accepted only from that team's members by player token, limited to 8 options per team, and projected only to members and the admin until closed. |
+| Private data shown on the shared screen           | Display mode has viewer-level access only and receives the public projection.                                                                                            |
+| Admin capability exposed through the QR           | The QR encodes only the join code.                                                                                                                                       |
+| Replay or duplicate actions                       | Idempotency keys on check-in, adjustments, and event actions; versioned event state.                                                                                     |

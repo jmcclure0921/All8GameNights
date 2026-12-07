@@ -14,7 +14,7 @@ Turn the single-activity game night into a tournament made of pluggable events. 
 
 **Primary Dependencies**: Existing Vite/React frontend, Supabase Postgres, Realtime, and Edge Functions. One new frontend dependency for rendering the QR code (candidate: `qrcode`; confirm maintenance, license, and current API when the task is implemented). No router library: the app reads the join code from a URL query parameter.
 
-**Storage**: Supabase Postgres. One additive migration introducing profiles, player tokens, score entries, events, event players, and event teams, with backfill from existing participants. Browser local storage holds the admin capability, the player token per tournament, and the remembered profile.
+**Storage**: Supabase Postgres. One additive migration introducing profiles, player tokens, score entries, events, event players, team sets, and team-name votes, with backfill from existing participants. Browser local storage holds the admin capability, the player token per tournament, and the remembered profile.
 
 **Testing**: Vitest unit tests for plugin rules and pure helpers, local Supabase integration tests for database functions and Edge Function handlers, Playwright end-to-end flows against the mock backend, TypeScript build, and ESLint.
 
@@ -65,6 +65,7 @@ src/
 ├── features/
 │   ├── tournament/           # tournament page, admin event list, roster (from game-night/)
 │   ├── check-in/             # QR display, check-in screen, profile picker
+│   ├── teams/                # team forming, placement, naming vote
 │   ├── display/              # shared-screen shell: lobby, event display, final results
 │   ├── scoring/              # standings, per-player breakdown, admin adjustment
 │   └── history/              # Hall of Fame: tournaments, all-time, event records
@@ -107,7 +108,9 @@ tests/
 - **Engine**: A single action endpoint loads the event, authorizes the actor, runs the plugin's pure rule function, and saves the new state with a version check, retrying on conflict. Finishing an event writes its ledger entries and locks the event in one database transaction.
 - **Role projection**: Every read of an event passes through the plugin's `view(state, viewer)` on the server. The snapshot endpoint accepts optional admin or player credentials and returns the matching projection.
 - **Display mode**: A third way to open a tournament, selected by a URL parameter alongside the join code. It uses viewer-level access, so it receives the same public projection as a spectator and can never hold private data. The shell renders a lobby (QR, roster, standings), the running event's `DisplayView`, or final results. No new credential or server role.
-- **Teams**: Per event only. The tournament-wide team tables and handlers are retired; balanced random assignment and the space-themed name list are reused by the engine.
+- **Teams**: Owned by a team set, not by an event. The tournament's team mode decides whether each team event creates a new set (random) or reuses the single set formed at the first team event (fixed). The admin chooses the team count and random-or-assigned placement when a set is formed. The previous tournament-wide team tables and handlers are retired; the balanced draw and space-themed name list are reused.
+- **Team naming**: A shared pre-event step, not part of any event type. An event waits in a `forming` status while teams are placed and, with manual names, while members submit options and ranked ballots. Counting is instant runoff in a database function. Options and ballots are projected only to that team's members and the admin. The plugin's `init` runs only after every team has a name.
+- **Team rankings**: Shown per event by the event type. No tournament-wide team ranking and no team record in the Hall of Fame.
 - **Removed behavior**: The shared-code score endpoint is removed. Challenge draw and timer endpoints are replaced by timed-challenge event actions. Historic `challenge_rounds` rows are kept but no longer read.
 - **Hall of Fame**: Derived from completed tournaments and score entries joined to profiles. Legacy participants are linked to one profile per distinct case-insensitive name.
 - **Realtime**: Unchanged model. Database triggers send the existing payload-free notification for the new tables; clients refetch their own projection.
@@ -121,7 +124,8 @@ tests/
 5. Admin as player (US5).
 6. Hall of Fame (US6).
 7. Display mode for the shared screen (US8).
-8. Contract hardening and plugin author guide (US7).
+8. Team modes and the team-name vote (US9). Until then, team events use a random draw with generated names.
+9. Contract hardening and plugin author guide (US7).
 
 Each increment leaves the app usable. Increment 3 is the first point at which the previous scoring path is removed.
 

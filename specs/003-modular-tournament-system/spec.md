@@ -44,10 +44,10 @@ As an admin, I want to build a tournament from a list of available events and ru
 1. **Given** a tournament, **When** the admin adds an event, **Then** they choose from the available event types and can set that event's options, including whether late join is allowed.
 2. **Given** an event that has not started, **When** the admin chooses its players, **Then** all checked-in players are included by default and the admin can leave individuals out.
 3. **Given** an event type with a minimum and maximum number of players or teams, **When** the admin tries to start it outside those limits, **Then** the event does not start and the admin is told which limit was not met.
-4. **Given** an event that uses teams, **When** the admin provides a number of teams, **Then** the event's players are divided into that many balanced teams that belong only to that event.
+4. **Given** an event that uses teams, **When** the admin starts it, **Then** the admin chooses the number of teams and the event's players are placed on teams as described in User Story 9.
 5. **Given** an event is running, **When** the admin finishes it, **Then** the event's resulting scores are added to each player and the event can no longer be changed.
 6. **Given** an event with late join disabled, **When** a player checks in after it has started, **Then** the player is on the tournament roster but not in that event, and is included by default from the next event.
-7. **Given** an event with late join enabled, **When** a player checks in after it has started, **Then** the admin can add them to the running event and, for a team event, they are placed on a team.
+7. **Given** an event with late join enabled, **When** a player checks in after it has started, **Then** the admin can add them to the running event and, for a team event, places them on a team.
 8. **Given** the existing timed-challenge activity, **When** the admin adds it as an event, **Then** it behaves as it does today: each player can be drawn a unique challenge and has an independent timer.
 
 ---
@@ -154,6 +154,32 @@ As an admin, I want a display mode for the TV everyone is watching, so the room 
 5. **Given** display mode, **When** the tournament is completed, **Then** the display shows the final standings and winners.
 6. **Given** display mode, **When** viewed from across a room, **Then** text and scores are sized for distance and no interactive controls are shown.
 
+### User Story 9 - Fixed or random teams that name themselves (Priority: P2)
+
+As an admin, I want to decide when creating a tournament whether teams stay the same all night or are redrawn for each event, and whether teams name themselves or get a generated name, so team events fit the kind of night we are having.
+
+**Why this priority**: Team events can run with generated teams and names, so this refines team play rather than enabling it, but it shapes the feel of the whole night.
+
+**Independent Test**: Create one tournament with fixed teams and manual names and one with random teams and generated names. In each, run two team events and verify team membership, naming, and that fixed teams carry over while random teams are redrawn.
+
+**Acceptance Scenarios**:
+
+1. **Given** the admin is creating a tournament, **When** they set it up, **Then** they choose fixed or random teams and manual or random team names, and these choices cannot be changed after creation.
+2. **Given** a team event is being started and teams must be formed, **When** the admin starts it, **Then** they choose the number of teams within the event type's limits and choose either a random balanced draw, which they may adjust, or assigning every player by hand.
+3. **Given** a tournament with random teams, **When** each team event starts, **Then** new teams are formed for that event only.
+4. **Given** a tournament with fixed teams, **When** the first team event starts, **Then** the teams formed become the tournament's teams, and every later team event uses the same teams, members, and names without asking again.
+5. **Given** fixed teams exist, **When** a player has checked in since they were formed, **Then** the admin places that player on a team before the next team event starts, and no other membership changes are possible.
+6. **Given** fixed teams exist, **When** the admin starts a team event whose limits the existing number of teams does not meet, **Then** the event does not start and the admin is told why.
+7. **Given** random team names, **When** teams are formed, **Then** each team immediately receives a unique generated name.
+8. **Given** manual team names, **When** teams are formed, **Then** each member's device shows a naming screen for their own team where they can submit names, add a generated option, and rank the options in order of preference.
+9. **Given** a naming vote, **When** every member with a device has voted, the time limit ends, or the admin closes it, **Then** the winner is decided by ranked-choice counting and becomes the team's name.
+10. **Given** a naming vote closes with no options or no ballots for a team, **When** names are decided, **Then** that team receives a generated name.
+11. **Given** fixed teams with manual names, **When** later team events start, **Then** no further naming vote is held; with random teams and manual names, a vote is held each time teams are formed.
+12. **Given** a naming vote is in progress, **When** the shared screen and other teams' devices show the tournament, **Then** they see the teams and members but not another team's submitted names until the winning names are revealed.
+13. **Given** a team event finishes, **When** results are shown, **Then** team rankings are shown for that event only and each player's points are added to their individual total.
+
+---
+
 ### Edge Cases
 
 - Two devices try to claim the same profile at nearly the same time; exactly one succeeds and the other is told the profile is already checked in.
@@ -162,13 +188,18 @@ As an admin, I want a display mode for the TV everyone is watching, so the room 
 - The admin's device is reloaded mid-tournament; it keeps admin control.
 - More players are checked in than an event's maximum; the admin must choose who sits out before the event can start.
 - The admin removes a player who already has scores; the player's past entries remain in the record and in completed standings.
-- A player is added to a running team event by late join; the event places them on a team according to its own rule.
+- A player is added to a running team event by late join; the admin chooses their team, with the smallest team suggested.
 - An event is cancelled after starting; no scores from it are recorded and it is shown as cancelled.
 - Two event actions arrive at the same moment, such as two players answering together; both are processed in a definite order and neither is lost or applied twice.
 - A device loses connection during an event; when it reconnects it shows the current authoritative state for its role.
 - Only one event runs at a time; the admin cannot start a second event until the current one is finished or cancelled.
 - The shared screen loses connection or is reloaded; display mode resumes on the current state without anyone signing in again.
 - Several displays are opened for one tournament; all show the same thing.
+- Every member of a team is without a device; the team receives a generated name without waiting.
+- A member submits a name already submitted for their team, or a blank or over-long name; it is refused with a reason.
+- A member changes their ranking before the vote closes; only their latest ballot counts.
+- A team event is cancelled in a fixed-team tournament after forming the teams; the teams and names remain for later events.
+- A fixed-team player is left out of one event; their team plays that event without them.
 - A scanned code refers to a tournament that is completed or does not exist; the person sees a clear message and a way to the Hall of Fame.
 
 ## Requirements _(mandatory)_
@@ -193,9 +224,9 @@ As an admin, I want a display mode for the TV everyone is watching, so the room 
 - **FR-011**: A tournament MUST consist of an ordered list of events and MUST keep the existing setup, active, and completed lifecycle.
 - **FR-012**: The admin MUST be able to add, configure, reorder, and remove events that have not started, choosing each from the available event types.
 - **FR-013**: Each event type MUST declare a minimum and maximum number of players, a minimum and maximum number of teams (which may be zero for events without teams), whether the admin may play in it, and its configurable options.
-- **FR-014**: Starting an event MUST take the event's chosen player list and optional number of teams as input, and MUST be refused when the declared limits are not met, with a message naming the unmet limit.
+- **FR-014**: Starting an event MUST take the event's chosen player list and, for a team event, the number of teams chosen by the admin at that moment, and MUST be refused when the declared limits are not met, with a message naming the unmet limit.
 - **FR-015**: Each event MUST have a late-join setting. When disabled, the player list MUST be fixed at start. When enabled, the admin MUST be able to add checked-in players while the event is running.
-- **FR-016**: Teams MUST belong to a single event; a player's team in one event MUST NOT affect any other event.
+- **FR-016**: A team event's teams MUST come from the tournament's team mode (FR-040 to FR-043). Team rankings MUST exist only within an event; there MUST NOT be a tournament-wide team ranking, and tournament standings and the Hall of Fame remain per player.
 - **FR-017**: At most one event in a tournament MAY be running at a time.
 - **FR-018**: Finishing an event MUST output a score for each player in that event and MUST make the event unchangeable. Cancelling an event MUST record no scores.
 - **FR-019**: Each event type MUST provide an admin screen, a player screen, and a display screen for the shared screen; viewers who are none of these MUST receive a read-only view.
@@ -226,6 +257,19 @@ As an admin, I want a display mode for the TV everyone is watching, so the room 
 - **FR-035**: The Hall of Fame MUST show top performers per event type.
 - **FR-036**: Results recorded before this feature MUST be preserved; each distinct historic player name MUST become a profile that can be picked at check-in, and historic scores MUST count toward that profile's statistics.
 
+**Teams and team names**
+
+- **FR-040**: When creating a tournament the admin MUST choose a team mode (fixed or random) and a team-name mode (manual or random); both MUST be unchangeable afterwards.
+- **FR-041**: Whenever teams are formed, the admin MUST choose the number of teams within the event type's limits and MUST choose between a random balanced draw that they can adjust before confirming and assigning each player by hand. Every player in the event MUST be on exactly one team before play begins.
+- **FR-042**: With random teams, teams MUST be formed anew at the start of every team event and MUST NOT carry over.
+- **FR-043**: With fixed teams, teams MUST be formed at the start of the first team event and reused, with the same members and names, by every later team event. The only permitted membership change MUST be the admin placing a player who checked in after the teams were formed. An event whose team limits are not met by the existing teams MUST NOT start.
+- **FR-044**: With random team names, each team MUST receive a unique generated name when it is formed.
+- **FR-045**: With manual team names, each team member with a device MUST be able to submit names of 1-40 characters for their own team, add a generated option, and submit a ranked ballot of that team's options, changeable until the vote closes. Duplicate names within a team MUST be refused.
+- **FR-046**: A naming vote MUST close when every eligible member has voted, when its time limit ends, or when the admin closes it, whichever is first. The winner MUST be decided by ranked-choice counting with ties decided at random; a team with no options or no ballots MUST receive a generated name. Play MUST NOT begin until every team has a name.
+- **FR-047**: A naming vote MUST be held once per set of teams: once per tournament with fixed teams, and at each team event with random teams.
+- **FR-048**: A team's submitted names and ballots MUST be visible only to that team's members and the admin until the vote closes.
+- **FR-049**: Team names within a tournament MUST be unique at any one time.
+
 **Display mode**
 
 - **FR-037**: The system MUST offer a display mode for a shared screen, reachable from a link the admin can open or copy, that needs neither check-in nor admin access.
@@ -239,7 +283,8 @@ As an admin, I want a display mode for the TV everyone is watching, so the room 
 - **Tournament player**: A profile's participation in one tournament, bound to the device that checked in; has a score total derived from score entries.
 - **Event type**: A kind of game that can be added to a tournament; declares its limits, options, rules, and admin and player screens.
 - **Event**: One use of an event type within a tournament; has options, a late-join setting, a player list, optional teams, a status, and results.
-- **Event team**: A named group of an event's players that exists only within that event.
+- **Team**: A named group of players. With random teams it exists for one event; with fixed teams it is formed at the first team event and reused by every later team event in the tournament.
+- **Team name vote**: The name options a team's members submitted or generated, and each member's ranked ballot, for one team.
 - **Score entry**: One recorded change to a player's score, attributed to an event or to an admin action.
 - **Hall of Fame record**: The completed tournaments and the per-profile and per-event-type statistics derived from score entries.
 
@@ -257,6 +302,8 @@ As an admin, I want a display mode for the TV everyone is watching, so the room 
 - **SC-008**: 95% of accepted event actions and score changes appear on connected devices within one second.
 - **SC-009**: The second event type delivered with this feature is added without modifying the first event type or the shared scoring, check-in, and Hall of Fame behavior.
 - **SC-011**: With display mode open, the shared screen reflects each event change within one second for 95% of changes, with no interaction on that screen for the whole tournament.
+- **SC-012**: In a fixed-team tournament, team membership and names are identical across all team events in 100% of tested cases, apart from admin-placed late arrivals.
+- **SC-013**: A team of four can submit, rank, and settle on a name in under 60 seconds, and a naming vote never delays an event by more than its time limit.
 - **SC-010**: All results recorded before this feature remain visible in the Hall of Fame after the change.
 
 ## Assumptions
@@ -266,9 +313,12 @@ As an admin, I want a display mode for the TV everyone is watching, so the room 
 - A device is remembered through information saved in that browser. Clearing it, using private browsing, or switching browsers makes the device new again.
 - Spectators who do not check in can still open a tournament with the join code and watch standings and events read-only.
 - When late join is enabled for an event, an admin who has checked in may also opt in after the event has started, on the same terms as any other late player.
-- How a team result becomes per-player scores, and how a late player is placed on a team, are decided by each event type. For the two event types in this feature, each team member receives the team's points and a late player joins the smallest team.
+- How a team result becomes per-player scores is decided by each event type. For the score-round event in this feature, each team member receives the team's points.
 - Events hold their own provisional scores while running; points reach the tournament standings when the event finishes.
-- Tournament-wide teams from the previous feature are replaced by per-event teams. Team totals are shown within the event they belong to.
+- Team scores are shown only within the event they belong to, including when fixed teams are used; there is no night-long team leaderboard and no team entry in the Hall of Fame.
+- The team mode and team-name mode are chosen when the tournament is created and cannot be changed afterwards.
+- Ranked-choice counting uses instant runoff: the option with the fewest first choices is eliminated and its ballots move to their next choice until one option has a majority. Members may rank any number of options, including their own. Unbreakable ties are decided at random.
+- Players added by the admin without a device do not vote.
 - Display mode is a way of viewing a tournament, not a separate sign-in: anyone with the join code can open it. Sound effects and animations for specific events are left to each event type.
 - Richer event types such as a quiz, Jeopardy, or bingo are follow-on features built on this contract and are out of scope here.
 - Merging duplicate profiles is out of scope for this feature.
