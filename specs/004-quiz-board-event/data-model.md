@@ -7,7 +7,7 @@ No tables are added. These are the JSON shapes the plugin stores through the pla
 ```ts
 interface QuestionItem {
   category: string; // 1-24 chars; matched ignoring case and spacing
-  level: 1 | 2 | 3 | 4 | 5 | 'final';
+  level: 1 | 2 | 3 | 4 | 5 | 'final'; // shown as "difficulty" in the library
   question: string; // 1-200 chars
   answer: string; // 1-80 chars
   media?: { fileId: string; kind: 'image' | 'audio' | 'video' };

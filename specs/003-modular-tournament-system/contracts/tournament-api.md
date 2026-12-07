@@ -23,7 +23,7 @@ Display mode sends no credentials.
 - `POST /game-nights/{code}/admin/claim` with `{ "adminPin", "adminTokenHash" }` registers this device as an admin device. `403 WRONG_PIN`; `429 RATE_LIMITED` after 5 wrong attempts per device per 5 minutes or 30 per tournament per 15 minutes.
 - `POST /game-nights/{code}/admin/pin` (admin) changes the PIN.
 - `POST /game-nights/{code}/start` (admin): `setup → active`.
-- `POST /game-nights/{code}/complete` (admin) with optional `{ "ties": "joint" | "tiebreak", "typeKey"? }`. When players are level on the top score and `ties` is absent it returns `409 TIE_UNDECIDED` with the tied players; `"tiebreak"` starts a tie-breaker among them and the tournament completes when it reports. `409 EVENT_ACTIVE` while an event is forming or running.
+- `POST /game-nights/{code}/complete` (admin) with optional `{ "ties": "joint" | "tiebreak" }`. When players are level on the top score and `ties` is absent it returns `409 TIE_UNDECIDED` with the tied players; `"tiebreak"` starts the `host-decides` tie-breaker among them, hosted by the admin, and the tournament completes when it reports. `409 EVENT_ACTIVE` while an event is forming or running.
 - `POST /game-nights/{code}/reopen` (admin) with `{ "adminPin" }`: `completed → active`.
 - `POST /game-nights/{code}/delete` (admin) with `{ "adminPin" }` deletes the tournament and everything it owns.
 - `POST /game-nights/{code}/wifi` (admin) with `{ "ssid", "password", "security": "WPA|WEP|nopass" }`, or `{ "ssid": null }` to clear.
@@ -143,12 +143,12 @@ Creating, configuring, reordering, duplicating, and deleting events are admin on
 - `POST …/events/{eventId}/tick` (viewer; no body) applies anything due: a passed naming deadline or plugin `wakeAt`. The server decides by its own clock; early or repeated calls change nothing.
 - `POST …/events/{eventId}/finish` (host): writes one score entry per event player with points and possible, stores team results and library usage, sets `finished`. `409 EVENT_NOT_READY`.
 - `POST …/events/{eventId}/cancel` (host): no scores; library items the event reports as used are still recorded; a team set that has not reached `ready` is deleted.
-- `POST …/events/{eventId}/corrections` (admin) on a finished event while the tournament is active, with `{ "participantId" | "teamId", "delta", "reason"? }`. A team correction adds `delta` to each member who played and to the team's result.
+- `POST …/events/{eventId}/corrections` (admin) on a finished event while the tournament is active, with `{ "participantId" | "teamId", "delta", "reason"? }`. A team correction adds `delta` to each member who played; the event's own team result is not changed.
 
 ### Ties
 
 - When `finish` meets an unresolved tie the event's status becomes `tiebreak` and its snapshot carries `"tie": { "groups": [{ "place": 1, "ids": ["uuid"] }], "available": [{ "key": "host-decides", "name": "..." }], "running": "eventId|null" }`. No scores are written yet.
-- `POST …/events/{eventId}/tiebreak` (host) with `{ "group": 0, "typeKey": "host-decides" }` starts a tie-breaker for that group as a child event, played through the ordinary action, tick, and view endpoints; or `{ "group": 0, "stand": true }` lets it stand. When every group is settled the event finishes and scores are written.
+- `POST …/events/{eventId}/tiebreak` (host) with `{ "group": 0, "typeKey": "host-decides" }` starts a tie-breaker for that group as a child event, played through the ordinary action, tick, and view endpoints; or `{ "group": 0, "stand": true }` lets it stand. A tie-breaker that leaves some entrants level produces a new group for just those. `POST …/events/{eventId}/tiebreak/back` (host) returns the event to `active` exactly as it was, while no group has been settled. When every group is settled the event finishes and scores are written.
 
 ### Hosts
 

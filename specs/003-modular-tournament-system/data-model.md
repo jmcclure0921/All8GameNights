@@ -144,7 +144,7 @@ At most one `event` entry per `(event_id, participant_id)`. An insert trigger up
 
 ## Tie-breakers
 
-`events` gains `parent_event_id` (nullable; set on a tie-breaker run for another event), `role` (`event` or `tiebreaker`), and `tie` (JSON: reported groups and their outcomes). `events.status` gains `tiebreak` between `active` and `finished`; the one-live-event rule counts a parent in `tiebreak` and its running child as one. Child events are not listed, write no score entries, and are deleted with their parent.
+`events` gains `parent_event_id` (nullable; set on a tie-breaker run for another event), `role` (`event` or `tiebreaker`), and `tie` (JSON: reported groups and their outcomes). `events.status` gains `tiebreak` between `active` and `finished` (and `tiebreak → active` when the host goes back); the one-live-event rule counts a parent in `tiebreak` and its running child as one. Child events are not listed, write no score entries, and are deleted with their parent.
 
 `game_nights` gains `winner_tiebreak` (JSON, nullable): the tied participants and the order reported, or that joint winners were recorded.
 
