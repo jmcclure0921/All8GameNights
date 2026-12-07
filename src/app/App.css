@@ -382,6 +382,25 @@ h2 {
   border: 1px solid var(--mint);
   border-radius: 11px;
 }
+.score-breakdown summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.score-breakdown[open] {
+  grid-column: 1 / -1;
+}
+.breakdown {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.breakdown li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
 .check-in.watching {
   display: flex;
   gap: 14px;

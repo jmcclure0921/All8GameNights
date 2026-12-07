@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { createTournamentViaForm, installMockBackend } from './mock-backend';
+import { adjustViaForm, createTournamentViaForm, installMockBackend } from './mock-backend';
 
 test('host creates a night, starts the game, and updates live scores', async ({ page }) => {
   await installMockBackend(page);
@@ -37,7 +37,9 @@ test('host creates a night, starts the game, and updates live scores', async ({ 
     await expect(teamStandings).toContainText(name);
   }
 
-  await page.getByRole('button', { name: /add 100 points to Alex/i }).click();
+  // Scores change only through the admin's adjustment form; there are no open score buttons.
+  await expect(page.getByRole('button', { name: /add 100 points/i })).toHaveCount(0);
+  await adjustViaForm(page, 'Alex', 100, 'Bonus round');
   await expect(
     page
       .getByRole('list', { name: /current standings/i })
@@ -45,8 +47,11 @@ test('host creates a night, starts the game, and updates live scores', async ({ 
       .first(),
   ).toHaveText('100');
   await expect(page.getByRole('list', { name: /team standings/i }).getByText('100')).toBeVisible();
-  await expect(page.getByText(/anyone with this spectator code can submit/i)).toBeVisible();
-  await page.getByRole('button', { name: /add 100 points to Sam/i }).click();
+  await page.getByLabel('Breakdown for Alex', { exact: true }).click();
+  await expect(page.getByRole('list', { name: 'Points breakdown for Alex' })).toContainText(
+    'Bonus round',
+  );
+  await adjustViaForm(page, 'Sam', 100, 'Bonus round');
   await expect(
     page.getByRole('list', { name: /current standings/i }).getByLabel(/rank 1/i),
   ).toHaveCount(2);

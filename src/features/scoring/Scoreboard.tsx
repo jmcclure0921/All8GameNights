@@ -1,23 +1,68 @@
-import type { Participant, Team } from './types';
-import { rankParticipants } from './leaderboard-rank';
+import { useEffect, useState } from 'react';
+import type { Participant, Team } from '../tournament/types';
+import { rankParticipants } from '../tournament/leaderboard-rank';
 import { EmptyState } from '../../components/Feedback';
+import { breakdownFor, scoringApi, type ScoreEntry } from './scoring-api';
 
 interface ScoreboardProps {
+  code: string;
   participants: Participant[];
   teams: Team[];
-  hostCapability: string | null;
-  canSubmitScores: boolean;
-  onScore: (participantId: string, delta: number) => Promise<void>;
 }
 
-export function Scoreboard({
-  participants,
-  teams,
-  hostCapability,
-  canSubmitScores,
-  onScore,
-}: ScoreboardProps) {
+function formatPoints(points: number) {
+  return points > 0 ? `+${points}` : String(points);
+}
+
+/** The ledger behind the totals, reloaded whenever a total changes. */
+function useScoreEntries(code: string, participants: Participant[]) {
+  const [entries, setEntries] = useState<ScoreEntry[] | null>(null);
+  const totals = participants.map(({ id, score }) => `${id}:${score}`).join(',');
+  useEffect(() => {
+    let current = true;
+    void scoringApi
+      .entries(code)
+      .then((result) => {
+        if (current) setEntries(result.entries);
+      })
+      .catch(() => {
+        if (current) setEntries(null);
+      });
+    return () => {
+      current = false;
+    };
+  }, [code, totals]);
+  return entries;
+}
+
+function Breakdown({
+  participant,
+  entries,
+}: {
+  participant: Participant;
+  entries: ScoreEntry[] | null;
+}) {
+  if (!entries) return <p className="muted small-text">The breakdown is loading.</p>;
+  const lines = breakdownFor(participant.id, entries);
+  if (lines.length === 0) return <p className="muted small-text">No points recorded yet.</p>;
+  return (
+    <ul className="breakdown" aria-label={`Points breakdown for ${participant.displayName}`}>
+      {lines.map((line) => (
+        <li key={line.key}>
+          <span>
+            {line.label}
+            {line.detail && <span className="muted small-text"> · {line.detail}</span>}
+          </span>
+          <span>{formatPoints(line.points)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function Scoreboard({ code, participants, teams }: ScoreboardProps) {
   const ranked = rankParticipants(participants);
+  const entries = useScoreEntries(code, participants);
   let teamRank = 0;
   let previousTeamScore: number | null = null;
   const rankedTeams = [...teams]
@@ -63,38 +108,13 @@ export function Scoreboard({
               <span className="score-value" aria-label={`${participant.score} points`}>
                 {participant.score}
               </span>
-              {canSubmitScores && (
-                <span
-                  className="score-controls"
-                  aria-label={
-                    hostCapability
-                      ? `Adjust ${participant.displayName} score`
-                      : `Submit a score for ${participant.displayName}`
-                  }
-                >
-                  <button
-                    aria-label={`Subtract 100 points from ${participant.displayName}`}
-                    onClick={() => void onScore(participant.id, -100)}
-                  >
-                    −
-                  </button>
-                  <button
-                    aria-label={`Add 100 points to ${participant.displayName}`}
-                    onClick={() => void onScore(participant.id, 100)}
-                  >
-                    +
-                  </button>
-                </span>
-              )}
+              <details className="score-breakdown">
+                <summary aria-label={`Breakdown for ${participant.displayName}`}>Breakdown</summary>
+                <Breakdown participant={participant} entries={entries} />
+              </details>
             </li>
           ))}
         </ol>
-      )}
-      {canSubmitScores && (
-        <p className="muted score-disclosure">
-          Anyone with this spectator code can submit score changes under any player&apos;s name.
-          Player identity is not verified.
-        </p>
       )}
       {rankedTeams.length > 0 && (
         <section aria-labelledby="team-standings-heading">

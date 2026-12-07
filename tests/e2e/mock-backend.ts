@@ -9,6 +9,14 @@ export async function createTournamentViaForm(page: Page, organiserPin = MOCK_OR
   await page.getByRole('button', { name: /create tournament/i }).click();
 }
 
+/** Uses the admin's adjustment form to add (or take away) points for one player. */
+export async function adjustViaForm(page: Page, name: string, points: number, reason: string) {
+  await page.getByLabel('Player to adjust').selectOption({ label: name });
+  await page.getByLabel(/points to add/i).fill(String(points));
+  await page.getByLabel('Reason').fill(reason);
+  await page.getByRole('button', { name: /apply adjustment/i }).click();
+}
+
 interface MockParticipant {
   id: string;
   gameNightId: string;
@@ -57,6 +65,7 @@ export async function installMockBackend(page: Page) {
     createdAt: string;
   }
   const spectatorCode = '482731';
+  const scoreEntries: Array<Record<string, unknown>> = [];
 
   await page.route('http://127.0.0.1:54321/functions/v1/**', async (route: Route) => {
     const request = route.request();
@@ -247,18 +256,39 @@ export async function installMockBackend(page: Page) {
       return send({ participant });
     }
 
-    if (method === 'POST' && segments[2] === 'participants' && segments[4] === 'score') {
-      const participant = gameNight.participants.find(({ id }) => id === segments[3]);
-      const { delta } = request.postDataJSON() as { delta: number };
+    if (method === 'GET' && segments[2] === 'scores' && segments.length === 3) {
+      return send({ entries: scoreEntries });
+    }
+
+    if (method === 'POST' && segments[2] === 'scores' && segments[3] === 'adjustments') {
+      const { participantId, delta, reason } = request.postDataJSON() as {
+        participantId: string;
+        delta: number;
+        reason: string;
+      };
+      const participant = gameNight.participants.find(({ id }) => id === participantId);
       if (!participant)
         return send({ error: { code: 'NOT_FOUND', message: 'Player not found' } }, 404);
+      if (gameNight.status !== 'active')
+        return send({ error: { code: 'NIGHT_NOT_ACTIVE', message: 'Not active' } }, 409);
+      const entry = {
+        id: `entry-${scoreEntries.length + 1}`,
+        participantId,
+        source: 'admin',
+        eventId: null,
+        delta,
+        possible: null,
+        reason,
+        createdAt: new Date().toISOString(),
+      };
+      scoreEntries.push(entry);
       participant.score += delta;
       for (const team of gameNight.teams) {
         team.score = gameNight.participants
           .filter(({ teamId }) => teamId === team.id)
           .reduce((total, player) => total + player.score, 0);
       }
-      return send({ participant });
+      return send({ entry, participant }, 201);
     }
 
     if (method === 'POST' && segments[2] === 'challenge-draws') {

@@ -84,15 +84,6 @@ export const gameNightApi = {
       body: {},
     }),
 
-  updateScore: (spectatorCode: string, participantId: string, delta: number) =>
-    apiRequest<{ participant: Participant }>(
-      `game-nights/${spectatorCode}/participants/${participantId}/score`,
-      {
-        method: 'POST',
-        body: { delta, idempotencyKey: randomId() },
-      },
-    ),
-
   drawChallenge: (spectatorCode: string, hostCapability: string, participantId: string) =>
     apiRequest<{ challengeRound: ChallengeRound }>(`game-nights/${spectatorCode}/challenge-draws`, {
       method: 'POST',

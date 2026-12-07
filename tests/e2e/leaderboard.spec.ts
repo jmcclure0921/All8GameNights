@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { createTournamentViaForm, installMockBackend } from './mock-backend';
+import { adjustViaForm, createTournamentViaForm, installMockBackend } from './mock-backend';
 
 test('historical results page shows a clear empty state', async ({ page }) => {
   await installMockBackend(page);
@@ -15,8 +15,10 @@ test('historical results page shows a clear empty state', async ({ page }) => {
   await page.getByLabel(/player name/i).fill('Jordan');
   await page.getByRole('button', { name: /add player/i }).click();
   await page.getByRole('button', { name: /start game night/i }).click();
-  await page.getByRole('button', { name: /add 100 points to Riley/i }).click();
-  await page.getByRole('button', { name: /add 100 points to Jordan/i }).click();
+  await adjustViaForm(page, 'Riley', 100, 'Round one');
+  await expect(page.getByLabel('Reason')).toHaveValue('');
+  await adjustViaForm(page, 'Jordan', 100, 'Round one');
+  await expect(page.getByLabel('Reason')).toHaveValue('');
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: /end game night/i }).click();
   await expect(page.getByRole('heading', { name: /final standings/i })).toBeVisible();

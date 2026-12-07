@@ -1,12 +1,13 @@
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { ChallengePanel } from '../challenge/ChallengePanel';
 import { CheckInPanel } from '../check-in/CheckInPanel';
 import { PlayersPanel } from '../roster/PlayersPanel';
+import { AdjustmentForm } from '../scoring/AdjustmentForm';
+import { Scoreboard } from '../scoring/Scoreboard';
 import { ChallengeTimer } from '../timer/ChallengeTimer';
 import { gameNightApi } from './game-night-api';
 import { HostControls } from './HostControls';
 import { JoinPanel } from './JoinPanel';
-import { Scoreboard } from './Scoreboard';
 import { TeamControls } from './TeamControls';
 import { useLiveGameNight } from './useLiveGameNight';
 import { ErrorState, LoadingState } from '../../components/Feedback';
@@ -30,18 +31,6 @@ export function GameNightPage({ spectatorCode, hostCapability, onLeave }: GameNi
   const standings = gameNight?.participants.filter((participant) => !participant.removed) ?? [];
   const exhausted = Boolean(
     gameNight && gameNight.challengeRounds.length >= gameNight.availableChallengeCount,
-  );
-
-  const onScore = useCallback(
-    async (participantId: string, delta: number) => {
-      try {
-        await gameNightApi.updateScore(spectatorCode, participantId, delta);
-        await refresh();
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : 'Could not update score.');
-      }
-    },
-    [refresh, setError, spectatorCode],
   );
 
   async function drawChallenge(participantId: string) {
@@ -203,13 +192,15 @@ export function GameNightPage({ spectatorCode, hostCapability, onLeave }: GameNi
               />
             </>
           )}
-          <Scoreboard
-            participants={standings}
-            teams={gameNight.teams}
-            hostCapability={gameNight.status === 'active' ? hostCapability : null}
-            canSubmitScores={gameNight.status === 'active'}
-            onScore={onScore}
-          />
+          <Scoreboard code={spectatorCode} participants={standings} teams={gameNight.teams} />
+          {gameNight.status === 'active' && isHost && (
+            <AdjustmentForm
+              code={spectatorCode}
+              participants={standings}
+              onChanged={refresh}
+              onError={setError}
+            />
+          )}
           {gameNight.status === 'active' &&
             standings.map((participant) => {
               const rounds = gameNight.challengeRounds.filter(
