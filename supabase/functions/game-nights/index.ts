@@ -10,6 +10,8 @@ import { addAdjustment, listScores } from './scores.ts';
 import { completeGameNight } from './complete.ts';
 import { changeAdminPin, claimAdmin, setAdminSitOut } from './admin.ts';
 import { readGameNight } from './read.ts';
+import { confirmDraft, moveFixedTeams, moveInDraft } from './teams.ts';
+import { addNameOption, beginEvent, closeNamingRoute, extendNaming, saveBallot } from './naming.ts';
 import {
   cancelEventRoute,
   createEvent,
@@ -36,7 +38,7 @@ async function handle(request: Request): Promise<Response> {
 
   if (request.method === 'POST' && parts.length === 0) return createTournament(request);
 
-  const [spectatorCode, resource, id, action] = parts;
+  const [spectatorCode, resource, id, action, step] = parts;
   if (!spectatorCode) throw new HttpError(404, 'NOT_FOUND', 'This tournament could not be found.');
   if (request.method === 'GET' && parts.length === 1) return readGameNight(request, spectatorCode);
   if (request.method === 'GET' && resource === 'profiles' && !id) {
@@ -92,6 +94,21 @@ async function handle(request: Request): Promise<Response> {
   if (resource === 'scores' && id === 'adjustments' && !action) {
     return addAdjustment(request, spectatorCode);
   }
+  if (resource === 'events' && id && parts.length === 5) {
+    if (action === 'teams' && step === 'move') return moveInDraft(request, spectatorCode, id);
+    if (action === 'teams' && step === 'confirm') return confirmDraft(request, spectatorCode, id);
+    if (action === 'naming' && step === 'extend') return extendNaming(request, spectatorCode, id);
+    if (action === 'naming' && step === 'close') {
+      return closeNamingRoute(request, spectatorCode, id);
+    }
+  }
+  if (resource === 'teams' && id === 'move' && parts.length === 3) {
+    return moveFixedTeams(request, spectatorCode);
+  }
+  if (resource === 'teams' && id && parts.length === 4) {
+    if (action === 'names') return addNameOption(request, spectatorCode, id);
+    if (action === 'ballot') return saveBallot(request, spectatorCode, id);
+  }
   if (resource === 'events' && parts.length <= 4) {
     if (!id) return createEvent(request, spectatorCode);
     const eventRoutes: Record<string, typeof updateEvent> = {
@@ -99,6 +116,7 @@ async function handle(request: Request): Promise<Response> {
       delete: deleteEvent,
       excluded: setExcluded,
       start: startEventRoute,
+      begin: beginEvent,
       players: placePlayer,
       actions: eventAction,
       tick,

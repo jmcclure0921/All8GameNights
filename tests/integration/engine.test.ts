@@ -257,7 +257,7 @@ describe.skipIf(!functionsConfigured)('event engine', () => {
     ).toHaveLength(0);
   });
 
-  it('refuses starts outside the limits and team events until teams exist', async () => {
+  it('refuses starts outside the player and team limits', async () => {
     const tournament = await tournamentWithPlayers(1);
     const code = tournament.spectatorCode;
     const solo = await createEvent(code, tournament.adminToken, {
@@ -287,9 +287,16 @@ describe.skipIf(!functionsConfigured)('event engine', () => {
       title: 'Teams',
     });
     expect(team.status).toBe(201);
+    // A team event must be told how many teams to form, within its limits.
     const teamStart = await eventRoute(code, team.body.event.id, 'start', admin(tournament));
-    expect(teamStart.status).toBe(409);
-    expect(teamStart.body).toMatchObject({ error: { code: 'INVALID_STATE_TRANSITION' } });
+    expect(teamStart.status).toBe(400);
+    expect(teamStart.body).toMatchObject({ error: { code: 'VALIDATION_ERROR' } });
+    const tooMany = await eventRoute(code, team.body.event.id, 'start', admin(tournament), {
+      teamCount: 5,
+      placement: 'random',
+    });
+    expect(tooMany.status).toBe(409);
+    expect(tooMany.body).toMatchObject({ error: { code: 'TEAM_LIMIT' } });
   });
 
   it('applies thirty simultaneous actions exactly once each, in arrival order', async () => {

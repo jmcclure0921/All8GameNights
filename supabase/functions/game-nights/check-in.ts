@@ -6,6 +6,7 @@ import { HttpError, jsonResponse, readJson } from '../_shared/http.ts';
 import { enforceRateLimit } from '../_shared/rate-limit.ts';
 import { lockTournament, transaction } from '../_shared/db.ts';
 import { joinRunningEvent } from '../_shared/events/engine.ts';
+import { joinFormingDraft } from './teams.ts';
 import { mapParticipant, participantFunction, resolveNight, throwMappedDbError } from './shared.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -118,6 +119,7 @@ export async function checkIn(request: Request, spectatorCode: string) {
     }
     // In a running individual event that allows it, the player joins at once.
     await joinRunningEvent(tx, night.id, row.id as string);
+    await joinFormingDraft(tx, night.id, row.id as string);
     return row;
   });
   return jsonResponse({ participant: mapParticipant(data) }, 201);

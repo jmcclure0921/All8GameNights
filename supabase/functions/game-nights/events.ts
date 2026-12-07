@@ -2,6 +2,7 @@
 // admin only and allowed while the event is pending. Everything else needs the event's
 // current host, except actions (host or player), tick (anyone viewing), and the view.
 import { type Viewer } from '../_shared/auth.ts';
+import { serviceClient } from '../_shared/client.ts';
 import { lockTournament, transaction, type Tx } from '../_shared/db.ts';
 import {
   applyAction,
@@ -23,6 +24,15 @@ import { addableEventPlugins, eventPlugin } from '../_shared/events/registry.ts'
 import { EventError } from '../_shared/events/types.ts';
 import { HttpError, jsonResponse, readJson } from '../_shared/http.ts';
 import { requireTournamentAdmin, resolveNightViewer } from './shared.ts';
+import { tickNaming } from './naming.ts';
+import {
+  discardUnreadySet,
+  presentWithPhone,
+  readTeamSets,
+  startTeamEvent,
+  teamNames,
+  teamSetFor,
+} from './teams.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9_.:-]{8,80}$/;
@@ -227,6 +237,26 @@ export async function setExcluded(request: Request, spectatorCode: string, event
 export async function startEventRoute(request: Request, spectatorCode: string, eventId: string) {
   requireEventId(eventId);
   const { night, viewer } = await resolveForEvent(request, spectatorCode);
+  // A team event takes the number of teams and how to place players, unless fixed teams exist.
+  const text = await request.text();
+  let body: Record<string, unknown> = {};
+  if (text.trim()) {
+    try {
+      body = JSON.parse(text) ?? {};
+    } catch {
+      invalid('A valid JSON request body is required.');
+    }
+  }
+  const { data: row } = await serviceClient()
+    .from('events')
+    .select('type_key')
+    .eq('id', eventId)
+    .eq('game_night_id', night.id)
+    .maybeSingle();
+  if (row && eventPlugin(row.type_key)?.kind === 'team') {
+    const outcome = await transaction((tx) => startTeamEvent(tx, night.id, eventId, viewer, body));
+    return jsonResponse(outcome);
+  }
   const outcome = await transaction((tx) => startEvent(tx, night.id, eventId, viewer));
   return jsonResponse({ status: 'active', ...outcome });
 }
@@ -295,9 +325,15 @@ export async function tick(request: Request, spectatorCode: string, eventId: str
     .maybeSingle();
   if (error) throw error;
   if (!data) throw new HttpError(404, 'NOT_FOUND', 'That event could not be found.');
-  if (data.status !== 'active' || !data.wake_at || Date.parse(data.wake_at) > Date.now()) {
+  if (
+    !['active', 'forming'].includes(data.status) ||
+    !data.wake_at ||
+    Date.parse(data.wake_at) > Date.now()
+  ) {
     return jsonResponse({ applied: false, version: data.version });
   }
+  // A forming event's wake time is its naming deadline.
+  if (data.status === 'forming') return jsonResponse(await tickNaming(night.id, eventId));
   return jsonResponse(await transaction((tx) => tickEvent(tx, night.id, eventId)));
 }
 
@@ -325,7 +361,14 @@ export async function finishEventRoute(request: Request, spectatorCode: string, 
 export async function cancelEventRoute(request: Request, spectatorCode: string, eventId: string) {
   requireEventId(eventId);
   const { night, viewer } = await resolveForEvent(request, spectatorCode);
-  const outcome = await transaction((tx) => cancelEvent(tx, night.id, eventId, viewer));
+  const outcome = await transaction(async (tx) => {
+    const cancelled = await cancelEvent(tx, night.id, eventId, viewer);
+    // Teams that were never confirmed and named are discarded with their event.
+    const [row] = await tx<{ team_set_id: string | null }[]>`
+      select team_set_id from public.events where id = ${eventId}`;
+    await discardUnreadySet(tx, row?.team_set_id ?? null);
+    return cancelled;
+  });
   return jsonResponse({ status: 'cancelled', ...outcome });
 }
 
@@ -333,24 +376,44 @@ export async function cancelEventRoute(request: Request, spectatorCode: string, 
 export async function eventView(request: Request, spectatorCode: string, eventId: string) {
   requireEventId(eventId);
   const { client, night, viewer } = await resolveNightViewer(request, spectatorCode);
-  const [{ data: event, error }, { data: players, error: playerError }] = await Promise.all([
+  const [
+    { data: event, error },
+    { data: players, error: playerError },
+    { data: participants, error: participantError },
+  ] = await Promise.all([
     client.from('events').select('*').eq('id', eventId).eq('game_night_id', night.id).maybeSingle(),
     client
       .from('event_players')
       .select('*, participants(display_name, player_token_hash, removed_at)')
       .eq('event_id', eventId)
       .order('joined_at'),
+    client
+      .from('participants')
+      .select('id, player_token_hash, checked_in_at, away_at, removed_at')
+      .eq('game_night_id', night.id),
   ]);
   if (error) throw error;
   if (playerError) throw playerError;
+  if (participantError) throw participantError;
   if (!event) throw new HttpError(404, 'NOT_FOUND', 'That event could not be found.');
-  const projection = projectEvent(event as EventRow, (players ?? []).map(eventPlayerRow), viewer);
+  const sets = await readTeamSets(client, event.team_set_id ? [event.team_set_id] : []);
+  const teamData = event.team_set_id ? sets.get(event.team_set_id) : undefined;
+  const projection = projectEvent(
+    event as EventRow,
+    (players ?? []).map(eventPlayerRow),
+    viewer,
+    teamNames(teamData),
+  );
+  const present = presentWithPhone(participants ?? []);
   return jsonResponse({
     status: event.status,
     version: event.version,
     wakeAt: toIso(event.wake_at),
     attention: projection.attention,
-    teamSet: null,
+    teamSet:
+      event.status === 'forming'
+        ? teamSetFor(teamData, projection.actor.role === 'host', viewer.participantId, present)
+        : null,
     view: projection.view,
   });
 }

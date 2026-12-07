@@ -1,4 +1,5 @@
 import { hashCapability } from '../_shared/capabilities.ts';
+import { presentWithPhone, readTeamSets, teamNames, teamSetFor } from './teams.ts';
 import { requireAdmin, resolveViewer, type Viewer } from '../_shared/auth.ts';
 import { serviceClient } from '../_shared/client.ts';
 import {
@@ -164,6 +165,26 @@ export async function getSnapshot(
   const names = new Map(
     participantRows.map((row) => [row.id as string, row.display_name as string]),
   );
+  // Team sets of this tournament's events, and its fixed teams once confirmed and named.
+  const { data: setRows, error: setError } = await client
+    .from('team_sets')
+    .select('id, stage, created_at')
+    .eq('game_night_id', night.id)
+    .order('created_at', { ascending: false });
+  if (setError) throw setError;
+  const fixedSetId =
+    night.team_mode === 'fixed'
+      ? ((setRows ?? []).find((row) => row.stage === 'ready')?.id as string | undefined)
+      : undefined;
+  const setIds = [
+    ...new Set(
+      [...((events ?? []) as EventRow[]).map((event) => event.team_set_id), fixedSetId].filter(
+        (id): id is string => Boolean(id),
+      ),
+    ),
+  ];
+  const teamSets = await readTeamSets(client, setIds);
+  const present = presentWithPhone(participants ?? []);
   const playersByEvent = new Map<string, ReturnType<typeof eventPlayerRow>[]>();
   for (const row of eventPlayers ?? []) {
     const mapped = eventPlayerRow(row);
@@ -174,7 +195,8 @@ export async function getSnapshot(
   const mappedEvents = ((events ?? []) as EventRow[]).map((event) => {
     const plugin = eventPlugin(event.type_key);
     const rows = playersByEvent.get(event.id) ?? [];
-    const projection = projectEvent(event, rows, caller);
+    const teamData = event.team_set_id ? teamSets.get(event.team_set_id) : undefined;
+    const projection = projectEvent(event, rows, caller, teamNames(teamData));
     const isHost = projection.actor.role === 'host';
     if (event.status === 'forming' || event.status === 'active') {
       liveEvent = event;
@@ -204,8 +226,11 @@ export async function getSnapshot(
         joinedLate: row.joined_late,
         left: Boolean(row.left_at) || row.barred,
       })),
-      teams: [] as { id: string; name: string }[],
-      teamSet: null,
+      teams: teamNames(teamData).filter((team) => rows.some((row) => row.team_id === team.id)),
+      teamSet:
+        event.status === 'forming'
+          ? teamSetFor(teamData, isHost, caller.participantId, present)
+          : null,
       attention: projection.attention,
       view: projection.view,
       results: event.status === 'finished' ? event.results : null,
@@ -253,7 +278,17 @@ export async function getSnapshot(
         : viewerHostsLiveEvent
           ? { pending: { moveRequests: [] as string[], lateArrivals: arrivals } }
           : {}),
-      fixedTeams: null,
+      fixedTeams: fixedSetId
+        ? {
+            id: fixedSetId,
+            teams: teamNames(teamSets.get(fixedSetId)).map((team) => ({
+              ...team,
+              memberIds: (teamSets.get(fixedSetId)?.members ?? [])
+                .filter((member) => member.team_id === team.id)
+                .map((member) => member.participant_id),
+            })),
+          }
+        : null,
       events: mappedEvents,
       eventTypes: addableEventPlugins().map(describeEventType),
       winners:

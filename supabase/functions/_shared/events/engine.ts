@@ -114,7 +114,10 @@ function leftReason(row: EventPlayerRow): 'away' | 'removed' | 'host' {
   return row.removed ? 'removed' : 'away';
 }
 
-export function rosterFrom(rows: EventPlayerRow[]): Roster {
+export function rosterFrom(
+  rows: EventPlayerRow[],
+  teams: { id: string; name: string }[] = [],
+): Roster {
   return {
     players: rows.map((row): RosterPlayer => ({
       participantId: row.participant_id,
@@ -125,8 +128,8 @@ export function rosterFrom(rows: EventPlayerRow[]): Roster {
       left: Boolean(row.left_at) || row.barred,
       ...(row.left_at || row.barred ? { leftReason: leftReason(row) } : {}),
     })),
-    // Team sets arrive with team forming; until then no team event can start.
-    teams: [],
+    // The teams taking part: those with at least one player in the event.
+    teams: teams.filter((team) => rows.some((row) => row.team_id === team.id)),
   };
 }
 
@@ -212,9 +215,10 @@ export function projectEvent(
   event: EventRow,
   playerRows: EventPlayerRow[],
   viewer: Pick<Viewer, 'isAdmin' | 'participantId'>,
+  teams: { id: string; name: string }[] = [],
 ) {
   const plugin = eventPlugin(event.type_key);
-  const roster = rosterFrom(playerRows);
+  const roster = rosterFrom(playerRows, teams);
   const actor = eventActor(viewer, event, roster);
   const live = STARTED.includes(event.status) && event.state !== null && plugin;
   const ctx = contextFor(event);
@@ -278,7 +282,7 @@ function pluginFailure(error: unknown): never {
 // ---------------------------------------------------------------------------------------
 // Locked reads and the one write path for state.
 
-interface LockedEvent extends EventRow {
+export interface LockedEvent extends EventRow {
   night_status: string;
   share_code_hash: string;
   admin_participant_id: string | null;
@@ -301,6 +305,25 @@ export async function lockEvent(
   return row;
 }
 
+/** The named teams of an event's players, in team order. */
+export async function loadEventTeams(tx: Tx, eventId: string) {
+  return await tx<{ id: string; name: string }[]>`
+    select team.id, coalesce(team.name, 'Team ' || (team.position + 1)) as name
+    from public.set_teams as team
+    where team.id in (
+      select team_id from public.event_players where event_id = ${eventId} and team_id is not null)
+    order by team.position`;
+}
+
+/** The roster an event type sees: its players and the teams taking part. */
+export async function loadRoster(tx: Tx, eventId: string): Promise<Roster> {
+  const [rows, teams] = await Promise.all([
+    loadEventPlayers(tx, eventId),
+    loadEventTeams(tx, eventId),
+  ]);
+  return rosterFrom(rows, teams);
+}
+
 export async function loadEventPlayers(tx: Tx, eventId: string): Promise<EventPlayerRow[]> {
   return await tx<EventPlayerRow[]>`
     select player.event_id, player.participant_id, player.team_id, player.joined_late,
@@ -317,7 +340,7 @@ export async function loadEventPlayers(tx: Tx, eventId: string): Promise<EventPl
  * Stores a new state if it differs by value: increases the version, records the next
  * wake time, and sends one live update with the event type's broadcast value.
  */
-async function commitState(
+export async function commitState(
   tx: Tx,
   event: LockedEvent,
   plugin: EventPlugin,
@@ -353,7 +376,7 @@ async function commitState(
   return { changed: true, version, state: stored };
 }
 
-function requireHost(actor: Actor) {
+export function requireHost(actor: Actor) {
   if (actor.role !== 'host') {
     throw new HttpError(403, 'ACTION_NOT_ALLOWED', "Only the event's host can do this.");
   }
@@ -372,13 +395,27 @@ export interface StartOutcome {
   setupChanges: string[];
 }
 
-/** Starts a pending event as its host. */
-export async function startEvent(
+/** A pending event checked and ready to start: its players and validated setup. */
+export interface PreparedStart {
+  event: LockedEvent;
+  plugin: EventPlugin;
+  participants: ParticipantRow[];
+  playing: { participantId: string; displayName: string }[];
+  setup: unknown;
+  setupChanges: string[];
+}
+
+/**
+ * Locks and checks a pending event its host wants to start: the tournament is running, no
+ * other event is, the players are within the type's limits, and setup is complete (setup
+ * never saved starts from the type's initial setup).
+ */
+export async function prepareStart(
   tx: Tx,
   gameNightId: string,
   eventId: string,
   viewer: Viewer,
-): Promise<StartOutcome> {
+): Promise<PreparedStart> {
   await lockTournament(tx, gameNightId);
   const event = await lockEvent(tx, gameNightId, eventId);
   requireHost(eventActor(viewer, event, { players: [], teams: [] }));
@@ -393,13 +430,6 @@ export async function startEvent(
     select id from public.events
     where game_night_id = ${gameNightId} and status in ('forming', 'active')`;
   if (running) throw new HttpError(409, 'EVENT_ACTIVE', 'Another event is still running.');
-  if (plugin.kind === 'team') {
-    throw new HttpError(
-      409,
-      'INVALID_STATE_TRANSITION',
-      'Team events need team forming, which is not available yet.',
-    );
-  }
 
   const participants = await tx<ParticipantRow[]>`
     select id, display_name, player_token_hash is not null as has_device,
@@ -438,13 +468,29 @@ export async function startEvent(
     const reason = plugin.setup.incomplete(setup);
     if (reason) throw new HttpError(409, 'SETUP_INCOMPLETE', reason, { setupChanges });
   }
+  return { event, plugin, participants, playing, setup, setupChanges };
+}
 
-  const ids = playing.map((row) => row.participantId);
+/**
+ * Puts the players (with their teams, for a team event) on the event, runs the type's
+ * `init`, and makes the event active. Works from `pending` or from `forming`.
+ */
+export async function activateEvent(
+  tx: Tx,
+  event: LockedEvent,
+  plugin: EventPlugin,
+  setup: unknown,
+  members: { participantId: string; teamId: string | null }[],
+  teamSetId: string | null,
+): Promise<number> {
+  const ids = members.map((member) => member.participantId);
+  const teamIds = members.map((member) => member.teamId);
   await tx`
-    insert into public.event_players (event_id, game_night_id, participant_id)
-    select ${eventId}, ${gameNightId}, unnest(${ids}::uuid[])`;
+    insert into public.event_players (event_id, game_night_id, participant_id, team_id)
+    select ${event.id}, ${event.game_night_id}, member.participant_id, member.team_id
+    from unnest(${ids}::uuid[], ${teamIds}::uuid[]) as member(participant_id, team_id)`;
   await tx`update public.participants set has_played = true where id = any(${ids}::uuid[])`;
-  const roster = rosterFrom(await loadEventPlayers(tx, eventId));
+  const roster = await loadRoster(tx, event.id);
   event.setup = setup;
   let state: unknown;
   try {
@@ -456,18 +502,44 @@ export async function startEvent(
   const wakeAt = plugin.wakeAt?.(stored) ?? null;
   const [{ version }] = await tx<{ version: number }[]>`
     update public.events
-    set status = 'active', started_at = now(), setup = ${tx.json((setup ?? null) as never)},
-        state = ${tx.json(stored as never)}, version = version + 1, wake_at = ${wakeAt}
-    where id = ${eventId}
+    set status = 'active', started_at = coalesce(started_at, now()),
+        setup = ${tx.json((setup ?? null) as never)}, state = ${tx.json(stored as never)},
+        version = version + 1, wake_at = ${wakeAt}, team_set_id = ${teamSetId}
+    where id = ${event.id}
     returning version`;
+  event.status = 'active';
+  event.state = stored;
+  event.version = version;
   const live = plugin.broadcast ? asStored(plugin.broadcast(stored, roster)) : undefined;
   await sendLiveUpdate(tx, event.share_code_hash, {
     scope: 'event',
-    eventId,
+    eventId: event.id,
     version,
     ...(live !== undefined && live !== null ? { live } : {}),
   });
-  return { version, setupChanges };
+  return version;
+}
+
+/** Starts a pending individual event as its host. Team events start through team forming. */
+export async function startEvent(
+  tx: Tx,
+  gameNightId: string,
+  eventId: string,
+  viewer: Viewer,
+): Promise<StartOutcome> {
+  const prepared = await prepareStart(tx, gameNightId, eventId, viewer);
+  if (prepared.plugin.kind === 'team') {
+    throw new HttpError(409, 'INVALID_STATE_TRANSITION', 'Team events start by forming teams.');
+  }
+  const version = await activateEvent(
+    tx,
+    prepared.event,
+    prepared.plugin,
+    prepared.setup,
+    prepared.playing.map((row) => ({ participantId: row.participantId, teamId: null })),
+    null,
+  );
+  return { version, setupChanges: prepared.setupChanges };
 }
 
 export interface ActionInput {
@@ -489,7 +561,7 @@ export async function applyAction(
     throw new HttpError(409, 'EVENT_NOT_ACTIVE', 'This event is not running.');
   }
   const plugin = requirePlugin(event.type_key);
-  const roster = rosterFrom(await loadEventPlayers(tx, eventId));
+  const roster = await loadRoster(tx, eventId);
   const actor = eventActor(viewer, event, roster);
   const key = `event:${eventId}:${input.idempotencyKey}`;
   const [seen] = await tx`
@@ -535,7 +607,7 @@ export async function tickEvent(
   const due = event.wake_at !== null && new Date(event.wake_at).getTime() <= now.getTime();
   if (event.status !== 'active' || !due) return { applied: false, version: event.version };
   const plugin = requirePlugin(event.type_key);
-  const roster = rosterFrom(await loadEventPlayers(tx, eventId));
+  const roster = await loadRoster(tx, eventId);
   let next: unknown;
   try {
     next = await plugin.reduce(
@@ -572,7 +644,7 @@ export async function finishEvent(
   await lockTournament(tx, gameNightId);
   const event = await lockEvent(tx, gameNightId, eventId);
   const playerRows = await loadEventPlayers(tx, eventId);
-  const roster = rosterFrom(playerRows);
+  const roster = rosterFrom(playerRows, await loadEventTeams(tx, eventId));
   if (event.status !== 'active') {
     throw new HttpError(409, 'INVALID_STATE_TRANSITION', 'Only a running event can be finished.');
   }
@@ -649,7 +721,7 @@ export async function finishEvent(
 export async function cancelEvent(tx: Tx, gameNightId: string, eventId: string, viewer: Viewer) {
   await lockTournament(tx, gameNightId);
   const event = await lockEvent(tx, gameNightId, eventId);
-  const roster = rosterFrom(await loadEventPlayers(tx, eventId));
+  const roster = await loadRoster(tx, eventId);
   if (!['pending', 'forming', 'active'].includes(event.status)) {
     throw new HttpError(409, 'INVALID_STATE_TRANSITION', 'This event has already ended.');
   }
@@ -690,7 +762,7 @@ async function addToEvent(
     insert into public.event_players (event_id, game_night_id, participant_id, team_id, joined_late)
     values (${event.id}, ${event.game_night_id}, ${participantId}, ${teamId}, true)`;
   await tx`update public.participants set has_played = true where id = ${participantId}`;
-  const roster = rosterFrom(await loadEventPlayers(tx, event.id));
+  const roster = await loadRoster(tx, event.id);
   const player = roster.players.find(
     (entry) => entry.participantId === participantId,
   ) as RosterPlayer;
@@ -752,7 +824,7 @@ async function returnToEvent(
   await tx`
     update public.event_players set left_at = null
     where event_id = ${event.id} and participant_id = ${participantId}`;
-  const roster = rosterFrom(await loadEventPlayers(tx, event.id));
+  const roster = await loadRoster(tx, event.id);
   let next: unknown;
   try {
     next = plugin.returnPlayer!(event.state, participantId, roster, contextFor(event));
@@ -773,7 +845,7 @@ export async function placeLatePlayer(
 ) {
   await lockTournament(tx, gameNightId);
   const event = await lockEvent(tx, gameNightId, eventId);
-  const roster = rosterFrom(await loadEventPlayers(tx, eventId));
+  const roster = await loadRoster(tx, eventId);
   requireHost(eventActor(viewer, event, roster));
   if (event.status !== 'active')
     throw new HttpError(409, 'EVENT_NOT_ACTIVE', 'This event is not running.');
@@ -806,6 +878,13 @@ export async function placeLatePlayer(
   if (roster.players.length >= plugin.maxPlayers) {
     throw new HttpError(409, 'PLAYER_LIMIT', 'This event is full.');
   }
+  // The arrival also joins the team itself, so fixed teams keep them for later events.
+  if (event.team_set_id) {
+    await tx`
+      insert into public.set_team_members (team_set_id, game_night_id, participant_id, team_id)
+      values (${event.team_set_id}, ${gameNightId}, ${participantId}, ${teamId})
+      on conflict (team_set_id, participant_id) do update set team_id = excluded.team_id`;
+  }
   return addToEvent(tx, event, plugin, participantId, teamId);
 }
 
@@ -823,7 +902,7 @@ export async function leaveRunningEvent(tx: Tx, gameNightId: string, participant
   if (!player) return;
   const plugin = eventPlugin(event.type_key);
   if (!plugin) return;
-  const roster = rosterFrom(await loadEventPlayers(tx, event.id));
+  const roster = await loadRoster(tx, event.id);
   let next: unknown;
   try {
     next = plugin.removePlayer(event.state, participantId, roster, contextFor(event));

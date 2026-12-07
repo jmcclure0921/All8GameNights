@@ -5,6 +5,7 @@ import { resolveViewer } from '../_shared/auth.ts';
 import { HttpError, jsonResponse, readJson } from '../_shared/http.ts';
 import { lockTournament, transaction } from '../_shared/db.ts';
 import { joinRunningEvent, leaveRunningEvent } from '../_shared/events/engine.ts';
+import { joinFormingDraft, leaveFormingDraft } from './teams.ts';
 import {
   mapParticipant,
   participantFunction,
@@ -63,6 +64,7 @@ export async function addParticipant(request: Request, spectatorCode: string) {
       ROSTER_ERRORS,
     );
     await joinRunningEvent(tx, night.id, row.id as string);
+    await joinFormingDraft(tx, night.id, row.id as string);
     return row;
   });
   return jsonResponse({ participant: mapParticipant(participant) }, 201);
@@ -86,8 +88,10 @@ async function applyRosterAction(
     // joins it when it is an individual event that allows late joining.
     if (action === 'away' || action === 'remove') {
       await leaveRunningEvent(tx, gameNightId, participantId);
+      await leaveFormingDraft(tx, gameNightId, participantId);
     } else if (action === 'back' || action === 'restore') {
       await joinRunningEvent(tx, gameNightId, participantId, action === 'back');
+      await joinFormingDraft(tx, gameNightId, participantId);
     }
     return row;
   });
