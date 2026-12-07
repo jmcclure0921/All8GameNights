@@ -237,7 +237,7 @@ As an organiser, I want each event type to have its own setup and its own librar
 3. **Given** the library area, **When** someone enters the organiser PIN, **Then** they can view and edit the library of every event type.
 4. **Given** an event type with its own PIN, **When** someone enters that PIN, **Then** they can view and edit only that event type's library.
 5. **Given** a library, **When** it is viewed in the library area or in an event's setup, **Then** each item shows when and in which tournaments it was used, or that it has never been used.
-6. **Given** an event finishes, **When** its results are recorded, **Then** the library items it used are recorded as used in that tournament.
+6. **Given** an event finishes or is cancelled, **When** it closes, **Then** the library items it used are recorded as used in that tournament.
 7. **Given** a player, spectator, or the shared screen, **When** they use the app, **Then** they cannot see any library.
 8. **Given** an event type is no longer offered, **When** it is later offered again, **Then** its library and usage history are still there.
 
@@ -353,9 +353,10 @@ As a maintainer, I want to add a new event type by providing only that event's o
 
 - **FR-033**: An event type MAY define a setup screen, available to the event's host from when the event is added until it starts, and MAY require setup to be complete before the event can start.
 - **FR-034**: The platform MUST give each event type its own library of items that persists across tournaments and survives the event type being withdrawn and restored. An event type MUST NOT be able to read another's library.
-- **FR-035**: The platform MUST record which library items each finished event used, and MUST show, wherever a library is viewed, when and in which tournaments each item was used.
+- **FR-035**: The platform MUST record which library items each finished or cancelled event used, and MUST show, wherever a library is viewed, when and in which tournaments each item was used.
 - **FR-036**: A library MUST be visible and editable only: in the library area, to someone who entered the organiser PIN or that event type's PIN; and in an event's setup, to that event's host. Players, spectators, and the shared screen MUST NOT receive library contents except what an event deliberately shows during play.
 - **FR-037**: The library area MUST be usable without any tournament existing. The organiser PIN MUST open every library; the organiser MUST be able to set, change, and clear a separate PIN for each event type that opens only its library.
+- **FR-037a**: An event type MUST be able to refuse a new or changed library item by comparing it with its own existing items (for example, to forbid duplicates), and MUST be able to declare that used items cannot be edited.
 
 **Hosts and admin**
 

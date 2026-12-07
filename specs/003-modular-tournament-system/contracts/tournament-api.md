@@ -142,7 +142,7 @@ Creating, configuring, reordering, duplicating, and deleting events are admin on
 - `POST …/events/{eventId}/actions` (host or player) with `{ "type", "payload", "idempotencyKey" }` → `{ version, view }` for the caller. Applied under the event's lock in arrival order. `403 ACTION_NOT_ALLOWED`, `400 INVALID_ACTION`, `409 EVENT_NOT_ACTIVE`.
 - `POST …/events/{eventId}/tick` (viewer; no body) applies anything due: a passed naming deadline or plugin `wakeAt`. The server decides by its own clock; early or repeated calls change nothing.
 - `POST …/events/{eventId}/finish` (host): writes one score entry per event player with points and possible, stores team results and library usage, sets `finished`. `409 EVENT_NOT_READY`.
-- `POST …/events/{eventId}/cancel` (host): no scores; a team set that has not reached `ready` is deleted.
+- `POST …/events/{eventId}/cancel` (host): no scores; library items the event reports as used are still recorded; a team set that has not reached `ready` is deleted.
 - `POST …/events/{eventId}/corrections` (admin) on a finished event while the tournament is active, with `{ "participantId" | "teamId", "delta", "reason"? }`. A team correction adds `delta` to each member who played and to the team's result.
 
 ### Hosts
@@ -186,7 +186,7 @@ At stage `draft` only the host receives `teams`. `myTeam` goes only to members; 
 - `POST /library/session` with `{ "pin", "tokenHash" }` → `{ scope: "*" | "<typeKey>", expiresAt }`. The organiser PIN gives `*`; an event type's PIN gives that type. Attempt-limited like the admin PIN.
 - `GET /library/types` (library) lists event types in scope, including withdrawn ones that still have items.
 - `GET /library/{typeKey}/items` (library) → items with `{ id, data, label, archived, usage: [{ gameNightId, date }] }`.
-- `POST /library/{typeKey}/items`, `POST /library/{typeKey}/items/{id}`, `POST …/items/{id}/archive` (library). Items are validated by the event type; an item that has been used is archived, not deleted.
+- `POST /library/{typeKey}/items`, `POST /library/{typeKey}/items/{id}`, `POST …/items/{id}/archive` (library). Items are validated by the event type against its existing items (`409 ITEM_REFUSED` with its reason, `409 ITEM_LOCKED` for a used item of a type that locks them); an item that has been used is archived, not deleted.
 - `POST /library/{typeKey}/pin` with `{ "organiserPin", "pin" | null }` sets or clears that type's PIN.
 
 ## Profiles

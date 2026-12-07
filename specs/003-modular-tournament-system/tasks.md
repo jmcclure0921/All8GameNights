@@ -78,7 +78,7 @@
 - [ ] T027 [US2] Create `supabase/migrations/009_events.sql` with `events`, `event_players`, lifecycle constraints (one forming or active event per tournament), and the finish function writing entries with `possible`.
 - [ ] T028 [US2] Define the server plugin contract in `supabase/functions/_shared/events/types.ts` and the empty registry in `supabase/functions/_shared/events/registry.ts`, loading test fixtures only under the test flag.
 - [ ] T029 [US2] Implement the direct database connection and per-event row lock in `supabase/functions/_shared/db.ts`.
-- [ ] T030 [US2] Implement the engine in `supabase/functions/_shared/events/engine.ts`: start checks, strict arrival-order actions with idempotency keys, `tick` and `wakeAt`, per-role projection, add and remove player, finish, and cancel.
+- [ ] T030 [US2] Implement the engine in `supabase/functions/_shared/events/engine.ts`: start checks, strict arrival-order actions with idempotency keys, `tick` and `wakeAt`, per-role projection, add and remove player, finish, and cancel (recording used library items on both).
 - [ ] T031 [US2] Implement event endpoints (create, update, duplicate, delete, excluded, start, players, actions, tick, view, finish, cancel) in `supabase/functions/game-nights/events.ts`, with late join automatic for individual events.
 - [ ] T032 [US2] Change realtime to server-only sends with a scope hint, and refetch the snapshot or one event's view accordingly in `src/features/tournament/useTournament.ts`.
 - [ ] T033 [P] [US2] Define the client plugin contract, empty registry, and fallback card in `src/events/`.

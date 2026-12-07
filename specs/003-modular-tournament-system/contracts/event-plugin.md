@@ -38,7 +38,10 @@ interface EventPlugin<Config, Setup, State, View, Item = never> {
     incomplete(setup: Setup): string | null;
   };
   library?: {
-    validateItem(input: unknown): Item;
+    // existing: every item of this type, including used and archived ones. Throw to refuse (e.g. a duplicate).
+    validateItem(input: unknown, existing: { id: string; item: Item; used: boolean }[]): Item;
+    // When true, the platform refuses edits to items that have been used.
+    lockUsedItems?: boolean;
     // Short label shown in lists, e.g. the question text.
     describeItem(item: Item): string;
   };
@@ -83,6 +86,9 @@ interface EventPlugin<Config, Setup, State, View, Item = never> {
 
   // What this viewer may see. The only way state leaves the server.
   view(state: State, viewer: Actor, roster: Roster, ctx: EventContext<Config, Setup>): View;
+
+  // Optional. Library items used so far; called when an event is cancelled so they are still recorded.
+  usedItemIds?(state: State): string[];
 
   // Final results. Throw EventError('EVENT_NOT_READY', message) if it cannot finish yet.
   results(state: State, roster: Roster, ctx: EventContext<Config, Setup>): EventResults;
@@ -134,7 +140,7 @@ interface SetupContext<Item> {
 - Actions are applied strictly one at a time per event, in the order the server received them. A repeated `idempotencyKey` returns the earlier outcome without calling `reduce`.
 - The host can change during an event; the current host arrives as the actor on each call.
 - If `wakeAt` returns a time, the engine delivers `{ type: '@wake' }` from the system actor shortly after it passes, at most once per returned time, provided a device is viewing the tournament.
-- `results` is called once, at finish. Player points go to the score ledger with their `possible`; where `possible` is null the engine substitutes the highest points in the event. Players who left keep what `results` gives them; players barred as host get nothing. `usedItemIds` are recorded as used in this tournament.
+- `results` is called once, at finish. Player points go to the score ledger with their `possible`; where `possible` is null the engine substitutes the highest points in the event. Players who left keep what `results` gives them; players barred as host get nothing. `usedItemIds` are recorded as used in this tournament. On cancel, `results` is not called; the plugin's `usedItemIds(state)`, if present, is recorded instead.
 - Library contents reach a plugin only through `SetupContext` during setup. Anything needed during play must be copied into `setup` or `state`.
 
 ### Rules for plugins

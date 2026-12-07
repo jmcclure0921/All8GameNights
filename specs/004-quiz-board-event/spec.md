@@ -10,11 +10,11 @@
 
 ## Scope
 
-This is the first event type for the [modular tournament platform](../003-modular-tournament-system/spec.md) and is deployed together with it. It follows the [event plugin contract](../003-modular-tournament-system/contracts/event-plugin.md) and adds nothing to the platform except the two changes listed under Platform Changes Needed.
+This is the first event type for the [modular tournament platform](../003-modular-tournament-system/spec.md) and is deployed together with it. It follows the [event plugin contract](../003-modular-tournament-system/contracts/event-plugin.md) and relies on two platform capabilities added for it: recording used library items when an event is cancelled, and letting an event type refuse duplicate items and lock used ones (platform FR-035 and FR-037a).
 
 It is an original quiz format: a board of categories and point values, teams buzzing on their phones, and a host who reads questions aloud and rules on answers. It uses no name, wording, artwork, sounds, or questions from any television quiz show.
 
-Not included in this version: wagering, bonus or hidden-multiplier squares, a final round, answer timers, typed answers, and penalties for wrong answers.
+Not included in this version: wagering, bonus or hidden-multiplier squares, a final round, answer timers, and typed answers.
 
 ## Declarations
 
@@ -26,6 +26,7 @@ Not included in this version: wagering, bonus or hidden-multiplier squares, a fi
 | Host may play                 | No. The host sees every answer.                 |
 | Phones needed by every player | No. A team needs at least one phone to buzz.    |
 | Late join                     | On by default                                   |
+| Options                       | Number of rounds, 1 to 5 (default 1)            |
 | Setup                         | Yes, done when starting the event               |
 | Library                       | Yes: questions grouped by category              |
 
@@ -33,7 +34,7 @@ Not included in this version: wagering, bonus or hidden-multiplier squares, a fi
 
 ### User Story 1 - Play a board with buzzers (Priority: P1)
 
-The host opens a question from the board and reads it aloud. Anyone on any team can buzz on their phone. The shared screen shows the order teams buzzed in. The host hears answers and selects the team that got it right, and that team scores the question's value.
+The host opens a question from the board and reads it aloud. Anyone on any team can buzz on their phone. The shared screen shows the order teams buzzed in. The host hears answers, marks a wrong answer so that team loses the value, and selects the team that got it right, which scores the value.
 
 **Why this priority**: This is the event. Everything else supports it.
 
@@ -46,27 +47,31 @@ The host opens a question from the board and reads it aloud. Anyone on any team 
 3. **Given** buzzers are open, **When** players on different teams buzz, **Then** the shared screen, the host, and every phone show the teams in the order their first buzz reached the server, with the name of the player who buzzed.
 4. **Given** a team has already buzzed on this question, **When** another member of that team buzzes, **Then** the team's place does not change and that member sees their team is already in.
 5. **Given** at least one team has buzzed, **When** the host selects a team as the winner, **Then** that team gains the question's value, the answer is shown to everyone, and the square is marked done.
-6. **Given** a question is open, **When** the host selects "Nobody got it", **Then** no team scores, the answer is shown to everyone, and the square is marked done.
-7. **Given** a player presses buzz before buzzers are open, **When** the press arrives, **Then** it is ignored and the player sees buzzers are not open yet.
-8. **Given** the host has just ruled on a question, **When** the host selects "Undo", **Then** the points are taken back and the question returns to its state before the ruling, with the buzz order kept.
+6. **Given** a team has buzzed, **When** the host marks that team wrong, **Then** the team loses the question's value but never drops below zero, it cannot buzz again on this question, and other teams can still buzz or answer.
+7. **Given** a team with 100 points answers a 300-point question wrongly, **When** the host marks it wrong, **Then** the team's score becomes 0.
+8. **Given** a question is open, **When** the host selects "Nobody got it", **Then** no further points change, the answer is shown to everyone, and the square is marked done.
+9. **Given** a player presses buzz before buzzers are open, **When** the press arrives, **Then** it is ignored and the player sees buzzers are not open yet.
+10. **Given** the host has just made a ruling (right, wrong, or nobody), **When** the host selects "Undo", **Then** that ruling's points are restored exactly, including points lost to the zero floor, and the question returns to its state before the ruling with the buzz order kept.
+11. **Given** every square in a round is done, **When** the host continues, **Then** the next round's board appears with its higher values, and team scores carry over.
 
 ---
 
-### User Story 2 - Choose categories when starting (Priority: P1)
+### User Story 2 - Choose rounds and categories when starting (Priority: P1)
 
-When the host starts the event they pick which categories to play from those with enough unused questions. The board is filled automatically with questions that have never been played.
+The admin sets the number of rounds, from one to five. When the host starts the event they pick which categories to play in each round from those with enough unused questions. Each round's board is filled automatically with questions that have never been played.
 
 **Why this priority**: Without a board there is nothing to play, and choosing on the day lets the host suit the room.
 
-**Independent Test**: With a library holding several categories, start the event, pick four categories, and verify a board appears with one unused question at each value in each category.
+**Independent Test**: With a library holding several categories, start the event, choose two rounds, pick four categories for each, and verify two boards appear with one unused question at each value in each category.
 
 **Acceptance Scenarios**:
 
 1. **Given** the host starts the event, **When** the category picker opens, **Then** each category shows how many unused questions it has at each value, and categories that cannot fill a column cannot be picked.
-2. **Given** the host has picked between three and six categories, **When** they continue, **Then** one unused question is drawn at random for each value in each category.
+2. **Given** the host has picked between three and six categories for every round, **When** they continue, **Then** one unused question is drawn at random for each level in each category, and no category appears in more than one round.
 3. **Given** a drawn board, **When** the host reviews it before play, **Then** they see every question and answer and can swap any one question for another unused question of the same category and value, if one exists.
-4. **Given** fewer than three categories can fill a column, **When** the host tries to start, **Then** the start is refused with a message saying more questions are needed.
-5. **Given** the host is choosing categories, **When** players and the shared screen look at the event, **Then** they see only that the host is setting up the board.
+4. **Given** the library cannot supply three categories for every round, **When** the host tries to start, **Then** the start is refused with a message saying more questions are needed.
+5. **Given** an event with three rounds, **When** the boards are shown, **Then** round 1 squares are worth 100 to 500, round 2 squares 200 to 1,000, and round 3 squares 300 to 1,500.
+6. **Given** the host is choosing categories, **When** players and the shared screen look at the event, **Then** they see only that the host is setting up the board.
 
 ---
 
@@ -107,14 +112,14 @@ The shared screen shows the board, the open question, the buzz order, and team s
 
 ### User Story 5 - Finish and score (Priority: P2)
 
-When the board is done, or the host decides to stop, the event finishes and each player receives their team's points.
+When the last round is done, or the host decides to stop, the event finishes and each player receives their team's points.
 
 **Independent Test**: Finish an event with questions remaining, confirm the prompt, and verify each player's tournament score rose by their team's total.
 
 **Acceptance Scenarios**:
 
-1. **Given** every square is done, **When** the host finishes, **Then** team totals are final and the event's team ranking is shown.
-2. **Given** squares remain, **When** the host finishes, **Then** they are asked to confirm, and unopened questions stay unused.
+1. **Given** every square in the last round is done, **When** the host finishes, **Then** team totals are final and the event's team ranking is shown.
+2. **Given** squares or rounds remain, **When** the host finishes, **Then** they are asked to confirm, and unopened questions stay unused.
 3. **Given** the event finishes, **When** scores are written, **Then** every player on a team receives that team's total, and points possible for each player is the total value of all questions that were opened.
 4. **Given** a player joined late or left early, **When** scores are written, **Then** they receive their team's full total.
 5. **Given** the event is cancelled, **When** it closes, **Then** no points are awarded and questions that were opened are still marked used.
@@ -123,7 +128,11 @@ When the board is done, or the host decides to stop, the event finishes and each
 
 - Two buzzes arrive almost together: the server's arrival order decides and is the same on every device.
 - A team has no phones: it cannot buzz; the host is warned before the event starts and may still continue.
-- The host awards a team that did not buzz: not allowed; the host can only select from teams in the buzz order, or "Nobody got it".
+- The host rules on a team that did not buzz: not allowed; the host can only mark teams in the buzz order right or wrong, or select "Nobody got it".
+- Every team has buzzed and been marked wrong: the question closes as "Nobody got it".
+- A team at zero answers wrongly: it stays at zero.
+- The host wants to skip the rest of a round: they can move to the next round after confirming; unopened questions stay unused.
+- An event is duplicated or prepared ahead and some of its drawn questions have since been used elsewhere: at start those questions are redrawn, and the host is shown which changed.
 - The host opens the wrong square: before buzzers are opened the host can close it again and it stays unused and available; once buzzers have opened it counts as shown.
 - A player joins late while a question is open: they can buzz for their team straight away.
 - A player leaves and their team has others: play continues. A team left with nobody stays on the board with its score and cannot buzz.
@@ -147,31 +156,33 @@ When the board is done, or the host decides to stop, the event finishes and each
 
 **Setup**
 
-- **FR-007**: When starting the event the host MUST choose between three and six categories; only categories with at least one unused question at every value level can be chosen.
-- **FR-008**: The board MUST be filled by drawing one unused question at random for each value level in each chosen category.
-- **FR-009**: The host MUST be able to review the drawn board with answers, and swap any single question for another unused question of the same category and value, before play begins.
-- **FR-010**: Values MUST be 100, 200, 300, 400, and 500 for levels 1 to 5.
-- **FR-011**: The event MUST refuse to start when fewer than three categories can fill a column, and say why.
-- **FR-012**: Questions drawn onto a board MUST be held for that event so another event's draw cannot take them, and released if never opened.
+- **FR-006a**: The admin MUST be able to set the number of rounds from 1 to 5 when adding the event; the default is 1.
+- **FR-007**: When starting the event the host MUST choose between three and six categories for each round; only categories with at least one unused question at every level can be chosen, and a category MUST NOT appear in more than one round of the same event.
+- **FR-008**: Each round's board MUST be filled by drawing one unused question at random for each value level in each chosen category.
+- **FR-009**: The host MUST be able to review the drawn boards with answers, and swap any single question for another unused question of the same category and value, before play begins.
+- **FR-010**: A square's value MUST be its level (1 to 5) times 100 times the round number: 100 to 500 in round 1, up to 500 to 2,500 in round 5.
+- **FR-011**: The event MUST refuse to start when the library cannot supply three categories for every round, and say how many more are needed.
+- **FR-012**: When play begins, any drawn question that has since been used elsewhere MUST be replaced by a fresh draw, and the host told which squares changed.
 
 **Play**
 
-- **FR-013**: Only the host MUST be able to open a square, open buzzers, rule on a question, undo a ruling, continue to the board, and finish.
+- **FR-013**: Only the host MUST be able to open a square, open buzzers, rule on a question, undo a ruling, continue to the board, move to the next round, and finish.
 - **FR-014**: Opening a square MUST show the question to everyone with buzzers closed; the host opens buzzers as a separate step.
 - **FR-015**: Any player on a team MUST be able to buzz for that team while buzzers are open; only a team's first buzz counts.
 - **FR-016**: Buzz order MUST be the order buzzes reached the server and MUST be identical on every device.
 - **FR-017**: Buzzes received while buzzers are closed MUST be ignored without penalty.
-- **FR-018**: The host MUST rule by selecting one team from the buzz order as the winner or by selecting "Nobody got it". There is no deduction for a wrong answer.
-- **FR-019**: A winning team MUST gain the question's value. Team scores MUST be visible to everyone throughout.
-- **FR-020**: The host MUST be able to undo the most recent ruling until the next square is opened.
-- **FR-021**: The host MUST be able to open squares in any order; the event does not enforce whose turn it is to choose.
-- **FR-022**: The host MUST be able to finish at any time, with a confirmation when squares remain.
+- **FR-018**: The host MUST rule by marking a team in the buzz order right or wrong, or by selecting "Nobody got it". A right ruling or "Nobody got it" closes the question.
+- **FR-018a**: A team marked wrong MUST lose the question's value, MUST NOT go below zero, and MUST NOT be able to buzz again on that question. Teams that have not buzzed MUST still be able to buzz. When every team has been marked wrong the question MUST close.
+- **FR-019**: A team marked right MUST gain the question's value. Team scores MUST carry across rounds and be visible to everyone throughout.
+- **FR-020**: The host MUST be able to undo the most recent ruling until the next square is opened; undoing MUST restore the exact score from before it.
+- **FR-021**: Rounds MUST be played in order. Within a round the host MUST be able to open squares in any order; the event does not enforce whose turn it is to choose.
+- **FR-022**: The host MUST be able to finish at any time, with a confirmation when squares or rounds remain, and MUST be able to move to the next round early in the same way.
 
 **What each role sees**
 
 - **FR-023**: The answer to a question MUST be sent only to the host until the question is ruled on, after which it is shown to everyone.
 - **FR-024**: The host MUST see the board with every question and answer at all times.
-- **FR-025**: Players, spectators, and the shared screen MUST see the board, the open question, buzz order with team name and the buzzing player's name, team scores, and after a ruling the answer and the winning team.
+- **FR-025**: Players, spectators, and the shared screen MUST see the board, the open question, buzz order with team name, the buzzing player's name, and which teams have been marked wrong, the round number, team scores, and after a ruling the answer and the winning team.
 - **FR-026**: A player's phone MUST show a buzz button large enough to hit without looking, its state (closed, open, team already buzzed), and their team's place once buzzed.
 - **FR-027**: The shared screen MUST use the platform's "check your phones" banner only while buzzers are open.
 
@@ -181,11 +192,6 @@ When the board is done, or the host decides to stop, the event finishes and each
 - **FR-029**: Points possible for every player MUST be the total value of all questions opened with buzzers during the event.
 - **FR-030**: The event's team results MUST be the team totals.
 - **FR-031**: The event MUST report every question opened with buzzers as used.
-
-## Platform Changes Needed
-
-- **PC-001**: The platform records used library items only at finish. It MUST also record them when an event is cancelled, so FR-003 holds.
-- **PC-002**: Library validation MUST let an event type refuse a new item by comparing it with existing items of its own type (for FR-002), and refuse edits to used items (FR-004).
 
 ## Success Criteria
 
@@ -200,5 +206,5 @@ When the board is done, or the host decides to stop, the event finishes and each
 
 - Answers are spoken aloud; the host judges them. The team first in the buzz order normally answers first, and the host moves down the order by ear.
 - The room decides who picks the next square; a common house rule is the team that last scored.
-- One board per event. A longer game is two events.
+- "Wrong" is the host's call; a team that buzzes and says nothing is marked wrong.
 - Questions are text only in this version.

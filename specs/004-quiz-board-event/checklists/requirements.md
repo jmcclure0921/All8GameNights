@@ -22,5 +22,5 @@
 
 ## Notes
 
-- Defaults chosen without the owner's explicit decision are listed in the hand-off message and need confirming before planning: no wrong-answer penalty, separate "open buzzers" step, three to six categories of five questions, every member receives the team total, no final round or wagers.
-- Two platform changes (PC-001, PC-002) must be folded into spec 003 before planning.
+- Owner decisions recorded: wrong answers deduct the value down to zero; 1 to 5 rounds with values multiplied by the round number.
+- Defaults still to confirm: separate "open buzzers" step, three to six categories of five questions per round, all categories chosen at start, every member receives the team total, no final round or wagers.
