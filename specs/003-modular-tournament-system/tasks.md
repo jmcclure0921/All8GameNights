@@ -44,15 +44,15 @@
 
 **Independent test**: Two phones check in, one by picking a past profile; reloading keeps both identified; the roster updates live.
 
-- [ ] T014 [US1] Create `supabase/migrations/007_check_in.sql` with the atomic check-in function, move requests, away, removal, restore, and profile switch.
-- [ ] T015 [US1] Implement profile search, check-in, move request, and undo handlers in `supabase/functions/game-nights/check-in.ts` per the API contract, including automatic rejoin by token.
-- [ ] T016 [US1] Implement roster handlers (add without device, away, release, remove, restore, switch profile, approve move) in `supabase/functions/game-nights/roster.ts`.
-- [ ] T017 [P] [US1] Build the join-code entry and check-in screen with the debounced profile picker, "Not me", "Just watching", and the move-to-this-phone offer in `src/features/check-in/`.
-- [ ] T018 [P] [US1] Build the admin Players tab (away, move requests, remove, restore, switch profile, rename, add phoneless player) in `src/features/roster/`.
-- [ ] T019 [P] [US1] Show the join QR and code on the admin screen, encoding the address in use, in `src/features/tournament/JoinPanel.tsx`.
-- [ ] T020 [P] [US1] Implement profile rename, delete-without-history, and anonymise in `supabase/functions/profiles/` with integration tests in `tests/integration/profiles.test.ts`.
-- [ ] T021 [US1] Add integration tests for duplicate check-in, removed-player refusal, simultaneous check-ins of one profile, move approval, undo limits, and rate limits in `tests/integration/check-in.test.ts`.
-- [ ] T022 [US1] Add an end-to-end flow for check-in, remembered device, wrong-profile recovery, and phone move in `tests/e2e/check-in.spec.ts`.
+- [x] T014 [US1] Create `supabase/migrations/007_check_in.sql` with the atomic check-in function, move requests, away, removal, restore, and profile switch.
+- [x] T015 [US1] Implement profile search, check-in, move request, and undo handlers in `supabase/functions/game-nights/check-in.ts` per the API contract, including automatic rejoin by token.
+- [x] T016 [US1] Implement roster handlers (add without device, away, release, remove, restore, switch profile, approve move) in `supabase/functions/game-nights/roster.ts`.
+- [x] T017 [P] [US1] Build the join-code entry and check-in screen with the debounced profile picker, "Not me", "Just watching", and the move-to-this-phone offer in `src/features/check-in/`.
+- [x] T018 [P] [US1] Build the admin Players tab (away, move requests, remove, restore, switch profile, rename, add phoneless player) in `src/features/roster/`.
+- [x] T019 [P] [US1] Show the join QR and code on the admin screen, encoding the address in use, in `src/features/tournament/JoinPanel.tsx`.
+- [x] T020 [P] [US1] Implement profile rename, delete-without-history, and anonymise in `supabase/functions/profiles/` with integration tests in `tests/integration/profiles.test.ts`.
+- [x] T021 [US1] Add integration tests for duplicate check-in, removed-player refusal, simultaneous check-ins of one profile, move approval, undo limits, and rate limits in `tests/integration/check-in.test.ts`.
+- [x] T022 [US1] Add an end-to-end flow for check-in, remembered device, wrong-profile recovery, and phone move in `tests/e2e/check-in.spec.ts`.
 
 ---
 
