@@ -75,7 +75,7 @@ src/
 │   ├── display/              # shared-screen shell and header
 │   └── history/              # Hall of Fame
 └── events/
-    ├── registry.ts           # the one client-side list of event types (empty in this feature)
+    ├── registry.ts           # the one client-side list of event types (only the built-in tie-breaker in this feature)
     ├── types.ts              # client plugin contract
     └── fallback/             # plain view for unknown event types
 
@@ -85,7 +85,7 @@ supabase/
 │   │   ├── auth.ts              # organiser, library, admin, host, player, viewer
 │   │   ├── db.ts                # direct connection and per-event lock
 │   │   └── events/
-│   │       ├── registry.ts      # the one server-side list of event types (empty in this feature)
+│   │       ├── registry.ts      # the one server-side list of event types (only the built-in tie-breaker in this feature)
 │   │       ├── types.ts         # server plugin contract
 │   │       └── engine.ts        # lifecycle, actions, wake-ups, projection, results
 │   ├── game-nights/             # tournament, check-in, roster, events, teams, hosts, scores
@@ -135,7 +135,8 @@ Each increment has its own migration and passes build, lint, and tests. None is 
 8. Setup and libraries (US10).
 9. Display mode (US7).
 10. Hall of Fame (US6).
-11. Corrections and housekeeping (US11), then polish.
+11. Corrections and housekeeping (US11).
+12. Additions required by the first event type: live public data on updates, tie-breakers, library files and bulk import, setup re-validation at Start, display sound; then polish.
 
 ## Complexity Tracking
 

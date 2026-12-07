@@ -5,7 +5,7 @@ An event type is two folders that share a `key`:
 - a **server plugin** (rules) under `supabase/functions/_shared/events/<key>/`
 - a **client plugin** (screens) under `src/events/<key>/`
 
-Adding an event type means adding those folders and one line in each registry (`supabase/functions/_shared/events/registry.ts`, `src/events/registry.ts`). Nothing else in the codebase may reference a specific event type. This feature ships both registries empty; the practice event under `tests/fixtures/events/practice/` is registered only when the test flag is set.
+Adding an event type means adding those folders and one line in each registry (`supabase/functions/_shared/events/registry.ts`, `src/events/registry.ts`). Nothing else in the codebase may reference a specific event type. This feature ships the registries with only the built-in `host-decides` tie-breaker; the practice event under `tests/fixtures/events/practice/` is registered only when the test flag is set.
 
 Every event type has its own specification, which must state everything marked **(event spec)** below.
 
@@ -23,6 +23,8 @@ interface EventPlugin<Config, Setup, State, View, Item = never> {
   maxPlayers: number;
   minTeams: number; // team events only
   maxTeams: number; // team events only; there is no per-team player limit
+  role?: 'event' | 'tiebreaker'; // default 'event'; tie-breakers are offered only for breaking ties
+  ties?: 'self' | 'tiebreaker'; // default 'self'; 'tiebreaker' permits results() to return unresolved
   hostCanPlay: boolean;
   needsPhones: boolean; // every player needs their own device
   defaultAllowLateJoin: boolean;
@@ -38,10 +40,14 @@ interface EventPlugin<Config, Setup, State, View, Item = never> {
     incomplete(setup: Setup): string | null;
   };
   library?: {
-    // existing: every item of this type, including used and archived ones. Throw to refuse (e.g. a duplicate).
-    validateItem(input: unknown, existing: { id: string; item: Item; used: boolean }[]): Item;
-    // When true, the platform refuses edits to items that have been used.
-    lockUsedItems?: boolean;
+    // Throw to refuse. existing: every item of this type, including used and archived ones (e.g. to forbid duplicates).
+    // previous: the item being edited and whether it has been used (e.g. to lock some fields of used items).
+    validateItem(
+      input: unknown,
+      ctx: { existing: LibraryEntry<Item>[]; previous?: LibraryEntry<Item> },
+    ): Item;
+    // Optional. Column names for pasted bulk import; each pasted line becomes an object passed to validateItem.
+    importColumns?: string[];
     // Short label shown in lists, e.g. the question text.
     describeItem(item: Item): string;
   };
@@ -87,17 +93,36 @@ interface EventPlugin<Config, Setup, State, View, Item = never> {
   // What this viewer may see. The only way state leaves the server.
   view(state: State, viewer: Actor, roster: Roster, ctx: EventContext<Config, Setup>): View;
 
+  // Optional. Public data delivered with the live update itself. Must contain only what the viewer projection contains.
+  broadcast?(state: State, roster: Roster): unknown;
+
   // Optional. Library items used so far; called when an event is cancelled so they are still recorded.
   usedItemIds?(state: State): string[];
 
   // Final results. Throw EventError('EVENT_NOT_READY', message) if it cannot finish yet.
-  results(state: State, roster: Roster, ctx: EventContext<Config, Setup>): EventResults;
+  // tieBreaks holds the outcome of each tie previously reported as unresolved.
+  results(
+    state: State,
+    roster: Roster,
+    ctx: EventContext<Config, Setup>,
+    tieBreaks?: TieBreak[],
+  ): EventResults;
 }
 
 interface EventResults {
   players: Record<string, { points: number; possible: number | null }>; // null = no natural maximum
   teams?: Record<string, number>; // team events: this event's team scores
   usedItemIds?: string[]; // library items this event used
+  // Ties that matter, as groups of team ids (team events) or participant ids. When present, nothing is recorded yet:
+  // the platform runs the tie-breaker step and calls results again with tieBreaks.
+  unresolved?: string[][];
+  // Tie-breaker event types only: entrants from first to last; entrants in the same inner array are still level.
+  order?: string[][];
+}
+
+interface TieBreak {
+  ids: string[]; // the group that was reported
+  order: string[][]; // a single inner array holding every id means the host let the tie stand
 }
 
 type Actor =
@@ -123,6 +148,13 @@ interface EventContext<Config, Setup> {
   random(): number; // [0, 1); injected so rules are testable
 }
 
+interface LibraryEntry<Item> {
+  id: string;
+  item: Item;
+  used: boolean;
+  archived: boolean;
+}
+
 interface SetupContext<Item> {
   // This event type's own library only.
   library: {
@@ -141,6 +173,10 @@ interface SetupContext<Item> {
 - The host can change during an event; the current host arrives as the actor on each call.
 - If `wakeAt` returns a time, the engine delivers `{ type: '@wake' }` from the system actor shortly after it passes, at most once per returned time, provided a device is viewing the tournament.
 - `results` is called once, at finish. Player points go to the score ledger with their `possible`; where `possible` is null the engine substitutes the highest points in the event. Players who left keep what `results` gives them; players barred as host get nothing. `usedItemIds` are recorded as used in this tournament. On cancel, `results` is not called; the plugin's `usedItemIds(state)`, if present, is recorded instead.
+- `setup.validate` is called when setup is saved and again when the event is started, with the saved setup as input; what it returns is stored, and the host is shown a summary if it differs.
+- A tie-breaker receives a roster holding only the tied entrants' players, takes its `kind` from the event it settles, and must return `order`; any points it returns are ignored. An event with `ties: 'tiebreaker'` must return final results, without `unresolved`, once every reported group has a `TieBreak`.
+- `broadcast`, if present, is called after every accepted action and its value is sent on the realtime message for that event.
+- A view may contain `{ "$file": "<fileId>" }` for a file attached to one of its library items; the platform replaces it with a short-lived address for that caller. A file never referenced in a caller's view is never released to that caller.
 - Library contents reach a plugin only through `SetupContext` during setup. Anything needed during play must be copied into `setup` or `state`.
 
 ### Rules for plugins
@@ -172,6 +208,8 @@ interface EventViewProps<View> {
   view: View; // projection for this viewer
   viewer: { role: 'host' | 'player' | 'viewer'; participantId: string | null };
   participants: Participant[];
+  live: unknown | null; // latest broadcast value, which may be newer than view
+  refresh(): Promise<void>; // fetch this viewer's projection now (e.g. on waking)
   serverNow(): number; // server-aligned clock in ms; use for every countdown
   dispatch(type: string, payload?: unknown): Promise<void>; // rejects with a displayable message
   busy: boolean;
@@ -191,6 +229,7 @@ Screens must meet the platform's accessibility targets (FR-085): 16 px body text
 
 ## What each event specification must state
 
+- Whether it settles ties itself or uses a tie-breaker, and which ties matter.
 - Kind, player and team limits, whether the host may play, whether phones are needed, default late join.
 - Options, and setup and library item shapes if any.
 - Host and player actions and who may perform each.
@@ -202,3 +241,7 @@ Screens must meet the platform's accessibility targets (FR-085): 16 px body text
 ## The practice event (test fixture)
 
 Key `practice`, registered in two forms (`practice` individual, `practice-team` team) from one implementation. A short round of questions drawn from its library in setup: each player answers privately on their phone before a deadline (`wakeAt`), the host sees all answers, the viewer projection shows only who has answered, phoneless players are skipped, results give one point per correct answer with a known maximum. It exists to exercise every method above and is never listed for admins.
+
+## The built-in tie-breaker
+
+Key `host-decides`, `role: 'tiebreaker'`. The host sees the tied teams or players and puts them in order, or marks them level; everyone else sees who is tied and then the outcome. It has no options, setup, library, or timers.

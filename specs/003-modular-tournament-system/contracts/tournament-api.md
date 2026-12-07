@@ -23,7 +23,7 @@ Display mode sends no credentials.
 - `POST /game-nights/{code}/admin/claim` with `{ "adminPin", "adminTokenHash" }` registers this device as an admin device. `403 WRONG_PIN`; `429 RATE_LIMITED` after 5 wrong attempts per device per 5 minutes or 30 per tournament per 15 minutes.
 - `POST /game-nights/{code}/admin/pin` (admin) changes the PIN.
 - `POST /game-nights/{code}/start` (admin): `setup → active`.
-- `POST /game-nights/{code}/complete` (admin). `409 EVENT_ACTIVE` while an event is forming or running.
+- `POST /game-nights/{code}/complete` (admin) with optional `{ "ties": "joint" | "tiebreak", "typeKey"? }`. When players are level on the top score and `ties` is absent it returns `409 TIE_UNDECIDED` with the tied players; `"tiebreak"` starts a tie-breaker among them and the tournament completes when it reports. `409 EVENT_ACTIVE` while an event is forming or running.
 - `POST /game-nights/{code}/reopen` (admin) with `{ "adminPin" }`: `completed → active`.
 - `POST /game-nights/{code}/delete` (admin) with `{ "adminPin" }` deletes the tournament and everything it owns.
 - `POST /game-nights/{code}/wifi` (admin) with `{ "ssid", "password", "security": "WPA|WEP|nopass" }`, or `{ "ssid": null }` to clear.
@@ -133,7 +133,7 @@ Creating, configuring, reordering, duplicating, and deleting events are admin on
 - `POST …/events/{eventId}/delete` removes a pending event.
 - `POST …/events/{eventId}/excluded` (host) with `{ "participantIds": [] }` while `pending`.
 - `POST …/events/{eventId}/setup` (host) with `{ "setup": {} }` saves setup while `pending`; validated by the event type. `GET …/events/{eventId}/library` (host) lists that event type's library with usage; `POST …/events/{eventId}/library` (host) adds an item.
-- `POST …/events/{eventId}/start` (host). Individual events, and fixed-team events whose teams exist, become `active`. A team event that must form teams takes `{ "teamCount", "placement": "random" }` or `{ "teamCount", "placement": "assigned", "assignments": { "<participantId>": 0 } }` and becomes `forming` at stage `draft`. Errors: `409 EVENT_ACTIVE`, `409 PLAYER_LIMIT`, `409 TEAM_LIMIT`, `409 SETUP_INCOMPLETE` (with the event's reason), `409 UNPLACED_PLAYERS` (fixed teams: roster players not on a team), `400 VALIDATION_ERROR`, `409 INVALID_STATE_TRANSITION`.
+- `POST …/events/{eventId}/start` (host). Individual events, and fixed-team events whose teams exist, become `active`. A team event that must form teams takes `{ "teamCount", "placement": "random" }` or `{ "teamCount", "placement": "assigned", "assignments": { "<participantId>": 0 } }` and becomes `forming` at stage `draft`. Errors: `409 EVENT_ACTIVE`, `409 PLAYER_LIMIT`, `409 TEAM_LIMIT`, `409 SETUP_INCOMPLETE` (with the event's reason; setup is re-validated against the library here, and the response carries `setupChanges` when it was altered), `409 UNPLACED_PLAYERS` (fixed teams: roster players not on a team), `400 VALIDATION_ERROR`, `409 INVALID_STATE_TRANSITION`.
 - `POST …/events/{eventId}/teams/move` (host) with `{ "participantId", "teamId" }` at stage `draft`. `409 TEAMS_LOCKED` otherwise.
 - `POST …/events/{eventId}/teams/confirm` (host): locks membership. Manual names → stage `naming`, deadline starts. Random names → teams named, stage `reveal`. `409 EMPTY_TEAM`.
 - `POST …/events/{eventId}/naming/extend` (host) adds 30 seconds. `POST …/events/{eventId}/naming/close` (host) ends the vote now. Either way, and when all eligible members have locked in or the deadline passes, names are decided and the stage becomes `reveal`.
@@ -144,6 +144,11 @@ Creating, configuring, reordering, duplicating, and deleting events are admin on
 - `POST …/events/{eventId}/finish` (host): writes one score entry per event player with points and possible, stores team results and library usage, sets `finished`. `409 EVENT_NOT_READY`.
 - `POST …/events/{eventId}/cancel` (host): no scores; library items the event reports as used are still recorded; a team set that has not reached `ready` is deleted.
 - `POST …/events/{eventId}/corrections` (admin) on a finished event while the tournament is active, with `{ "participantId" | "teamId", "delta", "reason"? }`. A team correction adds `delta` to each member who played and to the team's result.
+
+### Ties
+
+- When `finish` meets an unresolved tie the event's status becomes `tiebreak` and its snapshot carries `"tie": { "groups": [{ "place": 1, "ids": ["uuid"] }], "available": [{ "key": "host-decides", "name": "..." }], "running": "eventId|null" }`. No scores are written yet.
+- `POST …/events/{eventId}/tiebreak` (host) with `{ "group": 0, "typeKey": "host-decides" }` starts a tie-breaker for that group as a child event, played through the ordinary action, tick, and view endpoints; or `{ "group": 0, "stand": true }` lets it stand. When every group is settled the event finishes and scores are written.
 
 ### Hosts
 
@@ -186,8 +191,12 @@ At stage `draft` only the host receives `teams`. `myTeam` goes only to members; 
 - `POST /library/session` with `{ "pin", "tokenHash" }` → `{ scope: "*" | "<typeKey>", expiresAt }`. The organiser PIN gives `*`; an event type's PIN gives that type. Attempt-limited like the admin PIN.
 - `GET /library/types` (library) lists event types in scope, including withdrawn ones that still have items.
 - `GET /library/{typeKey}/items` (library) → items with `{ id, data, label, archived, usage: [{ gameNightId, date }] }`.
-- `POST /library/{typeKey}/items`, `POST /library/{typeKey}/items/{id}`, `POST …/items/{id}/archive` (library). Items are validated by the event type against its existing items (`409 ITEM_REFUSED` with its reason, `409 ITEM_LOCKED` for a used item of a type that locks them); an item that has been used is archived, not deleted.
+- `POST /library/{typeKey}/items`, `POST /library/{typeKey}/items/{id}`, `POST …/items/{id}/archive` (library). Items are validated by the event type against its existing items (`409 ITEM_REFUSED` with its reason); an item that has been used is archived, not deleted.
 - `POST /library/{typeKey}/pin` with `{ "organiserPin", "pin" | null }` sets or clears that type's PIN.
+
+- `POST /library/{typeKey}/import` (library) with `{ "lines": ["..."], "dryRun": true }` → per line `{ status: "new" | "refused" | "invalid", reason?, item? }`. With `dryRun: false` only lines sent are saved, each validated again. `400 IMPORT_NOT_SUPPORTED`.
+- `POST /library/{typeKey}/files` (library; multipart) → `{ fileId, kind: "image|audio|video", size, sha256 }`. `413 FILE_TOO_LARGE`, `415 UNSUPPORTED_MEDIA`. Files are stored under random names.
+- `GET /files/{fileId}?t={ticket}` returns the file. Tickets are short-lived and issued only inside a library response or an event view that references the file for that caller.
 
 ## Profiles
 
@@ -251,4 +260,4 @@ They return `404`. The bundled frontend is the only consumer and changes in the 
 
 ## Realtime
 
-Channel `game-night:{shareCodeHash}`, event `state_changed`, sent only by the server. Payload is `{ "scope": "all" }` or `{ "scope": "event", "eventId": "uuid" }` and never contains state. Clients refetch the snapshot or that event's view accordingly, and refetch the snapshot on reconnect.
+Channel `game-night:{shareCodeHash}`, event `state_changed`, sent only by the server. Payload is `{ "scope": "all" }` or `{ "scope": "event", "eventId": "uuid", "version": 12, "live": {} }`. `live` is present only when the event type provides public broadcast data; it never contains host-only or private state. Clients apply `live` at once when its `version` is newer than what they hold, and still refetch that event's view; they refetch the snapshot for `all` and on reconnect.

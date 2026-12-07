@@ -202,16 +202,33 @@
 
 ---
 
-## Phase 14: Polish
+## Phase 14: Additions for the first event type
+
+**Purpose**: Platform capabilities the quiz board specification relies on (increment 12).
+
+- [ ] T079 Add `broadcast` support: call it after each accepted action in `supabase/functions/_shared/events/engine.ts`, carry `version` and `live` on the realtime message, and expose `live` and `refresh()` to event views in `src/features/tournament/useTournament.ts`.
+- [ ] T080 Create `supabase/migrations/015_tiebreak_and_files.sql` with `events.parent_event_id`, `role`, `tie`, the `tiebreak` status, `game_nights.winner_tiebreak`, and `library_files`.
+- [ ] T081 Implement the tie-breaker step in the engine and `supabase/functions/game-nights/events.ts`: unresolved results, child event with tied entrants only, stand, repeat, and final results with `tieBreaks`.
+- [ ] T082 [P] Build the `host-decides` tie-breaker in `supabase/functions/_shared/events/host-decides/` and `src/events/host-decides/`, and the host's tie screen in `src/features/tournament/TieBreak.tsx`.
+- [ ] T083 Implement the tournament-level tie choice on complete (joint winners or tie-breaker) in `supabase/functions/game-nights/` and `src/features/tournament/Settings.tsx`.
+- [ ] T084 Implement library file upload, storage under random names, tickets, and `$file` replacement in views in `supabase/functions/library/` and the engine, with size and type limits.
+- [ ] T085 [P] Implement bulk import with dry run in `supabase/functions/library/` and the paste-and-preview screen in `src/features/library/`.
+- [ ] T086 Change `validateItem` to receive existing and previous items, and re-run `setup.validate` at Start with a change summary for the host.
+- [ ] T087 [P] Add the tap-to-allow-sound prompt to `src/features/display/`.
+- [ ] T088 Extend the practice event to use `broadcast`, a library file, bulk import, and an unresolved tie, and add integration tests in `tests/integration/additions.test.ts` covering each, including that files and private state never reach the wrong role.
+
+---
+
+## Phase 15: Polish
 
 **Purpose**: Cross-cutting checks before deployment alongside the first event type.
 
-- [ ] T079 [P] Audit every screen against the accessibility targets (16 px text, 44 px targets, 4.5:1 contrast, no drag-only, display readable from three metres) and fix findings.
-- [ ] T080 [P] Add a thirty-client latency and concurrency check in `tests/integration/load.test.ts` measuring SC-009 to SC-011 on the intended hosting machine.
-- [ ] T081 [P] Review the rejected-action log, error messages, and save-failure handling across features.
-- [ ] T082 Update `README.md` with LAN hosting, the organiser PIN, the library area, and the test flag.
-- [ ] T083 Run the full quickstart in `specs/003-modular-tournament-system/quickstart.md` on real phones and a television, and record results.
-- [ ] T084 Run `npm run build`, `npm run lint`, `npm run test`, `npm run test:integration`, and `npm run test:e2e`.
+- [ ] T089 [P] Audit every screen against the accessibility targets (16 px text, 44 px targets, 4.5:1 contrast, no drag-only, display readable from three metres) and fix findings.
+- [ ] T090 [P] Add a thirty-client latency and concurrency check in `tests/integration/load.test.ts` measuring SC-009 to SC-011 on the intended hosting machine.
+- [ ] T091 [P] Review the rejected-action log, error messages, and save-failure handling across features.
+- [ ] T092 Update `README.md` with LAN hosting, the organiser PIN, the library area, and the test flag.
+- [ ] T093 Run the full quickstart in `specs/003-modular-tournament-system/quickstart.md` on real phones and a television, and record results.
+- [ ] T094 Run `npm run build`, `npm run lint`, `npm run test`, `npm run test:integration`, and `npm run test:e2e`.
 
 ---
 
@@ -219,6 +236,6 @@
 
 - Phases 1 and 2 block everything.
 - Phase 3 (check-in) and Phase 4 (ledger) block Phase 5 (events).
-- Phase 5 blocks Phases 6 to 11 and 13. Phases 8, 9, 10, and 11 are independent of each other once Phase 7 is done.
+- Phase 5 blocks Phases 6 to 11, 13, and 14. Phases 8, 9, 10, and 11 are independent of each other once Phase 7 is done.
 - Phase 12 needs Phases 4 and 5; Phase 13 needs Phase 12 for the no-winner rule.
-- Nothing is deployed for a real night until Phase 14 passes and the first event type (its own spec) is ready.
+- Nothing is deployed for a real night until Phase 15 passes and the first event type (its own spec) is ready.

@@ -6,11 +6,11 @@
 
 **Status**: Draft
 
-**Input**: User description: "A modular approach so you can add/remove stuff easily down the line. Players have a name, score total, and can be assigned a team or challenges for an event. Events are built as a plugin system: each event has its own rules, screens, objectives and challenges (think Jeopardy, a quiz, bingo), a min and max number of teams and players, takes in a player list and optional number of teams, outputs the score to add to each player, has an admin and a player view screen, and can enable or disable late join. A tournament is a set of events. The admin runs each event and can opt in to being a player. Scoring is done per event and can't be changed by players outside of the event; admins can edit scores; players can see everyone's total as well as the breakdown. One QR code brings a person to a check-in screen where they self-register, picking a previous profile or creating a new one, and their device remembers who they are. There is a Hall of Fame. A display mode for the presenting TV with a fixed header holding join and Wi-Fi codes. Fixed or random teams and manual or random team names chosen at tournament creation, with a ranked-choice name vote. Events define themselves as individual or team. Players can see the event list, history, scoreboard, the active event, and their team. The tournament admin can assign another player to host a single event. Events may define their own setup and store data across tournaments."
+**Input**: User description: "A modular approach so you can add/remove stuff easily down the line. Players have a name, score total, and can be assigned a team or challenges for an event. Events are built as a plugin system: each event has its own rules, screens, objectives and challenges (think a quiz board, a quiz, bingo), a min and max number of teams and players, takes in a player list and optional number of teams, outputs the score to add to each player, has an admin and a player view screen, and can enable or disable late join. A tournament is a set of events. The admin runs each event and can opt in to being a player. Scoring is done per event and can't be changed by players outside of the event; admins can edit scores; players can see everyone's total as well as the breakdown. One QR code brings a person to a check-in screen where they self-register, picking a previous profile or creating a new one, and their device remembers who they are. There is a Hall of Fame. A display mode for the presenting TV with a fixed header holding join and Wi-Fi codes. Fixed or random teams and manual or random team names chosen at tournament creation, with a ranked-choice name vote. Events define themselves as individual or team. Players can see the event list, history, scoreboard, the active event, and their team. The tournament admin can assign another player to host a single event. Events may define their own setup and store data across tournaments."
 
 ## Scope
 
-This specification covers the **platform**: tournaments, check-in, scoring, teams, the event framework, display mode, the Hall of Fame, and the tools around them. It delivers **no playable event types**. Every event type (for example a timed challenge, a score round, Jeopardy, a quiz, bingo) is specified and built separately, one at a time, on the event framework defined here.
+This specification covers the **platform**: tournaments, check-in, scoring, teams, the event framework, display mode, the Hall of Fame, and the tools around them. It delivers **no playable event types**. Every event type (for example a timed challenge, a score round, a quiz board, a quiz, bingo) is specified and built separately, one at a time, on the event framework defined here.
 
 The platform and the first event type are released together. The platform is not put into use for a real night on its own. The current challenge-and-timer screen, the tournament-wide teams, and the score buttons that anyone with the join code can use are removed by this feature and are not kept as a stopgap.
 
@@ -226,7 +226,7 @@ As the tournament admin, I want to hand the running of a single event to another
 
 As an organiser, I want each event type to have its own setup and its own library of content that carries across tournaments, so I can prepare before the night and see what has been used before.
 
-**Why this priority**: Events such as Jeopardy cannot run without prepared content, and preparing it happens days before the party. The framework must provide this before such events can be specified.
+**Why this priority**: Events such as a quiz board cannot run without prepared content, and preparing it happens days before the party. The framework must provide this before such events can be specified.
 
 **Independent Test**: Using the practice event, open the library area with the organiser PIN, add items, create a tournament, pick items in the event's setup, run the event, and verify the items show as used in that tournament when setting up a later one.
 
@@ -293,6 +293,8 @@ As a maintainer, I want to add a new event type by providing only that event's o
 - A new name option is added after a member ranked; their ranking still counts and they are prompted to place the new option unless they have locked in.
 - A decided team name would clash with another team's name in the tournament; the team takes its next-ranked option, or a generated name if none remains.
 - An event is cancelled after starting; no scores from it are recorded and it is shown as cancelled.
+- An event finishes level and the host lets the tie stand; the event records the tied result as its type defines.
+- A tie-breaker is cancelled part-way; the host is returned to the choice of tie-breaker.
 - Many players act at the same moment; every accepted action is applied once, in the order received.
 - A time limit ends while every phone is asleep; it takes effect as long as any device, such as the shared screen, has the tournament open, and otherwise the moment one does.
 - A device loses connection during an event; when it reconnects it shows the current state for its role.
@@ -345,6 +347,11 @@ As a maintainer, I want to add a new event type by providing only that event's o
 - **FR-027**: Information an event marks as host-only or private to one player MUST NOT be delivered to any other device.
 - **FR-028**: Actions within an event MUST be accepted only from its host or from a player in it, as its rules allow. When many arrive together, each accepted action MUST be applied exactly once and in the order the system received them.
 - **FR-029**: Any time limit, including the team-name vote and limits set by an event, MUST take effect when it expires without anyone acting, as long as at least one device is viewing the tournament. Countdowns on different devices MUST agree to within one second regardless of each device's clock.
+- **FR-029a**: An event MUST be able to mark part of what everyone may see (for example, the order players buzzed in) to be delivered to every device with the live update itself, without a further request. Nothing host-only or private MUST ever be delivered this way.
+- **FR-029b**: An event type MUST declare whether it settles ties itself or uses a tie-breaker. When an event that uses a tie-breaker finishes with a tie it reports as mattering, the event MUST pause before points are recorded and show the host who is tied and for which place.
+- **FR-029c**: The host MUST then choose a tie-breaker from those available, or let the tie stand. A tie-breaker MUST run with only the tied teams or players, MUST report an order, MUST award no tournament points of its own, and MUST be shown as part of the event it settled, not as a separate event. If it ends level, the host chooses again.
+- **FR-029d**: An event type MUST be able to be marked as a tie-breaker, so that it is offered for breaking ties and not offered as an ordinary event. The platform MUST include one tie-breaker, "Host decides", in which the host sets the order.
+- **FR-029e**: When a tournament is completed with players level on the top score, the admin MUST be asked whether to run a tie-breaker among them or to record joint winners.
 - **FR-030**: Adding or removing an event type MUST NOT require changing any other event type or any shared behaviour, other than listing the event type as available.
 - **FR-031**: The platform MUST include a practice event, used only for verification and never offered to admins, that exercises every part of the event framework.
 - **FR-032**: This feature MUST remove the existing challenge-and-timer screen, tournament-wide teams, and shared-code score changes. No playable event type is delivered by this feature.
@@ -353,10 +360,13 @@ As a maintainer, I want to add a new event type by providing only that event's o
 
 - **FR-033**: An event type MAY define a setup screen, available to the event's host from when the event is added until it starts, and MAY require setup to be complete before the event can start.
 - **FR-034**: The platform MUST give each event type its own library of items that persists across tournaments and survives the event type being withdrawn and restored. An event type MUST NOT be able to read another's library.
-- **FR-035**: The platform MUST record which library items each finished or cancelled event used, and MUST show, wherever a library is viewed, when and in which tournaments each item was used.
+- **FR-035**: The platform MUST record which library items each finished or cancelled event used, MUST treat an item as unused again only when every tournament that used it has been deleted, and MUST show, wherever a library is viewed, when and in which tournaments each item was used.
 - **FR-036**: A library MUST be visible and editable only: in the library area, to someone who entered the organiser PIN or that event type's PIN; and in an event's setup, to that event's host. Players, spectators, and the shared screen MUST NOT receive library contents except what an event deliberately shows during play.
 - **FR-037**: The library area MUST be usable without any tournament existing. The organiser PIN MUST open every library; the organiser MUST be able to set, change, and clear a separate PIN for each event type that opens only its library.
-- **FR-037a**: An event type MUST be able to refuse a new or changed library item by comparing it with its own existing items (for example, to forbid duplicates), and MUST be able to declare that used items cannot be edited.
+- **FR-037a**: An event type MUST be able to refuse a new or changed library item by comparing it with its own existing items (for example, to forbid duplicates), and MUST be able to decide which changes are allowed to an item that has been used.
+- **FR-037b**: The library area MUST accept many items pasted at once for event types that support it, show each as new, refused, or invalid before saving, and save only those confirmed.
+- **FR-037c**: A library item MUST be able to carry uploaded files (images, sound, video) within size limits of 5 MB per image, 10 MB per sound, and 50 MB per video. A file MUST reach a device only when that device may see the library or when a running event shows it to that device's role, and its address MUST NOT reveal its original name.
+- **FR-037d**: When an event is started, its saved setup MUST be checked again against its library, so the event type can replace or refresh anything that has changed since, and the host MUST be shown what changed.
 
 **Hosts and admin**
 
@@ -410,6 +420,7 @@ As a maintainer, I want to add a new event type by providing only that event's o
 - **FR-073**: Below the header, display mode MUST show checked-in players and standings when no event is running, team forming and the name reveal when teams are being formed, the event's display screen while one runs, and final standings and winners when completed, following these changes automatically.
 - **FR-074**: Whenever players have something to do on their phones, display mode MUST say so, with a countdown where there is one and the names of those still to respond.
 - **FR-075**: Display mode MUST show no controls, MUST be legible from a distance, MUST receive only information everyone in the room may see, and MUST show a warning when it has lost its connection.
+- **FR-075a**: Display mode MUST ask for one tap when opened so that events can play sound, and MUST show a reminder until it has been given.
 - **FR-076**: The admin MUST be able to save Wi-Fi details (network name, password, security type) for the tournament and change or clear them; the display MUST reflect changes.
 
 **Hall of Fame and history**

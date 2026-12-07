@@ -133,11 +133,19 @@ At most one `event` entry per `(event_id, participant_id)`. An insert trigger up
 
 `library_items`: `id`, `type_key`, `data` (JSON validated by the event type), `archived_at` (nullable), `created_at`, `updated_at`. Indexed by `type_key`. Never deleted while usage refers to it.
 
-`library_usage`: `item_id`, `event_id`, `game_night_id`, `used_at`. Written when an event finishes. Usage cascades with its tournament, so deleting a practice night also clears the "used" marks it created.
+`library_usage`: `item_id`, `event_id`, `game_night_id`, `used_at`. Written when an event finishes or is cancelled. Usage cascades with its tournament, so deleting a practice night also clears the "used" marks it created.
+
+`library_files`: `id`, `type_key`, `kind` (`image`, `audio`, `video`), `mime`, `size`, `sha256`, `storage_path` (random), `created_at`. Referenced from item `data` by id; unreferenced files are removed by a periodic sweep.
 
 `library_pins`: `type_key` primary key, `pin_hash`. Managed by the organiser.
 
 `library_sessions`: `token_hash` primary key, `scope` (`*` or a type key), `expires_at` (twelve hours).
+
+## Tie-breakers
+
+`events` gains `parent_event_id` (nullable; set on a tie-breaker run for another event), `role` (`event` or `tiebreaker`), and `tie` (JSON: reported groups and their outcomes). `events.status` gains `tiebreak` between `active` and `finished`; the one-live-event rule counts a parent in `tiebreak` and its running child as one. Child events are not listed, write no score entries, and are deleted with their parent.
+
+`game_nights` gains `winner_tiebreak` (JSON, nullable): the tied participants and the order reported, or that joint winners were recorded.
 
 ## Rate limits and logs
 

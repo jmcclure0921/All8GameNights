@@ -80,7 +80,7 @@
 
 ### Decision: The host of an event is a role that can move
 
-**Rationale**: The user asked for the tournament admin to hand one event to another player. Modelling "host" as a per-event role resolved in the auth layer keeps plugins unaware of who the admin is, and sending host-only data to exactly one device is what lets the organiser play Jeopardy fairly. The player who is offered the role accepts on their own device; the admin can always take it back.
+**Rationale**: The user asked for the tournament admin to hand one event to another player. Modelling "host" as a per-event role resolved in the auth layer keeps plugins unaware of who the admin is, and sending host-only data to exactly one device is what lets the organiser play a quiz board fairly. The player who is offered the role accepts on their own device; the admin can always take it back.
 
 **Alternatives considered**: A co-admin with full tournament rights was rejected as more power than the request needs. A separate host link or code was rejected because the player's existing check-in already identifies their device.
 
@@ -208,3 +208,15 @@
 | A removed player returns                        | Removal blocks check-in for that profile in that tournament; a new profile is visible on the roster.                                                                               |
 | A guest takes over another player's device slot | Moving devices needs the admin's approval.                                                                                                                                         |
 | Clients send on the update channel              | The channel accepts broadcasts only from the server; verified when built.                                                                                                          |
+
+## Decisions from the first event specification
+
+**Live updates may carry public event data.** Updates were payload-free so that nothing private could leak and every device fetched its own projection. A buzzer needs the order on every screen faster than a fetch allows. An event type may now return a `broadcast` value, built from state every viewer may see, which rides on the realtime message. Private data still travels only by fetch.
+
+**Tie-breakers are event types.** Rather than each event inventing sudden death, an event reports unresolved ties and the platform runs a tie-breaker event type with only the tied entrants, then hands the order back. A built-in "Host decides" keeps the feature usable before any tie-breaker game exists. The same mechanism is offered to the admin for a tied tournament.
+
+**Library files.** Uploaded to local storage under random names and released by short-lived address, to a library session or host at any time and to others only when the event's projection for their role references the file. Links to internet media were rejected: the site runs on a home network and a dead link would break a question on the night.
+
+**Setup is re-validated at Start.** Setup may be saved days ahead or copied by duplicating an event, so the engine calls the event type's setup validation again, with library access, when the event starts.
+
+**Used items follow tournaments.** Usage is recorded at finish and cancel and is removed with a deleted tournament, so a rehearsal night can be undone.

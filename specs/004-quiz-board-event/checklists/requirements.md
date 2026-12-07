@@ -22,5 +22,5 @@
 
 ## Notes
 
-- Owner decisions recorded: wrong answers deduct the value down to zero; 1 to 5 rounds with values multiplied by the round number.
-- Defaults still to confirm: separate "open buzzers" step, three to six categories of five questions per round, all categories chosen at start, every member receives the team total, no final round or wagers.
+- Reviewed twice on 2026-12-07 (rules and platform fit; game flow). All findings were decided with the owner and are written into the spec.
+- Platform capabilities this event relies on are listed in the spec and specified in spec 003.
