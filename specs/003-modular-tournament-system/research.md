@@ -126,11 +126,17 @@
 
 **Alternatives considered**: A separate display credential with its own projection was rejected: it adds a token to manage on a device nobody is logged in to, and invites putting data on the TV that spectators' phones cannot see, which has no use in a shared room.
 
-### Decision: Keep Wi-Fi details out of the server
+### Decision: Store Wi-Fi details with the tournament, given LAN-only hosting
 
-**Rationale**: The join code is six digits and viewer access needs nothing else, so anything stored with the tournament can be read by someone who guesses a code. A home Wi-Fi password is more sensitive than anything else in the system and outlives the tournament. Passing it in the display link's URL fragment keeps it on the two devices that need it; the room still sees the QR on the TV, which is the intent.
+**Rationale**: The organiser confirmed the site is hosted and reached only on the home network. Anyone who can reach the server is therefore already on the Wi-Fi, so serving the Wi-Fi details to viewers discloses nothing new, and it lets a shared screen opened on any device (including a smart TV's own browser) show the code without a special link.
 
-**Alternatives considered**: Storing it with the tournament behind the admin capability would need a separate display credential to read it, reversing the decision that the display is a plain viewer. Typing it on the TV itself was rejected as awkward with a remote; it remains possible as a fallback.
+**Alternatives considered**: Carrying the details only in the display link's URL fragment was the earlier design for a publicly hosted site. It cannot be typed on a TV remote and is no longer needed. It should be revisited if the app is ever exposed to the internet.
+
+### Decision: Design for an insecure browser context
+
+**Rationale**: A LAN address over plain HTTP is not a secure context, so several browser features phones would otherwise offer are missing. The design avoids depending on them: hashing uses bundled code, and nothing requires wake lock or the async clipboard.
+
+**Alternatives considered**: Serving HTTPS on the LAN with a locally trusted certificate works but needs every guest's phone to trust it, which is not practical for a party.
 
 ### Decision: Event types are either individual or team
 
@@ -148,7 +154,7 @@
 | Join-code guessing to harvest profile names       | Existing invalid-code throttle; per-tournament and per-device limits on profile search and check-in; search returns at most a small page and requires at least two characters. |
 | Stolen player token                               | Token is scoped to one tournament and revoked by admin release; hashes only at rest.                                                                                           |
 | A player stuffs or reads another team's name vote | Options and ballots are accepted only from that team's members by player token, limited to 8 options per team, and projected only to members and the admin until closed.       |
-| Wi-Fi password harvested by guessing join codes   | Wi-Fi details are never sent to or stored on the server; they travel only in the display link's fragment.                                                                      |
+| Wi-Fi password disclosed to outsiders             | The site is reachable only from the home network, so only devices already on the Wi-Fi can read it. Documented as a condition of the design.                                   |
 | Private data shown on the shared screen           | Display mode has viewer-level access only and receives the public projection.                                                                                                  |
 | Admin capability exposed through the QR           | The QR encodes only the join code.                                                                                                                                             |
 | Replay or duplicate actions                       | Idempotency keys on adjustments and event actions; check-in keyed by the device's token hash; event actions serialised under a row lock.                                       |

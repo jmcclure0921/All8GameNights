@@ -18,7 +18,9 @@ Turn the single-activity game night into a tournament made of pluggable events. 
 
 **Testing**: Vitest unit tests for plugin rules and pure helpers, local Supabase integration tests for database functions and Edge Function handlers, Playwright end-to-end flows against the mock backend, TypeScript build, and ESLint.
 
-**Target Platform**: Modern mobile and desktop browsers; phones are the primary player device. Existing local and hosted Supabase environments.
+**Target Platform**: Modern mobile and desktop browsers; phones are the primary player device. The app and a local Supabase stack run on a machine on the organiser's home network and are reached by its LAN address over plain HTTP; nothing is exposed to the internet. Hosted Supabase remains possible but is not the target.
+
+**LAN consequences**: Pages served over plain HTTP from a LAN address are not a secure browser context, so Web Crypto's `subtle` API, the Screen Wake Lock API, and clipboard writes are unavailable on phones. Token hashing must use a bundled SHA-256 implementation (random values are still available), copy-link buttons need a fallback, and keeping phones awake is not possible without HTTPS. The join QR must encode the LAN address the admin is using; the admin screen warns when it was opened as `localhost`. Latency on a LAN is a few milliseconds, which is what makes buzzer-style events practical.
 
 **Project Type**: Single web application with server-side Edge Functions and a relational database.
 
@@ -111,7 +113,7 @@ tests/
 - **Rate limits**: Counted per tournament and per device id, not per IP, because a party shares one address.
 - **Role projection**: Every read of an event passes through the plugin's `view(state, viewer)` on the server. The snapshot endpoint accepts optional admin or player credentials and returns the matching projection.
 - **Display mode**: A third way to open a tournament, selected by a URL parameter alongside the join code. It uses viewer-level access, so it receives the same public projection as a spectator and can never hold private data. The shell renders a fixed header with the join QR and optional Wi-Fi QR above a lobby (roster, standings), the running event's `DisplayView`, or final results. No new credential or server role.
-- **Wi-Fi QR**: Wi-Fi details never reach the server. The admin enters them once; they are saved in the admin browser and carried to the display in the link's URL fragment, then rendered locally as a standard Wi-Fi QR payload.
+- **Wi-Fi QR**: Wi-Fi details are stored with the tournament and returned in the snapshot, so a display opened on any device with the join code shows the code. This is safe only because the site is reachable solely from that network; if the app is ever exposed publicly this must move behind the admin capability. The QR is rendered locally as a standard Wi-Fi payload.
 - **Player navigation**: The player home is a small tabbed shell (Now, Events, Scoreboard, Hall of Fame) with a persistent identity and team strip. The active event stays mounted while other tabs are open, and the Now tab is badged when an event starts or needs input.
 - **Event kind**: Each event type declares `individual` or `team`. The engine forms teams only for team events and stores optional per-team results on the event for that event's ranking.
 - **Teams**: Owned by a team set, not by an event. The tournament's team mode decides whether each team event creates a new set (random) or reuses the single set formed at the first team event (fixed). The admin chooses the team count and random-or-assigned placement when a set is formed. The previous tournament-wide team tables and handlers are retired; the balanced draw and space-themed name list are reused.

@@ -29,7 +29,7 @@
 - [ ] T005 Add database functions in `supabase/migrations/006_modular_tournaments.sql` for atomic check-in (`check_in_profile`), admin adjustment (`add_score_adjustment`), locked event action (lock, authorize, save), event start (`start_event`), and event finish (`finish_event`), each rejecting completed tournaments; change `apply_score_delta` to insert a score entry so the old score screen stays consistent with the ledger until it is retired.
 - [ ] T006 [P] Add integration coverage for the migration backfill (profiles per distinct name, legacy entries equal prior scores, cached total equals ledger sum) in `tests/integration/migration.test.ts`.
 - [ ] T007 Extend `supabase/functions/_shared/game-night-auth.ts` with `resolveViewer(request, night)` returning admin, player, or viewer from the `Authorization` and `X-Player-Token` headers, rejecting invalid credentials with `401`; update `supabase/functions/_shared/http.ts` CORS headers to allow `X-Player-Token`.
-- [ ] T008 [P] Add `src/lib/device-identity.ts` to store and read the admin capability and player token per tournament and the remembered profile in local storage; update `src/lib/api-client.ts` to send both headers and a random device id, to discard a credential rejected with `401` and fall back to viewer or check-in with an explanation, and to expose a server-aligned clock from the snapshot's `serverNow`.
+- [ ] T008 [P] Add `src/lib/device-identity.ts` to store and read the admin capability and player token per tournament and the remembered profile in local storage; update `src/lib/api-client.ts` to send both headers and a random device id, to discard a credential rejected with `401` and fall back to viewer or check-in with an explanation, and to expose a server-aligned clock from the snapshot's `serverNow`; hash tokens with a bundled SHA-256 because Web Crypto is unavailable over plain HTTP on a LAN address.
 - [ ] T009 [P] Add unit tests for `src/lib/device-identity.ts` in `tests/unit/device-identity.test.ts`.
 - [ ] T010 Update `src/app/App.tsx` to restore the admin capability and tournament from device storage on load, so admin control survives a reload (FR-025).
 - [ ] T011 Extend shared types in `src/features/tournament/types.ts` and `src/lib/api-types.ts` with viewer, profile, score entry, event summary, and event type shapes from contracts/tournament-api.md.
@@ -197,8 +197,8 @@
 
 - [ ] T065 [US8] Update `src/app/App.tsx` to recognise the display parameter on the join link and render the display shell with no navigation, sending no credentials.
 - [ ] T066 [US8] Add `src/features/display/DisplayShell.tsx` with a fixed header (labelled join QR, optional labelled Wi-Fi QR) above lobby, running-event, between-event standings, and final-results states, and large-format styles in `src/features/display/display.css`.
-- [ ] T082 [P] [US8] Add `src/features/display/wifi.ts` to build and parse the Wi-Fi QR payload with correct escaping and to read Wi-Fi details from the display link fragment into display storage, with unit tests in `tests/unit/wifi.test.ts` (special characters, open network, missing details).
-- [ ] T083 [US8] Add a Wi-Fi details form to the admin view, saved through `src/lib/device-identity.ts`, and include the details in the fragment of the links produced by `src/features/check-in/JoinCode.tsx`.
+- [ ] T082 [P] [US8] Add `src/features/display/wifi.ts` to build the Wi-Fi QR payload with correct escaping, with unit tests in `tests/unit/wifi.test.ts` (special characters, open network, missing details).
+- [ ] T083 [US8] Add Wi-Fi columns to the display increment's migration, the save endpoint in `supabase/functions/game-nights/index.ts`, the snapshot field in `shared.ts`, and a Wi-Fi details form on the admin view; warn on the admin view when the app was opened as `localhost` because the join QR would not work for guests.
 - [ ] T067 [P] [US8] Add `DisplayView` to the score-round and timed-challenge client plugins in `src/events/score-round/` and `src/events/timed-challenge/`; update `src/features/tournament/EventHost.tsx` to select it in display mode and as the spectator fallback.
 - [ ] T068 [US8] Add "Open display" and "Copy display link" controls beside the join code in `src/features/check-in/JoinCode.tsx`.
 
@@ -215,7 +215,7 @@
 ### Tests for User Story 9
 
 - [ ] T069 [P] [US9] Add integration tests against the database functions for instant-runoff counting (majority, elimination, exhausted ballots, ties, no ballots), balanced draw, and uncapped uneven assigned teams with no empty team in `tests/integration/team-naming.test.ts`.
-- [ ] T070 [P] [US9] Add integration coverage in `tests/integration/teams.test.ts` for mode selection at creation and immutability, random versus assigned placement, moving players while forming, fixed-team reuse and limit refusal, late-arrival placement as the only fixed-team change, option and ballot validation, non-member rejection, close on all-voted, deadline, and admin close, generated fallback, and tournament-unique names.
+- [ ] T070 [P] [US9] Add integration coverage in `tests/integration/teams.test.ts` for mode selection at creation and immutability, random versus assigned placement, moving players while forming, fixed-team reuse and limit refusal, late-arrival placement as the only fixed-team change, option and ballot validation, non-member rejection, live standing, lock-in making a ballot final, close on all locked in, deadline (counting unlocked rankings), and host close, generated fallback, and tournament-unique names.
 - [ ] T071 [P] [US9] Extend `tests/integration/event-projection.test.ts` to assert name options and ballots are returned only to team members and the admin while a vote is open.
 - [ ] T072 [P] [US9] Add an end-to-end scenario in `tests/e2e/team-naming.spec.ts` with two player pages on one team ranking names, a display page showing progress then the reveal, and a second event reusing fixed teams.
 
@@ -226,7 +226,7 @@
 - [ ] T075 [US9] Extend `supabase/functions/_shared/events/engine.ts` so start takes count and placement, reuses the fixed team set, requires placement of unplaced players, holds the event in `forming` through the draft and naming stages, and runs `init` on begin; add the move, confirm, and begin endpoints in `supabase/functions/game-nights/events.ts`.
 - [ ] T076 [US9] Add `supabase/functions/game-nights/team-names.ts` with the option and ballot handlers and automatic begin when a vote completes or, through `tick`, when its deadline passes; route them in `supabase/functions/game-nights/index.ts`; add the `teamSet` projection to `supabase/functions/game-nights/shared.ts`.
 - [ ] T077 [P] [US9] Add `src/features/teams/FormTeams.tsx` for the admin: team count, random draw with adjustment or manual assignment, placement of late arrivals, vote progress, and close/begin controls.
-- [ ] T078 [P] [US9] Add `src/features/teams/NameYourTeam.tsx` for players: submit a name, add a generated one, reorder options to rank, countdown, and the result.
+- [ ] T078 [P] [US9] Add `src/features/teams/NameYourTeam.tsx` for players: submit a name, add a generated one, reorder options to rank (with a non-drag alternative), the team's live ranked-choice standing, who has locked in, a lock-in button, countdown, and the result.
 - [ ] T079 [US9] Show team forming and the name reveal in `src/features/display/DisplayShell.tsx`, and render the forming step from `src/features/tournament/EventHost.tsx` and `PlayerHome.tsx`.
 
 **Checkpoint**: Team events honour the tournament's team and naming modes.

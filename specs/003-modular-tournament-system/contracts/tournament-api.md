@@ -128,7 +128,7 @@ Creating, configuring, reordering, and deleting events are admin only. The remai
 Available while the event's team set is at stage `naming`. Player token required; the player must be a member of `{teamId}`.
 
 - `POST /{code}/teams/{teamId}/names` with `{ "name": "Quiz Pro Quo" }` or `{ "generate": true }` adds an option. Errors: `409 DUPLICATE_TEAM_NAME`, `409 NAME_OPTION_LIMIT` (8 per team), `409 NAMING_CLOSED`, `403 NOT_ON_TEAM`.
-- `POST /{code}/teams/{teamId}/ballot` with `{ "ranking": ["optionId", "optionId"] }` saves or replaces the caller's ranked ballot. Errors: `400 VALIDATION_ERROR` (empty, repeated, or foreign option ids), `409 NAMING_CLOSED`, `403 NOT_ON_TEAM`.
+- `POST /{code}/teams/{teamId}/ballot` with `{ "ranking": ["optionId", "optionId"], "lockIn": false }` saves or replaces the caller's ranked ballot; `lockIn: true` makes it final. Errors: `400 VALIDATION_ERROR` (empty, repeated, or foreign option ids), `409 BALLOT_LOCKED`, `409 NAMING_CLOSED`, `403 NOT_ON_TEAM`.
 
 In the snapshot, an event in `forming` carries:
 
@@ -136,11 +136,13 @@ In the snapshot, an event in `forming` carries:
 "teamSet": {
   "id": "uuid", "stage": "draft|naming|ready", "namingDeadline": "...",
   "teams": [{ "id": "uuid", "name": null, "placeholder": "Team 1", "memberIds": ["uuid"], "votesIn": 2, "votersTotal": 3 }],
-  "myTeam": { "teamId": "uuid", "options": [{ "id": "uuid", "name": "Quiz Pro Quo", "mine": true }], "myRanking": ["uuid"] }
+  "myTeam": { "teamId": "uuid", "options": [{ "id": "uuid", "name": "Quiz Pro Quo", "mine": true }], "myRanking": ["uuid"], "lockedIn": false,
+    "standing": { "leaderOptionId": "uuid", "rounds": [{ "counts": { "<optionId>": 2 }, "eliminated": "uuid|null" }] },
+    "members": [{ "participantId": "uuid", "hasRanked": true, "lockedIn": false }] }
 }
 ```
 
-While the stage is `draft`, only the host receives `teams`. `myTeam` is present only for a player on a team; the host receives `options` for every team. Viewers and the display receive team membership and vote progress but no options.
+While the stage is `draft`, only the host receives `teams`. `standing` is the ranked-choice count of the rankings submitted so far and changes as teammates rank. The vote closes when every eligible member has locked in or the deadline passes; all submitted rankings count. `myTeam` is present only for a player on a team; the host receives `options` for every team. Viewers and the display receive team membership and vote progress but no options.
 
 ## Scores
 
@@ -174,7 +176,8 @@ While the stage is `draft`, only the host receives `teams`. `myTeam` is present 
 
 ## Wi-Fi details
 
-There is no endpoint. Wi-Fi name, password, and security type are stored only in the admin browser and appended to the display link as a URL fragment, which browsers do not send to any server. The display reads the fragment, keeps it in its own storage for reloads, and renders the standard Wi-Fi QR payload locally.
+- `POST /{code}/wifi` (admin) with `{ "ssid": "HomeNet", "password": "...", "security": "WPA|WEP|nopass" }` saves the details; `{ "ssid": null }` clears them.
+- The snapshot returns `"wifi": { "ssid": "...", "password": "...", "security": "WPA" }` or `null` to every viewer. This relies on the site being reachable only from that network.
 
 ## Removed endpoints
 

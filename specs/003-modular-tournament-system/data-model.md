@@ -16,7 +16,7 @@ Indexed on `lower(display_name)` for search. Statistics (tournaments attended, w
 
 ## Tournament (existing: `game_nights`)
 
-Existing lifecycle (`setup`, `active`, `completed`). Now also owns events, team sets, and score entries. New columns set at creation and never updated: `team_mode` (`fixed` or `random`, default `random`) and `team_name_mode` (`manual` or `random`, default `random`); existing rows take the defaults. Also new: `admin_participant_id` (nullable), the admin's own player once they check in from the admin device, and `team_naming_seconds` (default 45), the length of a naming vote. Check-in is allowed in `setup` and `active`.
+Existing lifecycle (`setup`, `active`, `completed`). Now also owns events, team sets, and score entries. New columns set at creation and never updated: `team_mode` (`fixed` or `random`, default `random`) and `team_name_mode` (`manual` or `random`, default `random`); existing rows take the defaults. Also new: `wifi_ssid`, `wifi_password`, and `wifi_security` (nullable; returned to viewers, which relies on LAN-only hosting), `admin_participant_id` (nullable), the admin's own player once they check in from the admin device, and `team_naming_seconds` (default 45), the length of a naming vote. Check-in is allowed in `setup` and `active`.
 
 ## Tournament player (existing: `participants`, extended)
 
@@ -156,12 +156,13 @@ Limited to 8 options per team. Inserts are accepted only at stage `naming`.
 
 ## Team name ballot (new: `team_name_ballots`)
 
-| Field            | Type       | Rules                                                      |
-| ---------------- | ---------- | ---------------------------------------------------------- |
-| `team_id`        | UUID       | Part of primary key                                        |
-| `participant_id` | UUID       | Part of primary key; must be a member of the team          |
-| `ranking`        | UUID array | Ordered option ids for this team, no repeats, at least one |
-| `updated_at`     | timestamp  | Latest ballot replaces the earlier one                     |
+| Field            | Type                | Rules                                                             |
+| ---------------- | ------------------- | ----------------------------------------------------------------- |
+| `team_id`        | UUID                | Part of primary key                                               |
+| `participant_id` | UUID                | Part of primary key; must be a member of the team                 |
+| `ranking`        | UUID array          | Ordered option ids for this team, no repeats, at least one        |
+| `locked_in_at`   | timestamp, nullable | Set when the member locks in; the ballot cannot change afterwards |
+| `updated_at`     | timestamp           | Latest ballot replaces the earlier one                            |
 
 Closing a vote runs instant-runoff counting per team inside one database function, writes each `name`, and sets the stage to `ready`. Ties are broken with database randomness; a team without options or ballots, or whose winner collides with another team's name, takes a generated name.
 

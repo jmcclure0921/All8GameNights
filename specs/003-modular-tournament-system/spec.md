@@ -176,12 +176,13 @@ As an admin, I want to decide when creating a tournament whether teams stay the 
 5. **Given** fixed teams exist, **When** a player has checked in since they were formed, **Then** the admin places that player on a team before the next team event starts, and no other membership changes are possible.
 6. **Given** fixed teams exist, **When** the admin starts a team event whose limits the existing number of teams does not meet, **Then** the event does not start and the admin is told why.
 7. **Given** random team names, **When** teams are formed, **Then** each team immediately receives a unique generated name.
-8. **Given** manual team names, **When** the teams are confirmed, **Then** each member's device shows a naming screen for their own team where they can submit names, add a generated option, and rank the options in order of preference.
-9. **Given** a naming vote, **When** every member with a device has voted, the time limit ends, or the admin closes it, **Then** the winner is decided by ranked-choice counting and becomes the team's name.
-10. **Given** a naming vote closes with no options or no ballots for a team, **When** names are decided, **Then** that team receives a generated name.
-11. **Given** fixed teams with manual names, **When** later team events start, **Then** no further naming vote is held; with random teams and manual names, a vote is held each time teams are formed.
-12. **Given** a naming vote is in progress, **When** the shared screen and other teams' devices show the tournament, **Then** they see the teams and members but not another team's submitted names until the winning names are revealed.
-13. **Given** a team event finishes, **When** results are shown, **Then** team rankings are shown for that event only and each player's points are added to their individual total.
+8. **Given** manual team names, **When** the teams are confirmed, **Then** each member's device shows a naming screen for their own team where they can submit names, add a generated option, rank the options in order of preference, and see their team's current result update live as teammates rank.
+9. **Given** a member is happy with their ranking, **When** they lock in, **Then** their teammates see that they have locked in and their ranking can no longer be changed.
+10. **Given** a naming vote, **When** every member with a device has locked in, the time limit ends, or the host closes it, **Then** the winner is decided by ranked-choice counting of all rankings submitted so far, locked in or not, and becomes the team's name.
+11. **Given** a naming vote closes with no options or no ballots for a team, **When** names are decided, **Then** that team receives a generated name.
+12. **Given** fixed teams with manual names, **When** later team events start, **Then** no further naming vote is held; with random teams and manual names, a vote is held each time teams are formed.
+13. **Given** a naming vote is in progress, **When** the shared screen and other teams' devices show the tournament, **Then** they see the teams and members but not another team's submitted names until the winning names are revealed.
+14. **Given** a team event finishes, **When** results are shown, **Then** team rankings are shown for that event only and each player's points are added to their individual total.
 
 ---
 
@@ -323,8 +324,8 @@ As the tournament admin, I want to hand the running of a single event to another
 - **FR-042**: With random teams, teams MUST be formed anew at the start of every team event and MUST NOT carry over.
 - **FR-043**: With fixed teams, teams MUST be formed at the start of the first team event and reused, with the same members and names, by every later team event. The only permitted membership change MUST be the admin placing a player who checked in after the teams were formed. An event whose team limits are not met by the existing teams MUST NOT start.
 - **FR-044**: With random team names, each team MUST receive a unique generated name when it is formed.
-- **FR-045**: With manual team names, each team member with a device MUST be able to submit names of 1-40 characters for their own team, add a generated option, and submit a ranked ballot of that team's options, changeable until the vote closes. Duplicate names within a team MUST be refused.
-- **FR-046**: A naming vote MUST close when every eligible member has voted, when its time limit ends, or when the admin closes it, whichever is first. The winner MUST be decided by ranked-choice counting with ties decided at random; a team with no options or no ballots MUST receive a generated name. Play MUST NOT begin until every team has a name.
+- **FR-045**: With manual team names, each team member with a device MUST be able to submit names of 1-40 characters for their own team, add a generated option, and submit a ranked ballot of that team's options, changeable until they lock in or the vote closes. Duplicate names within a team MUST be refused. Each member MUST see their own team's current ranked-choice result and who has locked in, updating live.
+- **FR-046**: A member MUST be able to lock in their ranking, after which it cannot be changed. A naming vote MUST close when every eligible member has locked in, when its time limit ends, or when the host closes it, whichever is first. The winner MUST be decided by ranked-choice counting of every ranking submitted, whether or not it was locked in, with ties decided at random; a team with no options or no rankings MUST receive a generated name. Play MUST NOT begin until every team has a name.
 - **FR-047**: A naming vote MUST be held once per set of teams: once per tournament with fixed teams, and at each team event with random teams.
 - **FR-048**: A team's submitted names and ballots MUST be visible only to that team's members and the admin until the vote closes.
 - **FR-049**: Team names within a tournament MUST be unique at any one time.
@@ -333,7 +334,7 @@ As the tournament admin, I want to hand the running of a single event to another
 
 - **FR-037**: The system MUST offer a display mode for a shared screen, reachable from a link the admin can open or copy, that needs neither check-in nor admin access.
 - **FR-038**: Display mode MUST keep a fixed header visible at all times containing a scannable code for joining the tournament. Below it, display mode MUST show checked-in players and standings when no event is running; the running event's display screen while one is running; and final standings and winners when the tournament is completed. It MUST follow these changes automatically.
-- **FR-051**: The admin MUST be able to provide Wi-Fi details (network name, password, and security type). When provided, the display header MUST also show a scannable code that joins a device to that network; when not provided, only the join code is shown. Wi-Fi details MUST NOT be obtainable by anyone who merely knows or guesses the join code.
+- **FR-051**: The admin MUST be able to provide Wi-Fi details (network name, password, and security type) for the tournament. When provided, the display header MUST also show a scannable code that joins a device to that network, placed before the join code because guests need the network first; when not provided, only the join code is shown.
 - **FR-039**: Display mode MUST show no controls, MUST be legible from a distance, and MUST receive only information that every person in the room may see.
 
 ### Key Entities
@@ -371,6 +372,7 @@ As the tournament admin, I want to hand the running of a single event to another
 
 ## Assumptions
 
+- The site runs on the organiser's home network and is reached only from devices on that network; it is not exposed to the internet. Guests therefore join the Wi-Fi first and then scan the join code.
 - One friend group uses a deployment. Profiles and the Hall of Fame are shared by everyone who has a valid join code; there is no separate group or league concept.
 - Picking a previous profile is not identity verification. Anyone with the join code can claim any profile that is not already checked in; this is an accepted casual-play tradeoff, mitigated by one check-in per profile per tournament and the admin's release control.
 - A device is remembered through information saved in that browser. Clearing it, using private browsing, or switching browsers makes the device new again.
@@ -383,7 +385,7 @@ As the tournament admin, I want to hand the running of a single event to another
 - The team mode and team-name mode are chosen when the tournament is created and cannot be changed afterwards.
 - Ranked-choice counting uses instant runoff: the option with the fewest first choices is eliminated and its ballots move to their next choice until one option has a majority. Members may rank any number of options, including their own. Unbreakable ties are decided at random.
 - Players added by the admin without a device do not vote.
-- Wi-Fi details are kept on the admin's device and passed to the shared screen through the display link; they are not stored with the tournament. A display opened without them shows only the join code.
+- Wi-Fi details are saved with the tournament so that any shared screen opened with the join code can show them. This is acceptable because only devices already on the network can reach the site.
 - Team sizes are not capped. Fairness with uneven teams is left to the admin and to each event type's scoring.
 - An event type is either individual or team. A game wanted in both forms is offered as two event types.
 - Display mode is a way of viewing a tournament, not a separate sign-in: anyone with the join code can open it. Sound effects and animations for specific events are left to each event type.
