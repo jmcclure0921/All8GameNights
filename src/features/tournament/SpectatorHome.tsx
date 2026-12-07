@@ -1,5 +1,6 @@
 // What a phone that is only watching sees, and the shared display: the running event,
 // the event list with results, and the scoreboard. Nothing here changes anything.
+import { hostLabel } from '../hosts/host-label';
 import type { ReactNode } from 'react';
 import { Scoreboard } from '../scoring/Scoreboard';
 import { EventResults } from './EventHost';
@@ -49,6 +50,7 @@ export function EventsOverview({
                 <li key={event.id}>
                   <strong>{event.title}</strong> <span className="muted">({event.name})</span> ·{' '}
                   {STATUS_LABEL[event.status]}
+                  {hostLabel(event) && ` · ${hostLabel(event)}`}
                   {mine && ' · you are playing'}
                 </li>
               );

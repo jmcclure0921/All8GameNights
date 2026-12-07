@@ -141,10 +141,10 @@
 
 **Independent test**: A player accepts the host role, the admin device shows a player's view, and the admin takes the role back.
 
-- [ ] T056 [US9] Create `supabase/migrations/011_hosts.sql` with host and pending-offer columns and the barred-host rule.
-- [ ] T057 [US9] Implement offer, respond, and reclaim with the stop-playing confirmation where `hostCanPlay` is false in `supabase/functions/game-nights/hosts.ts`.
-- [ ] T058 [P] [US9] Build the offer, accept or decline, and take-back controls in `src/features/hosts/`.
-- [ ] T059 [US9] Add integration tests for host-only access, admin lockout while a player hosts, barred hosts scoring nothing, and withdrawn offers in `tests/integration/hosts.test.ts`, and an end-to-end handover in `tests/e2e/hosts.spec.ts`.
+- [x] T056 [US9] Create `supabase/migrations/011_hosts.sql` with host and pending-offer columns and the barred-host rule.
+- [x] T057 [US9] Implement offer, respond, and reclaim with the stop-playing confirmation where `hostCanPlay` is false in `supabase/functions/game-nights/hosts.ts`.
+- [x] T058 [P] [US9] Build the offer, accept or decline, and take-back controls in `src/features/hosts/`.
+- [x] T059 [US9] Add integration tests for host-only access, admin lockout while a player hosts, barred hosts scoring nothing, and withdrawn offers in `tests/integration/hosts.test.ts`, and an end-to-end handover in `tests/e2e/hosts.spec.ts`.
 
 ---
 

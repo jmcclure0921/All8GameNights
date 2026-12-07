@@ -122,10 +122,18 @@ export async function createEvent(request: Request, spectatorCode: string) {
 /** POST …/events/{eventId} (admin): title, late join, config, position while pending. */
 export async function updateEvent(request: Request, spectatorCode: string, eventId: string) {
   requireEventId(eventId);
-  const { night } = await requireTournamentAdmin(request, spectatorCode);
+  const { night, viewer } = await resolveForEvent(request, spectatorCode);
   const body = await readJson<Record<string, unknown>>(request);
   const event = await transaction(async (tx) => {
+    await lockTournament(tx, night.id);
     const current = await lockPendingForAdmin(tx, night.id, eventId);
+    // The event's own settings belong to its host; its place in the list to the admin.
+    if (body.title !== undefined || body.allowLateJoin !== undefined || body.config !== undefined) {
+      requireHostOf(viewer, current, []);
+    }
+    if (body.position !== undefined && !viewer.isAdmin) {
+      throw new HttpError(401, 'UNAUTHORIZED', 'Only the tournament admin can reorder events.');
+    }
     const title = body.title === undefined ? current.title : readTitle(body.title);
     if (body.allowLateJoin !== undefined && typeof body.allowLateJoin !== 'boolean') {
       invalid('Late joining is on or off.');
@@ -160,6 +168,14 @@ export async function duplicateEvent(request: Request, spectatorCode: string, ev
   const event = await transaction(async (tx) => {
     await lockTournament(tx, night.id);
     const source = await lockEvent(tx, night.id, eventId);
+    // A copy would show the admin the hosted event's settings, which are its host's alone.
+    if (source.host_participant_id !== null) {
+      throw new HttpError(
+        403,
+        'ACTION_NOT_ALLOWED',
+        'A player is hosting this event. Take the host role back first.',
+      );
+    }
     if (!addableEventPlugins().some((plugin) => plugin.key === source.type_key)) {
       throw new HttpError(400, 'UNKNOWN_EVENT_TYPE', 'That event type is not available.');
     }
@@ -180,7 +196,14 @@ export async function deleteEvent(request: Request, spectatorCode: string, event
   requireEventId(eventId);
   const { night } = await requireTournamentAdmin(request, spectatorCode);
   await transaction(async (tx) => {
-    await lockPendingForAdmin(tx, night.id, eventId);
+    const event = await lockPendingForAdmin(tx, night.id, eventId);
+    if (event.host_participant_id !== null) {
+      throw new HttpError(
+        403,
+        'ACTION_NOT_ALLOWED',
+        'A player is hosting this event. Take the host role back first.',
+      );
+    }
     await tx`delete from public.events where id = ${eventId}`;
   });
   return jsonResponse({ deleted: true });

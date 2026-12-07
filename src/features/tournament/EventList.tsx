@@ -3,6 +3,8 @@
 // is finished or cancelled from its own screen (EventHost).
 import { useState, type FormEvent } from 'react';
 import { clientEventPlugin } from '../../events/registry';
+import { HostOfferControls } from '../hosts/HostControls';
+import { hostLabel } from '../hosts/host-label';
 import { TeamStartForm } from '../teams/Forming';
 import { EventResults } from './EventHost';
 import { eventApi } from './event-api';
@@ -150,15 +152,25 @@ function AddEvent({ code, gameNight, onChanged, onError }: EventListProps) {
   );
 }
 
-function PendingEvent({
+/**
+ * One event that has not started. `playerHost` is the screen of a player hosting it: their
+ * own event's options, players and start, without the admin's list controls.
+ */
+export function PendingEvent({
   code,
   gameNight,
   event,
   index,
   pending,
+  playerHost = false,
   onChanged,
   onError,
-}: EventListProps & { event: EventSummary; index: number; pending: EventSummary[] }) {
+}: EventListProps & {
+  event: EventSummary;
+  index: number;
+  pending: EventSummary[];
+  playerHost?: boolean;
+}) {
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const [formingTeams, setFormingTeams] = useState(false);
@@ -208,51 +220,65 @@ function PendingEvent({
         <div>
           <strong>{event.title}</strong>
           <div className="muted small-text">
-            {event.name} · {STATUS[event.status]} · {playing} playing
+            {event.name} · {STATUS[event.status]}
+            {event.roster ? ` · ${playing} playing` : ''}
+            {hostLabel(event) ? ` · ${hostLabel(event)}` : ''}
           </div>
         </div>
         <div className="actions">
-          <button
-            className="button secondary small"
-            aria-label={`Move ${event.title} up`}
-            disabled={busy || index === 0}
-            onClick={() => move(-1)}
-          >
-            Up
-          </button>
-          <button
-            className="button secondary small"
-            aria-label={`Move ${event.title} down`}
-            disabled={busy || index === pending.length - 1}
-            onClick={() => move(1)}
-          >
-            Down
-          </button>
-          <button
-            className="button secondary small"
-            disabled={busy}
-            onClick={() => setEditing((value) => !value)}
-          >
-            {editing ? 'Close options' : 'Options'}
-          </button>
-          <button
-            className="button secondary small"
-            disabled={busy}
-            onClick={() => void run(() => eventApi.duplicate(code, event.id), 'Could not copy.')}
-          >
-            Duplicate
-          </button>
-          <button
-            className="button secondary small"
-            disabled={busy}
-            onClick={() => {
-              if (window.confirm(`Delete “${event.title}”?`)) {
-                void run(() => eventApi.remove(code, event.id), 'Could not delete the event.');
-              }
-            }}
-          >
-            Delete
-          </button>
+          {!playerHost && (
+            <>
+              <button
+                className="button secondary small"
+                aria-label={`Move ${event.title} up`}
+                disabled={busy || index === 0}
+                onClick={() => move(-1)}
+              >
+                Up
+              </button>
+              <button
+                className="button secondary small"
+                aria-label={`Move ${event.title} down`}
+                disabled={busy || index === pending.length - 1}
+                onClick={() => move(1)}
+              >
+                Down
+              </button>
+            </>
+          )}
+          {event.viewerIsHost && (
+            <button
+              className="button secondary small"
+              disabled={busy}
+              onClick={() => setEditing((value) => !value)}
+            >
+              {editing ? 'Close options' : 'Options'}
+            </button>
+          )}
+          {!playerHost && (
+            <>
+              <button
+                className="button secondary small"
+                disabled={busy}
+                onClick={() =>
+                  void run(() => eventApi.duplicate(code, event.id), 'Could not copy.')
+                }
+              >
+                Duplicate
+              </button>
+              <button
+                className="button secondary small"
+                disabled={busy}
+                onClick={() => {
+                  if (window.confirm(`Delete “${event.title}”?`)) {
+                    void run(() => eventApi.remove(code, event.id), 'Could not delete the event.');
+                  }
+                }}
+              >
+                Delete
+              </button>
+            </>
+          )}
         </div>
       </div>
       {editing && (
@@ -288,6 +314,15 @@ function PendingEvent({
             Save options
           </button>
         </form>
+      )}
+      {!playerHost && (
+        <HostOfferControls
+          code={code}
+          gameNight={gameNight}
+          event={event}
+          onChanged={onChanged}
+          onError={onError}
+        />
       )}
       {event.roster && (
         <details>

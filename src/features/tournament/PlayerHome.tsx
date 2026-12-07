@@ -1,8 +1,10 @@
 // A checked-in player's home: the running event, their team, the event list and their
 // history, the scoreboard, and a switch to step away for a while.
 import { useState, type ReactNode } from 'react';
+import { HostOfferPrompt } from '../hosts/HostControls';
 import { rosterApi } from '../roster/roster-api';
 import { Scoreboard } from '../scoring/Scoreboard';
+import { PendingEvent } from './EventList';
 import { EventsOverview } from './SpectatorHome';
 import type { EventSummary, GameNight, Participant } from './types';
 import type { TournamentTab } from './tabs';
@@ -94,8 +96,19 @@ export function PlayerHome({
   const playing = Boolean(
     liveEvent?.players.some((player) => player.participantId === self.id && !player.left),
   );
+  // Events this player hosts that have not started: theirs to set up and start.
+  const hosting = gameNight.events.filter(
+    (event) => event.status === 'pending' && event.viewerIsHost,
+  );
   return (
     <div className="game-layout">
+      <HostOfferPrompt
+        code={code}
+        gameNight={gameNight}
+        participantId={self.id}
+        onChanged={onChanged}
+        onError={onError}
+      />
       {gameNight.status !== 'completed' && (
         <section className="panel">
           <AwaySwitch code={code} self={self} onChanged={onChanged} onError={onError} />
@@ -111,6 +124,26 @@ export function PlayerHome({
           <MyTeam event={liveEvent} self={self} participants={gameNight.participants} />
           {liveEventPanel}
         </>
+      )}
+      {tab === 'events' && hosting.length > 0 && (
+        <section className="panel stack" aria-labelledby="hosting-heading">
+          <h2 id="hosting-heading">Events you host</h2>
+          <ol className="stack" aria-label="Events you host">
+            {hosting.map((event, index) => (
+              <PendingEvent
+                key={event.id}
+                code={code}
+                gameNight={gameNight}
+                event={event}
+                index={index}
+                pending={hosting}
+                playerHost
+                onChanged={onChanged}
+                onError={onError}
+              />
+            ))}
+          </ol>
+        </section>
       )}
       {tab === 'events' && <EventsOverview gameNight={gameNight} participantId={self.id} />}
       {tab === 'scores' &&

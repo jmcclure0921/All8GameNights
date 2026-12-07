@@ -60,6 +60,27 @@ export const eventApi = {
       teams ?? {},
     ),
 
+  /** Offers the event's host role to a player, or withdraws the offer with `null` (admin). */
+  offerHost: (code: string, eventId: string, participantId: string | null) =>
+    post<{ pendingOfferTo: string | null; version: number }>(code, `events/${eventId}/host/offer`, {
+      participantId,
+    }),
+
+  /** The offered player's answer; `confirmStopPlaying` where the host cannot play. */
+  respondHost: (code: string, eventId: string, accept: boolean, confirmStopPlaying = false) =>
+    post<{ hosting: boolean; version: number }>(code, `events/${eventId}/host/respond`, {
+      accept,
+      ...(confirmStopPlaying ? { confirmStopPlaying: true } : {}),
+    }),
+
+  /** The admin takes the host role back at once. */
+  reclaimHost: (code: string, eventId: string, confirmStopPlaying = false) =>
+    post<{ version: number }>(
+      code,
+      `events/${eventId}/host/reclaim`,
+      confirmStopPlaying ? { confirmStopPlaying: true } : {},
+    ),
+
   moveInDraft: (code: string, eventId: string, participantId: string, teamId: string) =>
     post<{ version: number }>(code, `events/${eventId}/teams/move`, { participantId, teamId }),
 

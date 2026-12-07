@@ -913,6 +913,31 @@ export async function leaveRunningEvent(tx: Tx, gameNightId: string, participant
 }
 
 /**
+ * Takes a new host out of a running event as a player, for an event type whose host may not
+ * play: they leave, are marked barred (no points for it), and cannot rejoin it.
+ * Returns whether the event's state changed.
+ */
+export async function barFromRunningEvent(tx: Tx, event: LockedEvent, participantId: string) {
+  const [player] = await tx<{ was_playing: boolean }[]>`
+    update public.event_players as player
+    set barred = true, left_at = coalesce(player.left_at, now())
+    from (select left_at is null as was_playing from public.event_players
+          where event_id = ${event.id} and participant_id = ${participantId}) as before
+    where player.event_id = ${event.id} and player.participant_id = ${participantId}
+    returning before.was_playing`;
+  if (!player?.was_playing || event.status !== 'active') return false;
+  const plugin = requirePlugin(event.type_key);
+  const roster = await loadRoster(tx, event.id);
+  let next: unknown;
+  try {
+    next = plugin.removePlayer(event.state, participantId, roster, contextFor(event));
+  } catch (error) {
+    pluginFailure(error);
+  }
+  return (await commitState(tx, event, plugin, next, roster)).changed;
+}
+
+/**
  * Players who checked in after a running team event started and are waiting for its host
  * to place them on a team.
  */

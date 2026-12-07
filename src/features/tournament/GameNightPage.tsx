@@ -3,6 +3,7 @@ import { CheckInPanel } from '../check-in/CheckInPanel';
 import { LeaderboardPage } from '../history/LeaderboardPage';
 import { PlayersPanel } from '../roster/PlayersPanel';
 import { FixedTeamsPanel } from '../teams/Forming';
+import { HostOfferControls } from '../hosts/HostControls';
 import { AdjustmentForm } from '../scoring/AdjustmentForm';
 import { Scoreboard } from '../scoring/Scoreboard';
 import { AdminClaim, AdminSettings } from './AdminClaim';
@@ -222,6 +223,17 @@ export function GameNightPage({
               <LeaderboardPage />
             ) : isHost && hostCapability ? (
               <div className="game-layout">
+                {tab === 'event' && liveEvent && (
+                  <section className="panel">
+                    <HostOfferControls
+                      code={spectatorCode}
+                      gameNight={gameNight}
+                      event={liveEvent}
+                      onChanged={refresh}
+                      onError={setError}
+                    />
+                  </section>
+                )}
                 {tab === 'event' && liveEventPanel}
                 {tab === 'events' && (
                   <>

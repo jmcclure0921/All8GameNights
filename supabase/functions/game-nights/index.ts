@@ -11,6 +11,7 @@ import { completeGameNight } from './complete.ts';
 import { changeAdminPin, claimAdmin, setAdminSitOut } from './admin.ts';
 import { readGameNight } from './read.ts';
 import { confirmDraft, moveFixedTeams, moveInDraft } from './teams.ts';
+import { offerHost, reclaimHost, respondToHostOffer } from './hosts.ts';
 import { addNameOption, beginEvent, closeNamingRoute, extendNaming, saveBallot } from './naming.ts';
 import {
   cancelEventRoute,
@@ -95,6 +96,11 @@ async function handle(request: Request): Promise<Response> {
     return addAdjustment(request, spectatorCode);
   }
   if (resource === 'events' && id && parts.length === 5) {
+    if (action === 'host' && step === 'offer') return offerHost(request, spectatorCode, id);
+    if (action === 'host' && step === 'respond') {
+      return respondToHostOffer(request, spectatorCode, id);
+    }
+    if (action === 'host' && step === 'reclaim') return reclaimHost(request, spectatorCode, id);
     if (action === 'teams' && step === 'move') return moveInDraft(request, spectatorCode, id);
     if (action === 'teams' && step === 'confirm') return confirmDraft(request, spectatorCode, id);
     if (action === 'naming' && step === 'extend') return extendNaming(request, spectatorCode, id);
