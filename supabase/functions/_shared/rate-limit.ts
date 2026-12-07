@@ -30,6 +30,9 @@ export const RATE_LIMITS = {
   organiserPin: {
     device: { limit: 5, windowSeconds: 300 },
   },
+  libraryPin: {
+    device: { limit: 5, windowSeconds: 300 },
+  },
 } satisfies Record<string, RatePolicy>;
 
 const DEVICE_ID = /^[A-Za-z0-9_-]{8,128}$/;

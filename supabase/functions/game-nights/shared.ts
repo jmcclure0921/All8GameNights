@@ -11,12 +11,31 @@ import {
   toIso,
 } from '../_shared/events/engine.ts';
 import { addableEventPlugins, eventPlugin } from '../_shared/events/registry.ts';
-import { describeEventType } from '../_shared/events/types.ts';
+import { describeEventType, type EventPlugin } from '../_shared/events/types.ts';
 import { noteTournament } from '../_shared/errors.ts';
 import { HttpError } from '../_shared/http.ts';
 
 const NIGHT_COLUMNS =
   'id, status, created_at, started_at, completed_at, team_mode, team_name_mode, host_token_hash, admin_participant_id, admin_sits_out';
+
+/** The setup the host works on: as saved, or the event type's initial setup before that. */
+function hostSetup(plugin: EventPlugin | null, event: EventRow): unknown {
+  if (event.setup !== null || !plugin?.setup || event.status !== 'pending') return event.setup;
+  try {
+    return plugin.setup.initial(event.config as never);
+  } catch {
+    return null;
+  }
+}
+
+/** Why a pending event's setup is not ready, by the event type's own check. */
+function setupIncomplete(plugin: EventPlugin, event: EventRow): string | null {
+  try {
+    return plugin.setup!.incomplete(event.setup ?? plugin.setup!.initial(event.config as never));
+  } catch {
+    return 'The setup could not be checked.';
+  }
+}
 
 export async function resolveNight(request: Request, spectatorCode: string) {
   const client = serviceClient();
@@ -234,7 +253,10 @@ export async function getSnapshot(
       attention: projection.attention,
       view: projection.view,
       results: event.status === 'finished' ? event.results : null,
-      ...(isHost ? { config: event.config, setup: event.setup } : {}),
+      ...(isHost ? { config: event.config, setup: hostSetup(plugin, event) } : {}),
+      ...(isHost && event.status === 'pending' && plugin?.setup
+        ? { setupIncomplete: setupIncomplete(plugin, event) }
+        : {}),
       ...(isHost && event.status === 'pending' && plugin
         ? { roster: implicitRoster(plugin, event, participantRows as never, nightFlags) }
         : {}),

@@ -1,0 +1,146 @@
+// Libraries: each event type's own items with their usage history, read and written only
+// for that type. Used by the library area, by an event's setup (its host), and by the
+// engine to record which items a finished or cancelled event used.
+import type { Tx } from './db.ts';
+import { HttpError } from './errors.ts';
+import {
+  EventError,
+  type EventPlugin,
+  type LibraryEntry,
+  type SetupContext,
+} from './events/types.ts';
+
+export const MAX_ITEM_BYTES = 16 * 1024;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+interface EntryRow {
+  id: string;
+  data: unknown;
+  archived_at: string | null;
+  usage: { gameNightId: string; usedAt: string }[];
+}
+
+/** This type's items (all, or those with `ids`), oldest first, with when they were used. */
+export async function loadEntries(
+  tx: Tx,
+  typeKey: string,
+  ids?: string[],
+): Promise<LibraryEntry<unknown>[]> {
+  const wanted = ids?.filter((id) => UUID.test(id));
+  if (wanted && wanted.length === 0) return [];
+  const rows = await tx<EntryRow[]>`
+    select item.id, item.data, item.archived_at,
+           coalesce(
+             json_agg(
+               json_build_object('gameNightId', usage.game_night_id,
+                                 'usedAt', to_char(usage.used_at at time zone 'UTC',
+                                                   'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))
+               order by usage.used_at
+             ) filter (where usage.item_id is not null),
+             '[]'::json
+           ) as usage
+    from public.library_items as item
+    left join public.library_usage as usage on usage.item_id = item.id
+    where item.type_key = ${typeKey}
+      ${wanted ? tx`and item.id = any(${wanted}::uuid[])` : tx``}
+    group by item.id
+    order by item.created_at, item.id`;
+  return rows.map((row) => ({
+    id: row.id,
+    item: row.data,
+    used: row.usage.length > 0,
+    archived: row.archived_at !== null,
+    usage: row.usage,
+  }));
+}
+
+/** The library a plugin's setup may read: its own type's items only. */
+export function setupLibrary(tx: Tx, typeKey: string): SetupContext<unknown>['library'] {
+  return {
+    list: () => loadEntries(tx, typeKey),
+    get: (ids: string[]) => loadEntries(tx, typeKey, ids),
+  };
+}
+
+/** Records the items an event used, in its tournament. Unknown or foreign ids are ignored. */
+export async function recordUsage(
+  tx: Tx,
+  event: { id: string; game_night_id: string; type_key: string },
+  itemIds: unknown,
+) {
+  if (!Array.isArray(itemIds)) return;
+  const ids = [
+    ...new Set(itemIds.filter((id): id is string => typeof id === 'string' && UUID.test(id))),
+  ];
+  if (ids.length === 0) return;
+  await tx`
+    insert into public.library_usage (item_id, event_id, game_night_id)
+    select id, ${event.id}, ${event.game_night_id}
+    from public.library_items
+    where type_key = ${event.type_key} and id = any(${ids}::uuid[])
+    on conflict do nothing`;
+}
+
+/** Serialises writes to one type's library, so checks against existing items hold. */
+export async function lockLibrary(tx: Tx, typeKey: string) {
+  await tx`select pg_advisory_xact_lock(hashtext(${'library:' + typeKey}))`;
+}
+
+/** Runs the type's item check; a refusal becomes 409 ITEM_REFUSED, anything else 400. */
+export function checkItem(
+  plugin: EventPlugin,
+  input: unknown,
+  existing: LibraryEntry<unknown>[],
+  previous?: LibraryEntry<unknown>,
+): unknown {
+  if (!plugin.library) {
+    throw new HttpError(400, 'VALIDATION_ERROR', 'This event type has no library.');
+  }
+  let item: unknown;
+  try {
+    item = plugin.library.validateItem(input, { existing, previous });
+  } catch (error) {
+    if (error instanceof EventError && error.code === 'ITEM_REFUSED') {
+      throw new HttpError(409, 'ITEM_REFUSED', error.message);
+    }
+    if (error instanceof EventError || error instanceof Error) {
+      throw new HttpError(400, 'VALIDATION_ERROR', error.message);
+    }
+    throw error;
+  }
+  const stored = JSON.parse(JSON.stringify(item ?? null));
+  if (new TextEncoder().encode(JSON.stringify(stored)).length > MAX_ITEM_BYTES) {
+    throw new HttpError(400, 'VALIDATION_ERROR', 'That item is too large.');
+  }
+  return stored;
+}
+
+/** An entry as the API returns it: with a short label from the event type. */
+export function describeEntry(plugin: EventPlugin | null, entry: LibraryEntry<unknown>) {
+  let label: string | null = null;
+  try {
+    label = plugin?.library ? plugin.library.describeItem(entry.item) : null;
+  } catch {
+    label = null;
+  }
+  return {
+    id: entry.id,
+    data: entry.item,
+    label,
+    used: entry.used,
+    archived: entry.archived,
+    usage: entry.usage,
+  };
+}
+
+/** Adds one item to a type's library after the type's check. */
+export async function addItem(tx: Tx, plugin: EventPlugin, input: unknown) {
+  await lockLibrary(tx, plugin.key);
+  const existing = await loadEntries(tx, plugin.key);
+  const data = checkItem(plugin, input, existing);
+  const [row] = await tx<{ id: string }[]>`
+    insert into public.library_items (type_key, data)
+    values (${plugin.key}, ${tx.json(data as never)})
+    returning id`;
+  return describeEntry(plugin, { id: row.id, item: data, used: false, archived: false, usage: [] });
+}

@@ -41,6 +41,16 @@ export interface PracticeQuestion {
 export interface PracticeConfig {
   questions: PracticeQuestion[];
   secondsPerQuestion: number;
+  /** Questions also come from the library in setup, and at least one must be picked. */
+  fromLibrary?: boolean;
+}
+
+/** Questions picked from the library, copied so play does not depend on the library. */
+export interface PracticeSetup {
+  itemIds: string[];
+  questions: PracticeQuestion[];
+  /** Copied from the options when setup began: whether a pick is required to start. */
+  fromLibrary: boolean;
 }
 
 export interface PracticeState {
@@ -52,6 +62,10 @@ export interface PracticeState {
   answers: Record<string, string>[];
   /** The first question each player could answer. */
   joinedAt: Record<string, number>;
+  /** Library items asked after the options' own questions, in order. */
+  itemIds?: string[];
+  /** How many of the options' own questions come first. */
+  ownQuestions?: number;
 }
 
 export interface PracticeView {
@@ -96,9 +110,18 @@ export function validatePracticeConfig(input: unknown): PracticeConfig {
   if (typeof input !== 'object' || Array.isArray(input))
     invalidConfig('Options must be an object.');
   const raw = input as Record<string, unknown>;
-  const questionsInput = raw.questions ?? DEFAULT_CONFIG.questions;
-  if (!Array.isArray(questionsInput) || questionsInput.length < 1 || questionsInput.length > 20) {
-    invalidConfig('Add between 1 and 20 questions.');
+  if (raw.fromLibrary !== undefined && typeof raw.fromLibrary !== 'boolean') {
+    invalidConfig('Taking questions from the library is on or off.');
+  }
+  const fromLibrary = raw.fromLibrary === true;
+  const questionsInput = raw.questions ?? (fromLibrary ? [] : DEFAULT_CONFIG.questions);
+  const fewest = fromLibrary ? 0 : 1;
+  if (
+    !Array.isArray(questionsInput) ||
+    questionsInput.length < fewest ||
+    questionsInput.length > 20
+  ) {
+    invalidConfig(`Add between ${fewest} and 20 questions.`);
   }
   const questions = questionsInput.map((question, index) => {
     if (!question || typeof question !== 'object') invalidConfig(`Question ${index + 1} is empty.`);
@@ -112,7 +135,38 @@ export function validatePracticeConfig(input: unknown): PracticeConfig {
   if (typeof seconds !== 'number' || !Number.isInteger(seconds) || seconds < 1 || seconds > 600) {
     invalidConfig('Seconds per question must be a whole number from 1 to 600.');
   }
-  return { questions, secondsPerQuestion: seconds };
+  return fromLibrary
+    ? { questions, secondsPerQuestion: seconds, fromLibrary }
+    : { questions, secondsPerQuestion: seconds };
+}
+
+const MAX_LIBRARY_QUESTIONS = 20;
+
+/** The round as played: the options' own questions, then those picked from the library. */
+function round(ctx: { config: PracticeConfig; setup: PracticeSetup | null }): PracticeConfig {
+  const picked = ctx.setup?.questions ?? [];
+  return picked.length === 0
+    ? ctx.config
+    : { ...ctx.config, questions: [...ctx.config.questions, ...picked] };
+}
+
+/** Library items the round has reached: asked, or on screen when it was cancelled. */
+function itemsReached(state: PracticeState, reached: number): string[] {
+  return (state.itemIds ?? []).slice(0, Math.max(0, reached - (state.ownQuestions ?? 0)));
+}
+
+function readQuestion(input: unknown): PracticeQuestion {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw new EventError('VALIDATION_ERROR', 'A question needs a prompt and an answer.');
+  }
+  const { prompt, answer } = input as Record<string, unknown>;
+  const clean = (value: unknown, label: string, max: number) => {
+    if (typeof value !== 'string' || !value.trim() || value.trim().length > max) {
+      throw new EventError('VALIDATION_ERROR', `${label} must be 1 to ${max} characters.`);
+    }
+    return value.trim();
+  };
+  return { prompt: clean(prompt, 'The question', 200), answer: clean(answer, 'The answer', 60) };
 }
 
 export function normaliseAnswer(answer: string): string {
@@ -202,7 +256,13 @@ function answeringParticipant(actor: Actor, roster: Roster): string {
 
 function makePractice(
   kind: 'individual' | 'team',
-): EventPlugin<PracticeConfig, null, PracticeState, PracticeView> {
+): EventPlugin<
+  PracticeConfig,
+  PracticeSetup | null,
+  PracticeState,
+  PracticeView,
+  PracticeQuestion
+> {
   return {
     key: kind === 'team' ? 'practice-team' : 'practice',
     name: kind === 'team' ? 'Practice round (teams)' : 'Practice round',
@@ -219,8 +279,87 @@ function makePractice(
 
     validateConfig: validatePracticeConfig,
 
+    setup: {
+      initial(config) {
+        return { itemIds: [], questions: [], fromLibrary: config.fromLibrary === true };
+      },
+      async validate(input, ctx) {
+        const raw = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+        const ids = Array.isArray(raw.itemIds) ? raw.itemIds : [];
+        if (
+          ids.length > MAX_LIBRARY_QUESTIONS ||
+          !ids.every((id) => typeof id === 'string') ||
+          new Set(ids).size !== ids.length
+        ) {
+          throw new EventError(
+            'VALIDATION_ERROR',
+            `Pick up to ${MAX_LIBRARY_QUESTIONS} different questions.`,
+          );
+        }
+        const saved = Array.isArray(raw.questions) ? (raw.questions as PracticeQuestion[]) : [];
+        const entries = new Map(
+          (await ctx.library.get(ids as string[])).map((entry) => [entry.id, entry]),
+        );
+        const changes: string[] = [];
+        const itemIds: string[] = [];
+        const questions: PracticeQuestion[] = [];
+        (ids as string[]).forEach((id, index) => {
+          const entry = entries.get(id);
+          if (!entry || entry.archived) {
+            changes.push(`A question no longer in the library was dropped.`);
+            return;
+          }
+          const question = readQuestion(entry.item);
+          const before = saved[index];
+          if (before && (before.prompt !== question.prompt || before.answer !== question.answer)) {
+            changes.push(`“${question.prompt}” was updated from the library.`);
+          }
+          itemIds.push(id);
+          questions.push(question);
+        });
+        return { setup: { itemIds, questions, fromLibrary: raw.fromLibrary === true }, changes };
+      },
+      incomplete(setup) {
+        if (setup?.fromLibrary && setup.questions.length === 0) {
+          return 'Pick at least one question from the library.';
+        }
+        return null;
+      },
+    },
+
+    library: {
+      validateItem(input, { existing, previous }) {
+        const question = readQuestion(input);
+        const duplicate = existing.some(
+          (entry) =>
+            entry.id !== previous?.id &&
+            readQuestion(entry.item).prompt.toLowerCase() === question.prompt.toLowerCase(),
+        );
+        if (duplicate)
+          throw new EventError('ITEM_REFUSED', 'That question is already in the library.');
+        if (previous?.used && readQuestion(previous.item).answer !== question.answer) {
+          throw new EventError(
+            'ITEM_REFUSED',
+            'This question has been used, so its answer cannot change.',
+          );
+        }
+        return question;
+      },
+      importColumns: ['prompt', 'answer'],
+      describeItem: (item) => item.prompt,
+    },
+
+    usedItemIds(state) {
+      return itemsReached(state, state.index + 1);
+    },
+
     init(roster, ctx) {
+      if (round(ctx).questions.length === 0) {
+        throw new EventError('SETUP_INCOMPLETE', 'Pick at least one question from the library.');
+      }
       return {
+        itemIds: ctx.setup?.itemIds ?? [],
+        ownQuestions: ctx.config.questions.length,
         index: 0,
         deadline: deadlineFrom(ctx.now, ctx.config),
         closed: false,
@@ -292,12 +431,12 @@ function makePractice(
             throw new EventError('ACTION_NOT_ALLOWED', 'Only the host can move on.');
           if (state.done) throw new EventError('INVALID_ACTION', 'The round is over.');
           if (!state.closed) throw new EventError('INVALID_ACTION', 'Close this question first.');
-          if (state.index + 1 >= ctx.config.questions.length) return { ...state, done: true };
+          if (state.index + 1 >= round(ctx).questions.length) return { ...state, done: true };
           return {
             ...state,
             index: state.index + 1,
             closed: false,
-            deadline: deadlineFrom(ctx.now, ctx.config),
+            deadline: deadlineFrom(ctx.now, round(ctx)),
             answers: [...state.answers, {}],
           };
         }
@@ -327,24 +466,24 @@ function makePractice(
       const finished = state.closed || state.done;
       const common = {
         index: state.index,
-        total: ctx.config.questions.length,
-        prompt: ctx.config.questions[state.index].prompt,
+        total: round(ctx).questions.length,
+        prompt: round(ctx).questions[state.index].prompt,
         deadline: state.deadline,
         closed: state.closed,
         done: state.done,
         answeredIds: Object.keys(answers).sort(),
-        correct: finished ? ctx.config.questions[state.index].answer : null,
+        correct: finished ? round(ctx).questions[state.index].answer : null,
       };
       if (viewer.role === 'host' || viewer.role === 'system') {
         return {
           ...common,
           role: 'host',
-          correct: ctx.config.questions[state.index].answer,
+          correct: round(ctx).questions[state.index].answer,
           answers: { ...answers },
           points:
             kind === 'team'
-              ? teamPoints(state, ctx.config, roster)
-              : individualPoints(state, ctx.config),
+              ? teamPoints(state, round(ctx), roster)
+              : individualPoints(state, round(ctx)),
         };
       }
       const playing =
@@ -370,7 +509,7 @@ function makePractice(
         throw new EventError('EVENT_NOT_READY', 'Close the current question first.');
       const asked = questionsAsked(state);
       if (kind === 'team') {
-        const teams = teamPoints(state, ctx.config, roster);
+        const teams = teamPoints(state, round(ctx), roster);
         return {
           players: Object.fromEntries(
             roster.players.map((player) => [
@@ -383,9 +522,10 @@ function makePractice(
             Object.entries(teams).map(([teamId, score]) => [teamId, `${score} of ${asked}`]),
           ),
           recap: { questionsAsked: asked },
+          usedItemIds: itemsReached(state, asked),
         };
       }
-      const points = individualPoints(state, ctx.config);
+      const points = individualPoints(state, round(ctx));
       // Players without a phone could not take part: no entry for them.
       const withPhones = roster.players.filter((player) => player.hasDevice);
       return {
@@ -399,6 +539,7 @@ function makePractice(
           ]),
         ),
         recap: { questionsAsked: asked },
+        usedItemIds: itemsReached(state, asked),
       };
     },
   };

@@ -23,6 +23,7 @@ import {
 import { addableEventPlugins, eventPlugin } from '../_shared/events/registry.ts';
 import { EventError } from '../_shared/events/types.ts';
 import { HttpError, jsonResponse, readJson } from '../_shared/http.ts';
+import { addItem, describeEntry, loadEntries, setupLibrary } from '../_shared/library.ts';
 import { requireTournamentAdmin, resolveNightViewer } from './shared.ts';
 import { tickNaming } from './naming.ts';
 import {
@@ -254,6 +255,91 @@ export async function setExcluded(request: Request, spectatorCode: string, event
     await tx`update public.events set excluded_participant_ids = ${unique}::uuid[] where id = ${eventId}`;
   });
   return jsonResponse({ excludedParticipantIds: unique });
+}
+
+/** Locks a pending event for its host, with its event type, which must define a setup. */
+async function lockSetupForHost(tx: Tx, gameNightId: string, eventId: string, viewer: Viewer) {
+  await lockTournament(tx, gameNightId);
+  const event = await lockEvent(tx, gameNightId, eventId);
+  requireHostOf(viewer, event, []);
+  const plugin = eventPlugin(event.type_key);
+  if (!plugin) throw new HttpError(400, 'UNKNOWN_EVENT_TYPE', 'That event type is not available.');
+  return { event, plugin };
+}
+
+/**
+ * POST …/events/{eventId}/setup (host) with `{ setup }` while pending: the event type
+ * checks it against its library; what it returns is saved.
+ */
+export async function saveSetup(request: Request, spectatorCode: string, eventId: string) {
+  requireEventId(eventId);
+  const { night, viewer } = await resolveForEvent(request, spectatorCode);
+  const body = await readJson<{ setup?: unknown }>(request);
+  const text = JSON.stringify(body.setup ?? null);
+  if (new TextEncoder().encode(text).length > MAX_PAYLOAD_BYTES * 4) {
+    invalid('That setup is too large.');
+  }
+  const outcome = await transaction(async (tx) => {
+    const { event, plugin } = await lockSetupForHost(tx, night.id, eventId, viewer);
+    if (!plugin.setup) invalid('This event type has no setup.');
+    if (event.status !== 'pending') {
+      throw new HttpError(
+        409,
+        'INVALID_STATE_TRANSITION',
+        'Setup can be changed only before the event starts.',
+      );
+    }
+    let validated: { setup: unknown; changes: string[] };
+    try {
+      validated = await plugin.setup.validate(body.setup, {
+        phase: 'save',
+        random: Math.random,
+        library: setupLibrary(tx, event.type_key),
+      });
+    } catch (error) {
+      if (error instanceof EventError) invalid(error.message);
+      throw error;
+    }
+    const setup = JSON.parse(JSON.stringify(validated.setup ?? null));
+    await tx`update public.events set setup = ${tx.json(setup)} where id = ${eventId}`;
+    return { setup, changes: validated.changes, incomplete: plugin.setup.incomplete(setup) };
+  });
+  return jsonResponse(outcome);
+}
+
+/** GET …/events/{eventId}/library (host): the event type's library, with usage. */
+export async function eventLibrary(request: Request, spectatorCode: string, eventId: string) {
+  requireEventId(eventId);
+  const { night, viewer } = await resolveForEvent(request, spectatorCode);
+  const items = await transaction(async (tx) => {
+    const { event, plugin } = await lockSetupForHost(tx, night.id, eventId, viewer);
+    if (!plugin.library) return [];
+    return (await loadEntries(tx, event.type_key)).map((entry) => describeEntry(plugin, entry));
+  });
+  return jsonResponse({ items });
+}
+
+/** POST …/events/{eventId}/library (host) with `{ data }`: adds an item to the library. */
+export async function addEventLibraryItem(
+  request: Request,
+  spectatorCode: string,
+  eventId: string,
+) {
+  requireEventId(eventId);
+  const { night, viewer } = await resolveForEvent(request, spectatorCode);
+  const body = await readJson<{ data?: unknown }>(request);
+  const item = await transaction(async (tx) => {
+    const { event, plugin } = await lockSetupForHost(tx, night.id, eventId, viewer);
+    if (event.status !== 'pending') {
+      throw new HttpError(
+        409,
+        'INVALID_STATE_TRANSITION',
+        'Items can be added from setup only before the event starts.',
+      );
+    }
+    return addItem(tx, plugin, body.data);
+  });
+  return jsonResponse({ item }, 201);
 }
 
 /** POST …/events/{eventId}/start (host) */

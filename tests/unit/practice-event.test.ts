@@ -332,3 +332,87 @@ describe('practice event, team form', () => {
     });
   });
 });
+
+describe('practice setup and library', () => {
+  const entry = (id: string, prompt: string, answer: string, extra = {}) => ({
+    id,
+    item: { prompt, answer },
+    used: false,
+    archived: false,
+    usage: [],
+    ...extra,
+  });
+  const library = [
+    entry('q1', 'Largest planet?', 'Jupiter'),
+    entry('q2', 'Old question?', 'x', { archived: true }),
+  ];
+  const setupContext = {
+    phase: 'save' as const,
+    random: () => 0.5,
+    library: {
+      list: async () => library,
+      get: async (ids: string[]) => library.filter((item) => ids.includes(item.id)),
+    },
+  };
+
+  it('copies picked questions, drops archived ones, and requires a pick when asked to', async () => {
+    const setup = practice.setup!;
+    const initial = setup.initial({ ...config, questions: [], fromLibrary: true });
+    expect(setup.incomplete(initial)).toBe('Pick at least one question from the library.');
+    const saved = await setup.validate({ ...initial, itemIds: ['q1', 'q2'] }, setupContext);
+    expect(saved.setup).toEqual({
+      itemIds: ['q1'],
+      questions: [{ prompt: 'Largest planet?', answer: 'Jupiter' }],
+      fromLibrary: true,
+    });
+    expect(saved.changes).toEqual(['A question no longer in the library was dropped.']);
+    expect(setup.incomplete(saved.setup)).toBeNull();
+    expect(setup.incomplete(setup.initial(config))).toBeNull();
+  });
+
+  it('refuses duplicate questions and answer changes to used ones', () => {
+    const rules = practice.library!;
+    expect(() =>
+      rules.validateItem({ prompt: 'largest PLANET?', answer: 'J' }, { existing: library }),
+    ).toThrow('already in the library');
+    expect(() => rules.validateItem({ prompt: '', answer: 'x' }, { existing: [] })).toThrow();
+    const used = entry('q1', 'Largest planet?', 'Jupiter', { used: true });
+    expect(() =>
+      rules.validateItem(
+        { prompt: 'Largest planet?', answer: 'Saturn' },
+        { existing: library, previous: used },
+      ),
+    ).toThrow('cannot change');
+    expect(
+      rules.validateItem(
+        { prompt: 'Largest planet of all?', answer: 'Jupiter' },
+        { existing: library, previous: used },
+      ),
+    ).toEqual({ prompt: 'Largest planet of all?', answer: 'Jupiter' });
+  });
+
+  it('plays the options’ questions then the picked ones, and reports the items reached', () => {
+    const picked = {
+      itemIds: ['q1'],
+      questions: [{ prompt: 'Largest planet?', answer: 'Jupiter' }],
+      fromLibrary: false,
+    };
+    const withSetup = { config, setup: picked, now: start, random: () => 0.5 };
+    const state = practice.init(roster, withSetup) as PracticeState;
+    expect(practice.usedItemIds!(state)).toEqual([]);
+    const third = { ...state, index: 2, closed: true };
+    expect(practice.view(third, host, roster, withSetup)).toMatchObject({
+      total: 3,
+      prompt: 'Largest planet?',
+    });
+    expect(practice.usedItemIds!(third)).toEqual(['q1']);
+    expect(practice.results(third, roster, withSetup).usedItemIds).toEqual(['q1']);
+    const empty = {
+      config: { ...config, questions: [] },
+      setup: null,
+      now: start,
+      random: () => 0.5,
+    };
+    expect(() => practice.init(roster, empty)).toThrow('Pick at least one question');
+  });
+});

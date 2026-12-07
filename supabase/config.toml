@@ -41,3 +41,6 @@ verify_jwt = false
 
 [functions.profiles]
 verify_jwt = false
+
+[functions.library]
+verify_jwt = false

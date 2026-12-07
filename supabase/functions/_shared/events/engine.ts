@@ -5,6 +5,7 @@
 // actions are applied one at a time in arrival order. A change that leaves the state equal
 // by value changes no version and sends nothing; any other change increases the version
 // and sends one live-update message carrying the event type's public `broadcast` value.
+import { recordUsage, setupLibrary } from '../library.ts';
 import { resolveEventActor, type Viewer } from '../auth.ts';
 import { lockTournament, sendLiveUpdate, type Tx } from '../db.ts';
 import { HttpError } from '../errors.ts';
@@ -17,7 +18,6 @@ import {
   type EventResults,
   type Roster,
   type RosterPlayer,
-  type SetupContext,
 } from './types.ts';
 
 export type EventStatus = 'pending' | 'forming' | 'active' | 'finished' | 'cancelled';
@@ -385,11 +385,6 @@ export function requireHost(actor: Actor) {
 // ---------------------------------------------------------------------------------------
 // Lifecycle.
 
-const emptyLibrary: SetupContext<unknown>['library'] = {
-  list: () => Promise.resolve([]),
-  get: () => Promise.resolve([]),
-};
-
 export interface StartOutcome {
   version: number;
   setupChanges: string[];
@@ -455,7 +450,7 @@ export async function prepareStart(
       const validated = await plugin.setup.validate(saved, {
         phase: 'start',
         random: Math.random,
-        library: emptyLibrary,
+        library: setupLibrary(tx, event.type_key),
       });
       setup = asStored(validated.setup);
       setupChanges = validated.changes;
@@ -706,7 +701,7 @@ export async function finishEvent(
     points: value.points,
     possible: value.possible,
   }));
-  // Library usage (results.usedItemIds) is recorded once the library exists.
+  await recordUsage(tx, event, results.usedItemIds);
   const [finished] = await tx<{ version: number }[]>`
     select version from public.finish_event(${eventId}, ${tx.json(stored as never)}, ${tx.json(entries)})`;
   await sendLiveUpdate(tx, event.share_code_hash, {
@@ -726,7 +721,18 @@ export async function cancelEvent(tx: Tx, gameNightId: string, eventId: string, 
     throw new HttpError(409, 'INVALID_STATE_TRANSITION', 'This event has already ended.');
   }
   requireHost(eventActor(viewer, event, roster));
-  // Items the event reports as used (plugin.usedItemIds) are recorded once the library exists.
+  // Items the event used so far are recorded as used even though nobody scores.
+  const plugin = eventPlugin(event.type_key);
+  if (plugin?.usedItemIds && event.state !== null && event.status === 'active') {
+    let used: unknown = [];
+    try {
+      used = plugin.usedItemIds(event.state);
+    } catch (error) {
+      // A faulty event type must not stop the host from cancelling.
+      console.error('usedItemIds failed', error);
+    }
+    await recordUsage(tx, event, used);
+  }
   const [row] = await tx<{ version: number }[]>`
     update public.events
     set status = 'cancelled', wake_at = null, host_participant_id = null,

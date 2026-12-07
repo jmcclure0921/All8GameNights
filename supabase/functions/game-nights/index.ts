@@ -26,6 +26,9 @@ import {
   startEventRoute,
   tick,
   updateEvent,
+  saveSetup,
+  eventLibrary,
+  addEventLibraryItem,
 } from './events.ts';
 
 export { getSnapshot, mapParticipant, requireTournamentAdmin, resolveNight };
@@ -59,6 +62,9 @@ async function handle(request: Request): Promise<Response> {
     parts.length === 4
   ) {
     return eventView(request, spectatorCode, id);
+  }
+  if (request.method === 'GET' && resource === 'events' && id && action === 'library') {
+    if (parts.length === 4) return eventLibrary(request, spectatorCode, id);
   }
 
   if (request.method !== 'POST') {
@@ -123,6 +129,8 @@ async function handle(request: Request): Promise<Response> {
       excluded: setExcluded,
       start: startEventRoute,
       begin: beginEvent,
+      setup: saveSetup,
+      library: addEventLibraryItem,
       players: placePlayer,
       actions: eventAction,
       tick,
