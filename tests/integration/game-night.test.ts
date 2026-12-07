@@ -1,98 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { createActiveGame, invoke } from './helpers';
+import { adjustScore, createActiveGame, invoke } from './helpers';
 import { functionsConfigured } from './setup';
 
 describe.skipIf(!functionsConfigured)('game-night functions', () => {
-  it('updates scores idempotently and exposes the same authoritative snapshot to spectators', async () => {
-    const { hostCapability, spectatorCode } = await createActiveGame();
-    expect(spectatorCode).toMatch(/^\d{6}$/);
-    const snapshot = await invoke<{
-      gameNight: { participants: Array<{ id: string; score: number }> };
-    }>(`game-nights/${spectatorCode}`);
-    const participant = snapshot.body.gameNight.participants[0];
-    const request = {
-      delta: 100,
-      idempotencyKey: crypto.randomUUID(),
-    };
-    const path = `game-nights/${spectatorCode}/participants/${participant.id}/score`;
-    expect((await invoke(path, { method: 'POST', hostCapability, body: request })).status).toBe(
-      200,
-    );
-    expect((await invoke(path, { method: 'POST', hostCapability, body: request })).status).toBe(
-      200,
-    );
-    const updated = await invoke<{ gameNight: { participants: Array<{ score: number }> } }>(
-      `game-nights/${spectatorCode}`,
-    );
-    expect(updated.body.gameNight.participants[0].score).toBe(100);
-    expect(
-      (
-        await invoke(path, {
-          method: 'POST',
-          body: { delta: 50, idempotencyKey: 'player-score' },
-        })
-      ).status,
-    ).toBe(200);
-    expect(
-      (
-        await invoke(path, {
-          method: 'POST',
-          body: { delta: 60, idempotencyKey: request.idempotencyKey },
-        })
-      ).status,
-    ).toBe(200);
-    const idempotentRetry = await invoke<{
-      gameNight: { participants: Array<{ score: number }> };
-    }>(`game-nights/${spectatorCode}`);
-    expect(idempotentRetry.body.gameNight.participants[0].score).toBe(150);
-  });
-
-  it('rejects invalid score changes and enforces the public score rate limit', async () => {
-    const { spectatorCode } = await createActiveGame();
-    const snapshot = await invoke<{
-      gameNight: { participants: Array<{ id: string }> };
-    }>(`game-nights/${spectatorCode}`);
-    const participantId = snapshot.body.gameNight.participants[0].id;
-    const path = `game-nights/${spectatorCode}/participants/${participantId}/score`;
-    for (const delta of [0, 1.5, 10001]) {
-      expect(
-        (
-          await invoke(path, {
-            method: 'POST',
-            body: { delta, idempotencyKey: crypto.randomUUID() },
-          })
-        ).status,
-      ).toBe(400);
-    }
-    expect(
-      (
-        await invoke(`game-nights/${spectatorCode}/participants/${crypto.randomUUID()}/score`, {
-          method: 'POST',
-          body: { delta: 1, idempotencyKey: crypto.randomUUID() },
-        })
-      ).status,
-    ).toBe(404);
-
-    const scoreIp = `integration-score-${crypto.randomUUID()}`;
-    for (let count = 0; count < 120; count += 1) {
-      const result = await invoke(path, {
-        method: 'POST',
-        headers: { 'x-forwarded-for': scoreIp },
-        body: { delta: 1, idempotencyKey: crypto.randomUUID() },
-      });
-      expect(result.status).toBe(200);
-    }
-    expect(
-      (
-        await invoke(path, {
-          method: 'POST',
-          headers: { 'x-forwarded-for': scoreIp },
-          body: { delta: 1, idempotencyKey: crypto.randomUUID() },
-        })
-      ).status,
-    ).toBe(429);
-  });
-
   it('rate limits repeated invalid join-code attempts by source IP', async () => {
     const { spectatorCode } = await createActiveGame();
     const invalidCode = String((Number(spectatorCode) + 1) % 1_000_000).padStart(6, '0');
@@ -121,9 +31,10 @@ describe.skipIf(!functionsConfigured)('game-night functions', () => {
       gameNight: { participants: Array<{ id: string; score: number }> };
     }>(`game-nights/${spectatorCode}`);
     const players = initial.body.gameNight.participants;
-    await invoke(`game-nights/${spectatorCode}/participants/${players[0].id}/score`, {
-      method: 'POST',
-      body: { delta: 250, idempotencyKey: crypto.randomUUID() },
+    await adjustScore(spectatorCode, hostCapability, {
+      participantId: players[0].id,
+      delta: 250,
+      reason: 'Head start',
     });
     const oldTeam = await invoke<{ team: { id: string } }>(`game-nights/${spectatorCode}/teams`, {
       method: 'POST',
@@ -261,12 +172,13 @@ describe.skipIf(!functionsConfigured)('game-night functions', () => {
 
     expect(
       (
-        await invoke(`game-nights/${spectatorCode}/participants/${participantId}/score`, {
-          method: 'POST',
-          body: { delta: 100, idempotencyKey: crypto.randomUUID() },
+        await adjustScore(spectatorCode, hostCapability, {
+          participantId,
+          delta: 100,
+          reason: 'Round one',
         })
       ).status,
-    ).toBe(200);
+    ).toBe(201);
     const updated = await invoke<{
       gameNight: {
         participants: Array<{ id: string; score: number }>;

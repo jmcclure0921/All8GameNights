@@ -6,7 +6,7 @@ import { getSnapshot, mapParticipant, requireTournamentAdmin, resolveNight } fro
 import { startGameNight } from './start.ts';
 import { addParticipant, adminRosterAction, setAway } from './roster.ts';
 import { checkIn, moveStatus, requestMove, searchProfiles, undoCheckIn } from './check-in.ts';
-import { updateScore } from './score.ts';
+import { addAdjustment, listScores } from './scores.ts';
 import { completeGameNight } from './complete.ts';
 import { readGameNight } from './read.ts';
 import { drawChallenge } from './draw-challenge.ts';
@@ -39,6 +39,9 @@ async function handle(request: Request): Promise<Response> {
   if (request.method === 'GET' && resource === 'check-in' && id === 'move') {
     return moveStatus(request, spectatorCode);
   }
+  if (request.method === 'GET' && resource === 'scores' && !id) {
+    return listScores(request, spectatorCode);
+  }
 
   if (request.method !== 'POST') {
     throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'This method is not supported.');
@@ -65,15 +68,15 @@ async function handle(request: Request): Promise<Response> {
     return adminRosterAction(request, spectatorCode, id, action);
   }
   if (resource === 'start') return startGameNight(request, spectatorCode);
+  if (resource === 'scores' && id === 'adjustments' && !action) {
+    return addAdjustment(request, spectatorCode);
+  }
   if (resource === 'teams' && !id) return createTeam(request, spectatorCode);
   if (resource === 'teams' && id === 'randomize') return randomizeTeams(request, spectatorCode);
   if (resource === 'teams' && id === 'generate') return generateTeams(request, spectatorCode);
   if (resource === 'teams' && id) return updateTeam(request, spectatorCode, id, action);
   if (resource === 'participants' && id && action === 'team') {
     return assignParticipantToTeam(request, spectatorCode, id);
-  }
-  if (resource === 'participants' && id && action === 'score') {
-    return updateScore(request, spectatorCode, id);
   }
   if (resource === 'challenge-draws') return drawChallenge(request, spectatorCode);
   if (resource === 'challenge-rounds' && id && action === 'timer') {

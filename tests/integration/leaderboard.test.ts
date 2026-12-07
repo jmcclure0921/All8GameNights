@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createActiveGame, invoke } from './helpers';
+import { adjustScore, createActiveGame, invoke } from './helpers';
 import { functionsConfigured } from './setup';
 
 describe.skipIf(!functionsConfigured)(
@@ -11,10 +11,10 @@ describe.skipIf(!functionsConfigured)(
         `game-nights/${spectatorCode}`,
       );
       for (const participant of snapshot.body.gameNight.participants) {
-        await invoke(`game-nights/${spectatorCode}/participants/${participant.id}/score`, {
-          method: 'POST',
-          hostCapability,
-          body: { delta: 500, idempotencyKey: crypto.randomUUID() },
+        await adjustScore(spectatorCode, hostCapability, {
+          participantId: participant.id,
+          delta: 500,
+          reason: 'Tied finish',
         });
       }
       expect(
@@ -28,13 +28,11 @@ describe.skipIf(!functionsConfigured)(
       ).toBe(200);
       expect(
         (
-          await invoke(
-            `game-nights/${spectatorCode}/participants/${snapshot.body.gameNight.participants[0].id}/score`,
-            {
-              method: 'POST',
-              body: { delta: 100, idempotencyKey: crypto.randomUUID() },
-            },
-          )
+          await adjustScore(spectatorCode, hostCapability, {
+            participantId: snapshot.body.gameNight.participants[0].id,
+            delta: 100,
+            reason: 'After the end',
+          })
         ).status,
       ).toBe(409);
       expect(
