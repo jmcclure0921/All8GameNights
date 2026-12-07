@@ -1,10 +1,10 @@
 import { HttpError, jsonResponse, readJson } from '../_shared/http.ts';
-import { mapRound, requireHost } from './shared.ts';
+import { mapRound, requireTournamentAdmin } from './shared.ts';
 
 const actions = new Set(['start', 'pause', 'resume', 'reset', 'finish']);
 
 export async function controlTimer(request: Request, spectatorCode: string, roundId: string) {
-  const { client, night, authorized } = await requireHost(request, spectatorCode);
+  const { client, night, authorized } = await requireTournamentAdmin(request, spectatorCode);
   if (authorized.status !== 'active') {
     throw new HttpError(
       409,

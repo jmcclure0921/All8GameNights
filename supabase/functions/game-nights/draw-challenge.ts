@@ -1,8 +1,8 @@
 import { HttpError, jsonResponse, readJson } from '../_shared/http.ts';
-import { requireHost, mapRound } from './shared.ts';
+import { requireTournamentAdmin, mapRound } from './shared.ts';
 
 export async function drawChallenge(request: Request, spectatorCode: string) {
-  const { client, night, authorized } = await requireHost(request, spectatorCode);
+  const { client, night, authorized } = await requireTournamentAdmin(request, spectatorCode);
   if (authorized.status !== 'active') {
     throw new HttpError(
       409,

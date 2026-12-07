@@ -1,8 +1,8 @@
 import { HttpError, jsonResponse, readJson } from '../_shared/http.ts';
-import { mapTeam, requireHost } from './shared.ts';
+import { mapTeam, requireTournamentAdmin } from './shared.ts';
 
 async function requireEditableHost(request: Request, spectatorCode: string) {
-  const { client, night, authorized } = await requireHost(request, spectatorCode);
+  const { client, night, authorized } = await requireTournamentAdmin(request, spectatorCode);
   if (authorized.status !== 'setup' && authorized.status !== 'active') {
     throw new HttpError(409, 'NIGHT_COMPLETED', 'Completed game nights cannot be changed.');
   }

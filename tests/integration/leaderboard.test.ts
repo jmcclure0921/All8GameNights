@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createActiveGame, invoke } from './helpers';
-import { integrationEnvironment } from './setup';
+import { functionsConfigured } from './setup';
 
-describe.skipIf(!integrationEnvironment.url || !integrationEnvironment.publishableKey)(
+describe.skipIf(!functionsConfigured)(
   'historical leaderboard functions',
   () => {
     it('persists completed scores and returns all tied winners', async () => {

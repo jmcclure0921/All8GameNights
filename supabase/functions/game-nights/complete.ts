@@ -1,8 +1,8 @@
 import { HttpError, jsonResponse } from '../_shared/http.ts';
-import { getSnapshot, requireHost } from './shared.ts';
+import { getSnapshot, requireTournamentAdmin } from './shared.ts';
 
 export async function completeGameNight(request: Request, spectatorCode: string) {
-  const { client, night } = await requireHost(request, spectatorCode, true);
+  const { client, night, viewer } = await requireTournamentAdmin(request, spectatorCode, true);
   const { data: completed, error } = await client.rpc('complete_game_night', {
     p_game_night_id: night.id,
   });
@@ -16,5 +16,5 @@ export async function completeGameNight(request: Request, spectatorCode: string)
     }
     throw error;
   }
-  return jsonResponse(await getSnapshot(client, completed));
+  return jsonResponse(await getSnapshot(client, completed, viewer));
 }

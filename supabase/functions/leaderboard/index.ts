@@ -1,8 +1,8 @@
 import { errorResponse, jsonResponse, optionsResponse } from '../_shared/http.ts';
-import { serviceClient } from '../_shared/game-night-auth.ts';
+import { serviceClient } from '../_shared/client.ts';
 
 Deno.serve(async (request) => {
-  if (request.method === 'OPTIONS') return optionsResponse();
+  if (request.method === 'OPTIONS') return optionsResponse(request);
   try {
     if (request.method !== 'GET') {
       return jsonResponse(
@@ -13,7 +13,9 @@ Deno.serve(async (request) => {
     const client = serviceClient();
     const { data: nights, error } = await client
       .from('game_nights')
-      .select('id, completed_at, participants(id, game_night_id, display_name, score, created_at)')
+      .select(
+        'id, completed_at, participants!participants_game_night_id_fkey(id, game_night_id, display_name, score, created_at)',
+      )
       .eq('status', 'completed')
       .order('completed_at', { ascending: false });
     if (error) throw error;
@@ -35,8 +37,8 @@ Deno.serve(async (request) => {
           .map((player) => ({ displayName: player.display_name, score: player.score })),
       };
     });
-    return jsonResponse({ entries });
+    return jsonResponse({ entries }, 200, request);
   } catch (error) {
-    return errorResponse(error);
+    return errorResponse(error, request);
   }
 });

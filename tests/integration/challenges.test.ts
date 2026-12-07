@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createActiveGame, invoke } from './helpers';
-import { integrationEnvironment } from './setup';
+import { functionsConfigured } from './setup';
 
-describe.skipIf(!integrationEnvironment.url || !integrationEnvironment.publishableKey)(
+describe.skipIf(!functionsConfigured)(
   'challenge functions',
   () => {
     it('draws unique challenges under concurrent requests and rejects repeats after exhaustion', async () => {

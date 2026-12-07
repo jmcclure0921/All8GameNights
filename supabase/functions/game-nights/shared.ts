@@ -1,6 +1,11 @@
 import { hashCapability } from '../_shared/capabilities.ts';
-import { authorizeHost, serviceClient } from '../_shared/game-night-auth.ts';
+import { requireAdmin, resolveViewer, type Viewer } from '../_shared/auth.ts';
+import { serviceClient } from '../_shared/client.ts';
+import { noteTournament } from '../_shared/errors.ts';
 import { HttpError } from '../_shared/http.ts';
+
+const NIGHT_COLUMNS =
+  'id, status, created_at, started_at, completed_at, team_mode, team_name_mode, host_token_hash';
 
 export async function resolveNight(request: Request, spectatorCode: string) {
   const client = serviceClient();
@@ -9,7 +14,7 @@ export async function resolveNight(request: Request, spectatorCode: string) {
   const codeHash = isJoinCode || isLegacyCode ? await hashCapability(spectatorCode) : '';
   const { data, error } = await client
     .from('game_nights')
-    .select('id, status, created_at, started_at, completed_at')
+    .select(NIGHT_COLUMNS)
     .eq('share_code_hash', codeHash)
     .maybeSingle();
   if (error) throw error;
@@ -26,24 +31,46 @@ export async function resolveNight(request: Request, spectatorCode: string) {
         'Too many invalid join-code attempts. Try again later.',
       );
     }
-    throw new HttpError(404, 'NOT_FOUND', 'This game night could not be found.');
+    throw new HttpError(404, 'NOT_FOUND', 'This tournament could not be found.');
   }
+  noteTournament(request, data.id);
   return { client, night: data };
 }
 
-export async function requireHost(request: Request, spectatorCode: string, allowCompleted = false) {
+/** Resolves the tournament and requires an admin device (or a legacy host token). */
+export async function requireTournamentAdmin(
+  request: Request,
+  spectatorCode: string,
+  allowCompleted = false,
+) {
   const { client, night } = await resolveNight(request, spectatorCode);
-  const authorized = await authorizeHost(request, night.id, client, allowCompleted);
-  return { client, night, authorized };
+  const viewer = await requireAdmin(client, request, night, { allowCompleted });
+  return {
+    client,
+    night,
+    viewer,
+    authorized: night as { id: string; status: 'setup' | 'active' | 'completed' },
+  };
+}
+
+/** Resolves the tournament and the caller's role in it. */
+export async function resolveNightViewer(request: Request, spectatorCode: string) {
+  const { client, night } = await resolveNight(request, spectatorCode);
+  const viewer = await resolveViewer(client, request, night);
+  return { client, night, viewer };
 }
 
 export function mapParticipant(row: Record<string, unknown>) {
   return {
     id: row.id,
     gameNightId: row.game_night_id,
+    profileId: row.profile_id,
     displayName: row.display_name,
-    score: row.score,
-    teamId: row.team_id,
+    score: row.score as number,
+    hasDevice: Boolean(row.player_token_hash),
+    away: Boolean(row.away_at),
+    removed: Boolean(row.removed_at),
+    teamId: row.team_id as string | null,
     createdAt: row.created_at,
   };
 }
@@ -79,6 +106,7 @@ export function mapRound(row: Record<string, unknown>) {
 export async function getSnapshot(
   client: ReturnType<typeof serviceClient>,
   night: Record<string, unknown>,
+  viewer: Viewer | null = null,
 ) {
   const [
     { data: participants, error: participantError },
@@ -113,6 +141,13 @@ export async function getSnapshot(
     gameNight: {
       id: night.id,
       status: night.status,
+      teamMode: night.team_mode ?? null,
+      teamNameMode: night.team_name_mode ?? null,
+      serverNow: new Date().toISOString(),
+      viewer: {
+        role: viewer?.role ?? 'viewer',
+        participantId: viewer?.participantId ?? null,
+      },
       createdAt: night.created_at,
       startedAt: night.started_at,
       completedAt: night.completed_at,
