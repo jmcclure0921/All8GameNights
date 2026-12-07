@@ -97,9 +97,9 @@
 
 **Independent test**: The contract suite passes for the practice event and the lint rule fails on a deliberate cross-reference.
 
-- [ ] T039 [P] [US12] Add a reusable plugin contract test suite in `tests/contract/event-plugin.ts` and run it against the practice event.
-- [ ] T040 [P] [US12] Add an ESLint rule in `eslint.config.js` forbidding imports of a specific event type outside the two registries.
-- [ ] T041 [P] [US12] Write `docs/adding-an-event.md` from the plugin contract, including what each event spec must state.
+- [x] T039 [P] [US12] Add a reusable plugin contract test suite in `tests/contract/event-plugin.ts` and run it against the practice event.
+- [x] T040 [P] [US12] Add an ESLint rule in `eslint.config.js` forbidding imports of a specific event type outside the two registries.
+- [x] T041 [P] [US12] Write `docs/adding-an-event.md` from the plugin contract, including what each event spec must state.
 
 ---
 
