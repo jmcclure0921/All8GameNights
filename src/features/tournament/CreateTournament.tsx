@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { TeamMode, TeamNameMode } from '../../lib/api-types';
 import { isLoopbackHost } from '../../lib/config';
 import { createToken, credentials, tokenHash } from '../../lib/device';
+import { DefaultOrganiserPinNotice } from './DefaultOrganiserPinNotice';
 import { gameNightApi } from './game-night-api';
 
 interface CreateTournamentProps {
@@ -79,6 +80,7 @@ export function CreateTournament({ onCreated }: CreateTournamentProps) {
           value={organiserPin}
           onChange={(event) => setOrganiserPin(event.target.value)}
         />
+        <DefaultOrganiserPinNotice />
         <label className="field-label" htmlFor="admin-pin">
           Admin PIN (4 to 8 digits)
         </label>

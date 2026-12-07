@@ -31,7 +31,8 @@ export function stackEnvironment() {
     url: process.env.VITE_SUPABASE_URL ?? local.VITE_SUPABASE_URL ?? 'http://127.0.0.1:54321',
     publishableKey:
       process.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? local.VITE_SUPABASE_PUBLISHABLE_KEY ?? '',
-    organiserPin: process.env.ORGANISER_PIN ?? functions.ORGANISER_PIN ?? '',
+    // The functions fall back to the default organiser PIN, 1234, when none is configured.
+    organiserPin: process.env.ORGANISER_PIN || functions.ORGANISER_PIN || '1234',
   };
 }
 
@@ -47,9 +48,8 @@ export function resetDatabase(): void {
 
 /** Fails early with a clear message when the stack is not running. */
 export async function assertStackRunning(): Promise<void> {
-  const { url, publishableKey, organiserPin } = stackEnvironment();
+  const { url, publishableKey } = stackEnvironment();
   if (!publishableKey) throw new Error('No publishable key: run npm run start:local first.');
-  if (!organiserPin) throw new Error('Set ORGANISER_PIN (same value as supabase/functions/.env).');
   const response = await fetch(`${url}/functions/v1/leaderboard`, {
     headers: { apikey: publishableKey },
   }).catch(() => null);

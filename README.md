@@ -18,7 +18,7 @@ A React game-night scoreboard with live spectator updates, timed video-game chal
    npm run start:local
    ```
 
-Before the first start, set the organiser PIN: copy `supabase/functions/.env.example` to `supabase/functions/.env` and set `ORGANISER_PIN` to 4 to 12 digits. Creating a tournament asks for this PIN. The file is ignored by git and is passed to the Edge Functions by `npm run start:local`; the PIN never reaches the browser. Leave `ENABLE_TEST_EVENTS` unset on a real night: it exists only for automated tests and makes the test-only practice event available.
+Creating a tournament asks for the organiser PIN. **Until you set your own, the organiser PIN is `1234`; change it before guests arrive**: copy `supabase/functions/.env.example` to `supabase/functions/.env` and set `ORGANISER_PIN` to 4 to 12 digits. While the default is in use, the app shows a notice wherever it asks for the organiser PIN. The file is ignored by git and is passed to the Edge Functions by `npm run start:local`; the PIN never reaches the browser. Leave `ENABLE_TEST_EVENTS` unset on a real night: it exists only for automated tests and makes the test-only practice event available.
 
 The command starts Supabase, applies any pending migrations, and writes the local URL and publishable key to the ignored `.env.local` file automatically. It does not reset the database, so local game results are preserved between runs. Vite and the Supabase Edge Functions run together in this terminal; open the address Vite prints, usually `http://localhost:5173`.
 
@@ -49,9 +49,9 @@ npm run test:integration
 npm run test:e2e
 ```
 
-Integration tests run against the local stack (`npm run start:local`, or `supabase start` plus `supabase functions serve --env-file supabase/functions/.env`) when `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` are configured and `ORGANISER_PIN` is exported with the same value as in `supabase/functions/.env`. Tests that inspect the database directly, including the migration test, also need `TEST_DATABASE_URL` (locally `postgresql://postgres:postgres@127.0.0.1:54322/postgres`). Without these, the affected tests are skipped.
+Integration tests run against the local stack (`npm run start:local`, or `supabase start` plus `supabase functions serve --env-file supabase/functions/.env`) when `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` are configured and `ORGANISER_PIN` is exported with the same value as in `supabase/functions/.env` (or left unset when the functions use the default, 1234). Tests that inspect the database directly, including the migration test, also need `TEST_DATABASE_URL` (locally `postgresql://postgres:postgres@127.0.0.1:54322/postgres`). Without these, the affected tests are skipped.
 
-End-to-end tests (`npm run test:e2e`) run against the running local stack using the harness in `tests/e2e/harness.ts`; they need the same `ORGANISER_PIN`, and the Edge Functions started with `ENABLE_TEST_EVENTS=1`, because they play the test-only practice event (the dev server they start builds in its screens). Setting `E2E_RESET_DB=1` runs `supabase db reset` first, which **erases the local database**.
+End-to-end tests (`npm run test:e2e`) run against the running local stack using the harness in `tests/e2e/harness.ts`; they need the same `ORGANISER_PIN` (default 1234), and the Edge Functions started with `ENABLE_TEST_EVENTS=1`, because they play the test-only practice event (the dev server they start builds in its screens). Setting `E2E_RESET_DB=1` runs `supabase db reset` first, which **erases the local database**.
 
 ## Dependencies
 

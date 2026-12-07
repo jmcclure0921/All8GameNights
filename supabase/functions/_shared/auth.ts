@@ -4,6 +4,7 @@
 // Rules: a credential that is sent but not valid is rejected with 401 and a code naming
 // the credential, so the client can discard it; it is never silently downgraded to a
 // weaker role. Tokens are compared only as SHA-256 hashes.
+import { resolveOrganiserPin } from './organiser-pin.ts';
 import type { SupabaseClient } from './client.ts';
 import { constantTimeEqual, hashCapability } from './capabilities.ts';
 import { HttpError, noteActorRole } from './errors.ts';
@@ -210,9 +211,14 @@ export function resolveEventActor(
   return 'viewer';
 }
 
-/** Whether the organiser PIN is configured on the server (ORGANISER_PIN). */
-export function organiserPinConfigured(): boolean {
-  return /^\d{4,12}$/.test(Deno.env.get('ORGANISER_PIN') ?? '');
+/** The organiser PIN from server configuration (ORGANISER_PIN), read each time it is checked. */
+export function configuredOrganiserPin() {
+  return resolveOrganiserPin(Deno.env.get('ORGANISER_PIN'));
+}
+
+/** Whether the organiser PIN is still the default, 1234. Never reveals the PIN itself. */
+export function organiserPinIsDefault(): boolean {
+  return configuredOrganiserPin()?.isDefault ?? false;
 }
 
 /**
@@ -224,12 +230,12 @@ export async function requireOrganiserPin(
   request: Request,
   pin: unknown,
 ): Promise<void> {
-  const configured = Deno.env.get('ORGANISER_PIN') ?? '';
-  if (!organiserPinConfigured()) {
+  const configured = configuredOrganiserPin();
+  if (!configured) {
     throw new HttpError(
       503,
       'ORGANISER_PIN_NOT_CONFIGURED',
-      'The organiser PIN has not been set on the server. See the README.',
+      'The organiser PIN on the server must be 4 to 12 digits. See the README.',
     );
   }
   await assertAttemptsLeft(
@@ -243,7 +249,7 @@ export async function requireOrganiserPin(
   // Compare digests so the comparison takes the same time whatever the lengths.
   const matches = constantTimeEqual(
     await hashCapability(candidate),
-    await hashCapability(configured),
+    await hashCapability(configured.pin),
   );
   if (!matches) {
     await recordFailedAttempt(client, 'organiserPin', request, null);

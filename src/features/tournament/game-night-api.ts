@@ -51,5 +51,7 @@ export const gameNightApi = {
       body: { sitOut },
     }),
 
-  leaderboard: () => apiRequest<{ entries: LeaderboardEntry[] }>('leaderboard'),
+  /** Also says whether the organiser PIN is still the default (never the PIN itself). */
+  leaderboard: () =>
+    apiRequest<{ entries: LeaderboardEntry[]; organiserPinIsDefault?: boolean }>('leaderboard'),
 };

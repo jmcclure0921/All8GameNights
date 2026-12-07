@@ -1,5 +1,6 @@
 import { errorResponse, jsonResponse, optionsResponse } from '../_shared/http.ts';
 import { serviceClient } from '../_shared/client.ts';
+import { organiserPinIsDefault } from '../_shared/auth.ts';
 
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') return optionsResponse(request);
@@ -37,7 +38,8 @@ Deno.serve(async (request) => {
           .map((player) => ({ displayName: player.display_name, score: player.score })),
       };
     });
-    return jsonResponse({ entries }, 200, request);
+    // Lets screens that ask for the organiser PIN warn while it is still the default.
+    return jsonResponse({ entries, organiserPinIsDefault: organiserPinIsDefault() }, 200, request);
   } catch (error) {
     return errorResponse(error, request);
   }
