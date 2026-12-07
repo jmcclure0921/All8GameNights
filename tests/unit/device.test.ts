@@ -45,6 +45,16 @@ describe('device identity', () => {
     expect(credentials.getPlayerToken('123456')).toBe(player);
   });
 
+  it('reuses a pending check-in token until it is confirmed', () => {
+    const pending = credentials.ensurePendingPlayerToken('123456');
+    expect(credentials.ensurePendingPlayerToken('123456')).toBe(pending);
+    expect(credentials.getPlayerToken('123456')).toBeNull();
+    expect(credentials.confirmPendingPlayerToken('123456')).toBe(pending);
+    expect(credentials.getPlayerToken('123456')).toBe(pending);
+    expect(credentials.getPendingPlayerToken('123456')).toBeNull();
+    expect(credentials.ensurePendingPlayerToken('123456')).not.toBe(pending);
+  });
+
   it('ignores stored tokens that are not well formed', () => {
     localStorage.setItem('agn.admin.123456', 'garbage');
     expect(credentials.getAdminToken('123456')).toBeNull();

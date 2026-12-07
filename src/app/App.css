@@ -329,7 +329,70 @@ h2 {
   border: 0;
 }
 
+.small-text {
+  font-size: 0.85rem;
+}
+.join-panel {
+  display: grid;
+  grid-template-columns: minmax(160px, 220px) 1fr;
+  gap: 24px;
+  align-items: center;
+}
+.join-qr {
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+}
+.profile-matches,
+.roster-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.profile-matches li,
+.roster-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  background: #10172b;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+.roster-list li.removed {
+  opacity: 0.6;
+}
+.roster-name {
+  display: grid;
+}
+.roster-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.roster-editor {
+  flex-basis: 100%;
+}
+.move-request {
+  padding: 12px;
+  border: 1px solid var(--mint);
+  border-radius: 11px;
+}
+.check-in.watching {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  justify-content: space-between;
+}
+
 @media (max-width: 720px) {
+  .join-panel {
+    grid-template-columns: 1fr;
+  }
   .site-shell {
     padding: 0 16px 40px;
   }

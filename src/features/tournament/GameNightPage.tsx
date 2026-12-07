@@ -1,8 +1,11 @@
 import { useCallback, useState } from 'react';
 import { ChallengePanel } from '../challenge/ChallengePanel';
+import { CheckInPanel } from '../check-in/CheckInPanel';
+import { PlayersPanel } from '../roster/PlayersPanel';
 import { ChallengeTimer } from '../timer/ChallengeTimer';
 import { gameNightApi } from './game-night-api';
 import { HostControls } from './HostControls';
+import { JoinPanel } from './JoinPanel';
 import { Scoreboard } from './Scoreboard';
 import { TeamControls } from './TeamControls';
 import { useLiveGameNight } from './useLiveGameNight';
@@ -20,6 +23,11 @@ export function GameNightPage({ spectatorCode, hostCapability, onLeave }: GameNi
     useLiveGameNight(spectatorCode);
   const [busyAction, setBusyAction] = useState('');
   const isHost = Boolean(hostCapability);
+  const self =
+    gameNight?.viewer?.role === 'player'
+      ? (gameNight.participants.find(({ id }) => id === gameNight.viewer?.participantId) ?? null)
+      : null;
+  const standings = gameNight?.participants.filter((participant) => !participant.removed) ?? [];
   const exhausted = Boolean(
     gameNight && gameNight.challengeRounds.length >= gameNight.availableChallengeCount,
   );
@@ -105,7 +113,9 @@ export function GameNightPage({ spectatorCode, hostCapability, onLeave }: GameNi
               ? 'Game complete'
               : isHost
                 ? 'Host view'
-                : 'Spectator view'}
+                : self
+                  ? 'Player view'
+                  : 'Spectator view'}
           </div>
           <h1>{gameNight.status === 'completed' ? 'Final standings' : 'Game night is on'}</h1>
         </div>
@@ -118,22 +128,25 @@ export function GameNightPage({ spectatorCode, hostCapability, onLeave }: GameNi
           ? 'Live updates connected.'
           : 'Reconnecting to live updates; the board will refresh automatically.'}
       </p>
-      {isHost && (
-        <section className="panel stack" style={{ maxWidth: 1000, margin: '0 auto 18px' }}>
-          <div>
-            <p className="muted">Share this 6-digit join code with your players and viewers:</p>
-            <code className="share-code">{spectatorCode}</code>
-            <p className="muted">
-              Admin control is remembered on this device. Anyone with the shared code can submit
-              score changes under any player&apos;s name.
-            </p>
-          </div>
-        </section>
+      {isHost && gameNight.status !== 'completed' && (
+        <div style={{ maxWidth: 1000, margin: '0 auto 18px' }}>
+          <JoinPanel code={spectatorCode} />
+        </div>
       )}
       {error && (
         <p className="alert" role="alert" style={{ maxWidth: 1000, margin: '0 auto 16px' }}>
           {error}
         </p>
+      )}
+      {!isHost && (
+        <div style={{ maxWidth: 1000, margin: '0 auto 18px' }}>
+          <CheckInPanel
+            code={spectatorCode}
+            self={self}
+            open={gameNight.status !== 'completed'}
+            onChanged={refresh}
+          />
+        </div>
       )}
       {gameNight.status === 'setup' && isHost && hostCapability && (
         <div className="game-layout">
@@ -141,14 +154,21 @@ export function GameNightPage({ spectatorCode, hostCapability, onLeave }: GameNi
             spectatorCode={spectatorCode}
             hostCapability={hostCapability}
             status="setup"
+            participants={standings}
+            onChanged={refresh}
+            onError={setError}
+          />
+          <PlayersPanel
+            code={spectatorCode}
             participants={gameNight.participants}
+            pending={gameNight.pending}
             onChanged={refresh}
             onError={setError}
           />
           <TeamControls
             spectatorCode={spectatorCode}
             hostCapability={hostCapability}
-            participants={gameNight.participants}
+            participants={standings}
             teams={gameNight.teams}
             onChanged={refresh}
             onError={setError}
@@ -166,18 +186,17 @@ export function GameNightPage({ spectatorCode, hostCapability, onLeave }: GameNi
         <div className="game-layout">
           {gameNight.status === 'active' && isHost && hostCapability && (
             <>
-              <HostControls
-                spectatorCode={spectatorCode}
-                hostCapability={hostCapability}
-                status="active"
+              <PlayersPanel
+                code={spectatorCode}
                 participants={gameNight.participants}
+                pending={gameNight.pending}
                 onChanged={refresh}
                 onError={setError}
               />
               <TeamControls
                 spectatorCode={spectatorCode}
                 hostCapability={hostCapability}
-                participants={gameNight.participants}
+                participants={standings}
                 teams={gameNight.teams}
                 onChanged={refresh}
                 onError={setError}
@@ -185,14 +204,14 @@ export function GameNightPage({ spectatorCode, hostCapability, onLeave }: GameNi
             </>
           )}
           <Scoreboard
-            participants={gameNight.participants}
+            participants={standings}
             teams={gameNight.teams}
             hostCapability={gameNight.status === 'active' ? hostCapability : null}
             canSubmitScores={gameNight.status === 'active'}
             onScore={onScore}
           />
           {gameNight.status === 'active' &&
-            gameNight.participants.map((participant) => {
+            standings.map((participant) => {
               const rounds = gameNight.challengeRounds.filter(
                 (round) => round.participantId === participant.id,
               );

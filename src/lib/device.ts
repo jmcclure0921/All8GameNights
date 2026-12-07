@@ -10,6 +10,7 @@ const KEYS = {
   deviceId: `${PREFIX}deviceId`,
   adminToken: (code: string) => `${PREFIX}admin.${code}`,
   playerToken: (code: string) => `${PREFIX}player.${code}`,
+  pendingPlayerToken: (code: string) => `${PREFIX}pendingPlayer.${code}`,
   watching: (code: string) => `${PREFIX}watching.${code}`,
   libraryToken: `${PREFIX}library`,
   rememberedProfile: `${PREFIX}profile`,
@@ -93,6 +94,30 @@ export const credentials = {
     storage.setItem(KEYS.playerToken(code), token),
   clearPlayerToken: (code: string, storage = deviceStorage()) =>
     storage.removeItem(KEYS.playerToken(code)),
+
+  /**
+   * The token a check-in or phone move is waiting on. It is kept until the server confirms,
+   * so a retry after a lost reply sends the same hash and gets the same check-in.
+   */
+  getPendingPlayerToken: (code: string, storage = deviceStorage()) =>
+    read(storage, KEYS.pendingPlayerToken(code)),
+  ensurePendingPlayerToken: (code: string, storage = deviceStorage()) => {
+    const existing = read(storage, KEYS.pendingPlayerToken(code));
+    if (existing) return existing;
+    const token = createToken();
+    storage.setItem(KEYS.pendingPlayerToken(code), token);
+    return token;
+  },
+  clearPendingPlayerToken: (code: string, storage = deviceStorage()) =>
+    storage.removeItem(KEYS.pendingPlayerToken(code)),
+  /** Makes the pending token this device's player token for the tournament. */
+  confirmPendingPlayerToken: (code: string, storage = deviceStorage()) => {
+    const token = read(storage, KEYS.pendingPlayerToken(code));
+    if (!token) return null;
+    storage.setItem(KEYS.playerToken(code), token);
+    storage.removeItem(KEYS.pendingPlayerToken(code));
+    return token;
+  },
 
   isWatching: (code: string, storage = deviceStorage()) =>
     storage.getItem(KEYS.watching(code)) === '1',

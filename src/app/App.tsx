@@ -1,16 +1,27 @@
 import { useEffect, useState } from 'react';
 import { onCredentialRejected } from '../lib/api-client';
 import { credentials } from '../lib/device';
+import { codeFromAddress } from '../lib/join-link';
 import { GameNightPage } from '../features/tournament/GameNightPage';
 import { HostSetup } from '../features/tournament/HostSetup';
 import { LeaderboardPage } from '../features/history/LeaderboardPage';
 
 type Page = 'home' | 'leaderboard' | 'game';
 
+function clearCodeFromAddress() {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has('code')) return;
+  url.searchParams.delete('code');
+  window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+}
+
 export function App() {
-  const [page, setPage] = useState<Page>('home');
-  const [spectatorCode, setSpectatorCode] = useState<string | null>(null);
-  const [hostCapability, setHostCapability] = useState<string | null>(null);
+  const [initialCode] = useState(() => codeFromAddress(window.location.search));
+  const [page, setPage] = useState<Page>(initialCode ? 'game' : 'home');
+  const [spectatorCode, setSpectatorCode] = useState<string | null>(initialCode);
+  const [hostCapability, setHostCapability] = useState<string | null>(() =>
+    initialCode ? credentials.getAdminToken(initialCode) : null,
+  );
 
   // A rejected admin token has been discarded by the API client; drop admin controls too.
   useEffect(
@@ -69,6 +80,7 @@ export function App() {
             spectatorCode={spectatorCode}
             hostCapability={hostCapability}
             onLeave={() => {
+              clearCodeFromAddress();
               setSpectatorCode(null);
               setHostCapability(null);
               setPage('home');

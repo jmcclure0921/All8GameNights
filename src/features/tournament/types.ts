@@ -5,10 +5,30 @@ export type TimerStatus = 'ready' | 'running' | 'paused' | 'expired' | 'stopped'
 export interface Participant {
   id: string;
   gameNightId: string;
+  /** The person's lasting profile; absent only in very old snapshots. */
+  profileId?: string;
   displayName: string;
   score: number;
   teamId: string | null;
   createdAt: string;
+  /** Whether a phone is checked in as this player. */
+  hasDevice?: boolean;
+  away?: boolean;
+  removed?: boolean;
+  hasPlayed?: boolean;
+}
+
+export type ViewerRole = 'admin' | 'player' | 'viewer';
+
+export interface Viewer {
+  role: ViewerRole;
+  participantId: string | null;
+}
+
+/** Admin-only requests waiting for a decision. */
+export interface PendingRequests {
+  moveRequests: string[];
+  lateArrivals: string[];
 }
 
 export interface Team {
@@ -51,6 +71,8 @@ export interface GameNight {
   availableChallengeCount: number;
   challengeCatalogAvailable: boolean;
   winners?: Winner[];
+  viewer?: Viewer;
+  pending?: PendingRequests;
 }
 
 export interface Winner {

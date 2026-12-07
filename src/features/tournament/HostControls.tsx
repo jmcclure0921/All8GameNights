@@ -19,23 +19,7 @@ export function HostControls({
   onChanged,
   onError,
 }: HostControlsProps) {
-  const [displayName, setDisplayName] = useState('');
   const [busy, setBusy] = useState(false);
-
-  async function addParticipant(event: React.FormEvent) {
-    event.preventDefault();
-    if (!displayName.trim()) return;
-    setBusy(true);
-    try {
-      await gameNightApi.addParticipant(spectatorCode, hostCapability, displayName);
-      setDisplayName('');
-      await onChanged();
-    } catch (error) {
-      onError(error instanceof Error ? error.message : 'Could not add participant.');
-    } finally {
-      setBusy(false);
-    }
-  }
 
   async function startGame() {
     setBusy(true);
@@ -53,28 +37,14 @@ export function HostControls({
     <section className="panel stack" aria-labelledby="setup-players-heading">
       <div>
         <div className="eyebrow">{status === 'setup' ? 'Before the first round' : 'Host controls'}</div>
-        <h2 id="setup-players-heading">{status === 'setup' ? 'Add your players' : 'Update the roster'}</h2>
+        <h2 id="setup-players-heading">
+          {status === 'setup' ? 'Start when everyone is in' : 'Game in progress'}
+        </h2>
       </div>
-      <form className="form-row" onSubmit={addParticipant}>
-        <label className="sr-only" htmlFor="player-name">
-          Player name
-        </label>
-        <input
-          className="field"
-          id="player-name"
-          maxLength={40}
-          value={displayName}
-          disabled={busy}
-          onChange={(event) => setDisplayName(event.target.value)}
-          placeholder="Enter a name"
-        />
-        <button className="button" type="submit" disabled={busy || !displayName.trim()}>
-          Add player
-        </button>
-      </form>
       <p className="muted">
-        {participants.length} player{participants.length === 1 ? '' : 's'} in this game night.
-        {status === 'setup' ? ' At least one is needed to begin.' : ''}
+        {participants.length} player{participants.length === 1 ? '' : 's'} in this tournament.
+        {status === 'setup' ? ' At least one is needed to begin.' : ''} Players check in by
+        scanning the join code; add anyone without a phone in the Players list.
       </p>
       {status === 'setup' && (
         <button

@@ -156,8 +156,8 @@ export async function openAdmin(browser: Browser, tournament: ApiTournament): Pr
 }
 
 /**
- * A phone. Until the check-in screen exists it joins as a viewer; `playerToken` seeds an
- * existing check-in for this tournament.
+ * A phone that enters the join code. Without `playerToken` it lands on the check-in screen
+ * as a viewer; `playerToken` seeds an existing check-in for this tournament.
  */
 export async function openPlayer(
   browser: Browser,

@@ -12,14 +12,6 @@ export const gameNightApi = {
       tournamentCode: spectatorCode,
     }),
 
-  addParticipant: (spectatorCode: string, hostCapability: string, displayName: string) =>
-    apiRequest<{ participant: Participant }>(`game-nights/${spectatorCode}/participants`, {
-      method: 'POST',
-      tournamentCode: spectatorCode,
-      adminToken: hostCapability,
-      body: { displayName },
-    }),
-
   createTeam: (spectatorCode: string, hostCapability: string, name: string) =>
     apiRequest<{ team: Team }>(`game-nights/${spectatorCode}/teams`, {
       method: 'POST',
