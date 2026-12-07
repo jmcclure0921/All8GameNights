@@ -181,7 +181,12 @@ describe.skipIf(!functionsConfigured)('admin control', () => {
       { type: 'answer', payload: { text: '3' } },
     );
     await eventAction(code, eventId, adminDevice, { type: 'close' });
-    expect((await eventRoute(code, eventId, 'finish', adminDevice)).status).toBe(200);
+    // The other player never answered, so finishing asks the host to confirm.
+    const warned = await eventRoute(code, eventId, 'finish', adminDevice);
+    expect(warned.body.error?.code).toBe('FINISH_WARNING');
+    expect((await eventRoute(code, eventId, 'finish', adminDevice, { confirm: true })).status).toBe(
+      200,
+    );
     const entry = (await scores(code)).body.entries.find(
       (row) => row.eventId === eventId && row.participantId === adminPlayer,
     );

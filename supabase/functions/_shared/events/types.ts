@@ -7,6 +7,7 @@ export type EventErrorCode =
   | 'INVALID_ACTION'
   | 'EVENT_NOT_READY'
   | 'SETUP_INCOMPLETE'
+  | 'ITEM_REFUSED'
   | 'VALIDATION_ERROR';
 
 /** Thrown by a plugin to refuse something; the engine turns it into an API error. */
@@ -27,6 +28,8 @@ export interface RosterPlayer {
   joinedLate: boolean;
   hasDevice: boolean;
   left: boolean;
+  /** Why a player who left did so: they went away, were removed, or became a host who may not play. */
+  leftReason?: 'away' | 'removed' | 'host';
 }
 
 export interface Roster {
@@ -72,6 +75,8 @@ export interface SetupContext<Item> {
 export interface EventResults {
   players: Record<string, { points: number; possible: number | null }>;
   teams?: Record<string, number>;
+  /** Optional text shown in place of a team's number, e.g. "3 of 5". */
+  teamLabels?: Record<string, string>;
   usedItemIds?: string[];
   unresolved?: { place: number; ids: string[] }[];
   recap?: unknown;
@@ -149,6 +154,15 @@ export interface EventPlugin<
     roster: Roster,
     ctx: EventContext<Config, Setup>,
   ): State | Promise<State>;
+  /** A player who left as away has come back. Without it a returning player stays out. */
+  returnPlayer?(
+    state: State,
+    participantId: string,
+    roster: Roster,
+    ctx: EventContext<Config, Setup>,
+  ): State;
+  /** A reason the host should think twice before finishing; the host can finish anyway. */
+  finishWarning?(state: State, roster: Roster): string | null;
   wakeAt?(state: State): Date | null;
   attention?(state: State, roster: Roster): Attention | null;
   view(state: State, viewer: Actor, roster: Roster, ctx: EventContext<Config, Setup>): View;

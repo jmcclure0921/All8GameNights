@@ -16,12 +16,21 @@ export interface InvokeOptions {
   /** Defaults to a fresh random device id per call unless given. */
   deviceId?: string;
   headers?: Record<string, string>;
+  /**
+   * Send again if the server was cut off before answering. The local Edge Functions retire a
+   * worker when it reaches its wall-clock or CPU limit (fixed by the CLI's serving code), and
+   * requests still in flight on it fail with no JSON body. Reads always may be repeated; a
+   * write only when repeating it is harmless (an idempotency key, or a check-in token).
+   */
+  retryWhenCut?: boolean;
 }
+
+const CUT_OFF_RETRIES = 2;
 
 export async function invoke<T>(
   path: string,
   options: InvokeOptions = {},
-): Promise<{ status: number; body: T }> {
+): Promise<{ status: number; body: T; attempts: number }> {
   if (!configured)
     throw new Error(
       'Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY for local integration tests.',
@@ -36,12 +45,31 @@ export async function invoke<T>(
   if (adminToken) headers.set('Authorization', `Bearer ${adminToken}`);
   if (options.playerToken) headers.set('X-Player-Token', options.playerToken);
   if (options.libraryToken) headers.set('X-Library-Token', options.libraryToken);
-  const response = await fetch(`${integrationEnvironment.url}/functions/v1/${path}`, {
-    method: options.method ?? 'GET',
-    headers,
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
-  });
-  return { status: response.status, body: (await response.json()) as T };
+  const method = options.method ?? 'GET';
+  const retries = method === 'GET' || options.retryWhenCut ? CUT_OFF_RETRIES : 0;
+  for (let attempt = 0; ; attempt += 1) {
+    let status = 0;
+    let text = '';
+    try {
+      const response = await fetch(`${integrationEnvironment.url}/functions/v1/${path}`, {
+        method,
+        headers,
+        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      });
+      status = response.status;
+      text = await response.text();
+      return { status, body: JSON.parse(text) as T, attempts: attempt + 1 };
+    } catch (cause) {
+      const cutOff = status === 0 || status >= 500;
+      if (!cutOff || attempt >= retries) {
+        throw new Error(
+          `${method} ${path}: no usable answer (status ${status}, body ${JSON.stringify(text.slice(0, 200))}): ${String(cause)}`,
+        );
+      }
+      console.warn(`${method} ${path} was cut off (status ${status}); sending it again.`);
+      await new Promise((resolve) => setTimeout(resolve, 300 * (attempt + 1)));
+    }
+  }
 }
 
 // ---- Tokens and devices -------------------------------------------------------------
@@ -204,6 +232,8 @@ export async function checkIn(
     method: 'POST',
     deviceId,
     body: { ...who, tokenHash: hashToken(token) },
+    // The token makes a repeated check-in find the same player instead of adding another.
+    retryWhenCut: true,
   });
   return { ...result, token, deviceId };
 }
@@ -297,6 +327,8 @@ export function eventAction(
       method: 'POST',
       ...credentials,
       body: { payload: {}, idempotencyKey: newDeviceId(), ...action },
+      // One idempotency key per action: a repeat after a cut-off is applied at most once.
+      retryWhenCut: true,
     },
   );
 }

@@ -68,6 +68,8 @@ export interface EventAttention {
 
 export interface EventResultsSummary {
   players: Record<string, { points: number; possible: number }>;
+  /** Optional text shown in place of a team's number, e.g. "3 of 5". */
+  teamLabels?: Record<string, string>;
   teams?: Record<string, number>;
   host: string | null;
   recap?: unknown;

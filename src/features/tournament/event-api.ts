@@ -12,11 +12,12 @@ interface PendingEvent {
   version: number;
 }
 
-function post<T>(code: string, path: string, body: unknown = {}) {
+function post<T>(code: string, path: string, body: unknown = {}, retryWhenCut = false) {
   return apiRequest<T>(`game-nights/${code}/${path}`, {
     method: 'POST',
     tournamentCode: code,
     body,
+    retryWhenCut,
   });
 }
 
@@ -50,18 +51,25 @@ export const eventApi = {
       `events/${eventId}/start`,
     ),
 
-  finish: (code: string, eventId: string) =>
-    post<{ status: string; version: number }>(code, `events/${eventId}/finish`),
+  /** `confirm` finishes despite the event type's warning (409 FINISH_WARNING). */
+  finish: (code: string, eventId: string, confirm = false) =>
+    post<{ status: string; version: number }>(
+      code,
+      `events/${eventId}/finish`,
+      confirm ? { confirm: true } : {},
+    ),
 
   cancel: (code: string, eventId: string) =>
     post<{ status: string; version: number }>(code, `events/${eventId}/cancel`),
 
   action: (code: string, eventId: string, type: string, payload: unknown = null) =>
-    post<{ version: number; view: unknown }>(code, `events/${eventId}/actions`, {
-      type,
-      payload,
-      idempotencyKey: randomId(),
-    }),
+    // The idempotency key makes a repeat after a cut-off answer harmless: one key, one action.
+    post<{ version: number; view: unknown }>(
+      code,
+      `events/${eventId}/actions`,
+      { type, payload, idempotencyKey: randomId() },
+      true,
+    ),
 
   tick: (code: string, eventId: string) =>
     apiRequest<{ applied: boolean; version: number }>(

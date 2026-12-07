@@ -38,6 +38,8 @@ export interface SetupViewProps<Setup, Item> {
   save(next: Setup): Promise<void>;
   library: { items: LibraryEntry<Item>[]; add(item: Item): Promise<void> };
   incomplete: string | null;
+  /** Players currently checked in to the tournament. */
+  checkedIn: number;
 }
 
 export interface ClientEventPlugin<
@@ -65,5 +67,11 @@ export interface ClientEventPlugin<
     items: LibraryEntry<Item>[];
     updateMany(changes: { id: string; item: Item }[]): Promise<void>;
   }>;
-  ResultsView?: ComponentType<{ event: EventSummary; recap: unknown; display: boolean }>;
+  /** Shown for the most recently finished event; receives `results.recap`. */
+  ResultsView?: ComponentType<{
+    event: EventSummary;
+    recap: unknown;
+    participants: Participant[];
+    display: boolean;
+  }>;
 }

@@ -329,13 +329,21 @@ describe.skipIf(!functionsConfigured)('event engine', () => {
     const results = await Promise.all(requests);
     expect(results.map((result) => result.status)).toEqual(results.map(() => 200));
 
+    // A repeated key (the duplicate, or a request sent again after the server was cut off
+    // before answering) is answered with the current state, not its own version. Every
+    // request answered on its first attempt with a key nobody else used applied its own
+    // action, so those versions are all different.
     const fresh = results.slice(0, 30);
-    const versions = fresh.map((result) => result.body.version);
-    expect(new Set(versions).size).toBe(30);
-    expect(Math.min(...versions)).toBe(base + 1);
-    expect(Math.max(...versions)).toBe(base + 30);
-    // Each response was projected right after its own action: the answers it shows are
-    // exactly those applied before it, so the version order is the order of application.
+    const versions = results.map((result) => result.body.version);
+    expect(versions.every((version) => version > base && version <= base + 30)).toBe(true);
+    const ownVersions = fresh
+      .slice(1)
+      .filter((result) => result.attempts === 1)
+      .map((result) => result.body.version);
+    expect(new Set(ownVersions).size).toBe(ownVersions.length);
+    // Each response was projected right after its action was applied (or, for a repeat, at
+    // the moment it was answered): the answers it shows are exactly those applied before
+    // it, so the version order is the order of application.
     for (const [index, result] of fresh.entries()) {
       const answered = result.body.view.answeredIds as string[];
       expect(answered).toHaveLength(result.body.version - base);
@@ -520,7 +528,11 @@ describe.skipIf(!functionsConfigured)('event engine', () => {
     ).toHaveLength(1);
 
     await eventAction(code, eventId, admin(tournament), { type: 'close' });
-    await eventRoute(code, eventId, 'finish', admin(tournament));
+    // The first two players never answered, so finishing needs the host's confirmation.
+    const finished = await eventRoute(code, eventId, 'finish', admin(tournament), {
+      confirm: true,
+    });
+    expect(finished.status).toBe(200);
     const closedEvent = await startPracticeEvent(
       tournament,
       {},
@@ -531,6 +543,66 @@ describe.skipIf(!functionsConfigured)('event engine', () => {
     expect(closed.players.map((player) => player.participantId)).not.toContain(
       outsider.participantId,
     );
+  });
+
+  it('lets a player who went away return, and warns before finishing without everyone', async () => {
+    const tournament = await tournamentWithPlayers(3);
+    const code = tournament.spectatorCode;
+    const [alex, bea, cal] = tournament.players;
+    const eventId = await startPracticeEvent(tournament, {
+      questions: [{ prompt: 'Two plus two?', answer: '4' }],
+    });
+    await eventAction(
+      code,
+      eventId,
+      { playerToken: alex.token },
+      { type: 'answer', payload: { text: '4' } },
+    );
+    const setAway = (away: boolean) =>
+      invoke(`game-nights/${code}/participants/${bea.participantId}/away`, {
+        method: 'POST',
+        playerToken: bea.token,
+        body: { away },
+      });
+    expect((await setAway(true)).status).toBe(200);
+    expect(
+      (await eventFromSnapshot(code, eventId, admin(tournament))).players.find(
+        (player) => player.participantId === bea.participantId,
+      ),
+    ).toMatchObject({ left: true });
+    expect((await setAway(false)).status).toBe(200);
+    expect(
+      (await eventFromSnapshot(code, eventId, admin(tournament))).players.find(
+        (player) => player.participantId === bea.participantId,
+      ),
+    ).toMatchObject({ left: false });
+    const answered = await eventAction(
+      code,
+      eventId,
+      { playerToken: bea.token },
+      { type: 'answer', payload: { text: '4' } },
+    );
+    expect(answered.status).toBe(200);
+
+    await eventAction(code, eventId, admin(tournament), { type: 'close' });
+    const warned = await eventRoute(code, eventId, 'finish', admin(tournament));
+    expect(warned.status).toBe(409);
+    expect(warned.body.error?.code).toBe('FINISH_WARNING');
+    const calName = (await snapshot(code)).body.gameNight.participants.find(
+      (participant) => participant.id === cal.participantId,
+    )?.displayName;
+    expect(warned.body.error?.message).toContain(calName);
+    expect((await eventFromSnapshot(code, eventId, admin(tournament))).status).toBe('active');
+
+    const finished = await eventRoute(code, eventId, 'finish', admin(tournament), {
+      confirm: true,
+    });
+    expect(finished.status).toBe(200);
+    const entries = (await scores(code)).body.entries.filter((entry) => entry.eventId === eventId);
+    expect(entries).toHaveLength(3);
+    expect(entries.find((entry) => entry.participantId === bea.participantId)).toMatchObject({
+      delta: 1,
+    });
   });
 
   it.skipIf(!databaseConfigured)(

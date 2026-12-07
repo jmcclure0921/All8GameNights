@@ -7,7 +7,23 @@
 // player who can answer has answered, or when the host closes it. One point per correct
 // answer; a player could have earned at most one point per question asked while they were
 // in the event. In the team form a team scores a question if any member answered it
-// correctly, and every member receives the team's score.
+// correctly, and every member receives the team's score. In the individual form players
+// without a phone cannot answer, so they are left out of the results and get no score
+// entry. A player who went
+// away and comes back answers again from the current question. Finishing warns when some
+// players with a phone have not answered anything.
+
+/** Players with a phone who have not answered any question so far. */
+function silentPlayers(state: PracticeState, roster: Roster): string[] {
+  return roster.players
+    .filter(
+      (player) =>
+        player.hasDevice &&
+        !player.left &&
+        !state.answers.some((answers) => player.participantId in answers),
+    )
+    .map((player) => player.displayName);
+}
 import {
   type Actor,
   type Attention,
@@ -224,6 +240,17 @@ function makePractice(
       return state;
     },
 
+    returnPlayer(state) {
+      // Their earlier answers stand; they can answer again from the current question.
+      return state;
+    },
+
+    finishWarning(state, roster) {
+      const silent = silentPlayers(state, roster);
+      if (silent.length === 0) return null;
+      return `${silent.join(', ')} ${silent.length === 1 ? 'has' : 'have'} not answered any question.`;
+    },
+
     reduce(state, action, actor, roster, ctx) {
       switch (action.type) {
         case '@wake': {
@@ -352,13 +379,18 @@ function makePractice(
             ]),
           ),
           teams,
+          teamLabels: Object.fromEntries(
+            Object.entries(teams).map(([teamId, score]) => [teamId, `${score} of ${asked}`]),
+          ),
           recap: { questionsAsked: asked },
         };
       }
       const points = individualPoints(state, ctx.config);
+      // Players without a phone could not take part: no entry for them.
+      const withPhones = roster.players.filter((player) => player.hasDevice);
       return {
         players: Object.fromEntries(
-          roster.players.map((player) => [
+          withPhones.map((player) => [
             player.participantId,
             {
               points: points[player.participantId] ?? 0,

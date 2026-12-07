@@ -56,6 +56,8 @@ export interface EventPlayerRow {
   barred: boolean;
   display_name: string;
   has_device: boolean;
+  /** Whether the participant is removed from the tournament now. */
+  removed?: boolean;
 }
 
 /** The tournament fields the engine needs. */
@@ -103,6 +105,15 @@ export function requirePlugin(typeKey: string): EventPlugin {
   return plugin;
 }
 
+/**
+ * Why a player left. Becoming a host who may not play bars them; otherwise a player who is
+ * removed from the tournament left as removed, and anyone else left as away.
+ */
+function leftReason(row: EventPlayerRow): 'away' | 'removed' | 'host' {
+  if (row.barred) return 'host';
+  return row.removed ? 'removed' : 'away';
+}
+
 export function rosterFrom(rows: EventPlayerRow[]): Roster {
   return {
     players: rows.map((row): RosterPlayer => ({
@@ -112,6 +123,7 @@ export function rosterFrom(rows: EventPlayerRow[]): Roster {
       joinedLate: row.joined_late,
       hasDevice: row.has_device,
       left: Boolean(row.left_at) || row.barred,
+      ...(row.left_at || row.barred ? { leftReason: leftReason(row) } : {}),
     })),
     // Team sets arrive with team forming; until then no team event can start.
     teams: [],
@@ -123,6 +135,7 @@ export function eventPlayerRow(row: Record<string, unknown>): EventPlayerRow {
   const participant = (row.participants ?? {}) as {
     display_name?: string;
     player_token_hash?: string | null;
+    removed_at?: string | null;
   };
   return {
     event_id: row.event_id as string,
@@ -133,6 +146,7 @@ export function eventPlayerRow(row: Record<string, unknown>): EventPlayerRow {
     barred: Boolean(row.barred),
     display_name: participant.display_name ?? '',
     has_device: Boolean(participant.player_token_hash),
+    removed: Boolean(participant.removed_at),
   };
 }
 
@@ -291,7 +305,8 @@ export async function loadEventPlayers(tx: Tx, eventId: string): Promise<EventPl
   return await tx<EventPlayerRow[]>`
     select player.event_id, player.participant_id, player.team_id, player.joined_late,
            player.left_at, player.barred, participant.display_name,
-           participant.player_token_hash is not null as has_device
+           participant.player_token_hash is not null as has_device,
+           participant.removed_at is not null as removed
     from public.event_players as player
     join public.participants as participant on participant.id = player.participant_id
     where player.event_id = ${eventId}
@@ -405,7 +420,9 @@ export async function startEvent(
   let setupChanges: string[] = [];
   if (plugin.setup) {
     try {
-      const validated = await plugin.setup.validate(event.setup, {
+      // Setup that was never saved starts from the event type's initial setup.
+      const saved = event.setup ?? plugin.setup.initial(event.config);
+      const validated = await plugin.setup.validate(saved, {
         phase: 'start',
         random: Math.random,
         library: emptyLibrary,
@@ -545,7 +562,13 @@ function hostDisplayName(event: LockedEvent, participants: { id: string; display
 }
 
 /** Finishes an active event: results to the ledger with their possible points. */
-export async function finishEvent(tx: Tx, gameNightId: string, eventId: string, viewer: Viewer) {
+export async function finishEvent(
+  tx: Tx,
+  gameNightId: string,
+  eventId: string,
+  viewer: Viewer,
+  confirm = false,
+) {
   await lockTournament(tx, gameNightId);
   const event = await lockEvent(tx, gameNightId, eventId);
   const playerRows = await loadEventPlayers(tx, eventId);
@@ -555,6 +578,15 @@ export async function finishEvent(tx: Tx, gameNightId: string, eventId: string, 
   }
   requireHost(eventActor(viewer, event, roster));
   const plugin = requirePlugin(event.type_key);
+  if (!confirm && plugin.finishWarning) {
+    let warning: string | null;
+    try {
+      warning = plugin.finishWarning(event.state, roster);
+    } catch (error) {
+      pluginFailure(error);
+    }
+    if (warning) throw new HttpError(409, 'FINISH_WARNING', warning);
+  }
   let results: EventResults;
   try {
     results = plugin.results(event.state, roster, contextFor(event));
@@ -569,7 +601,10 @@ export async function finishEvent(tx: Tx, gameNightId: string, eventId: string, 
       'This event ended in a tie that needs a tie-breaker.',
     );
   }
-  const scored = playerRows.filter((row) => !row.barred);
+  // A player the results leave out gets no entry, and barred hosts get nothing.
+  const scored = playerRows.filter(
+    (row) => !row.barred && Object.hasOwn(results.players, row.participant_id),
+  );
   const points = (id: string) => results.players[id]?.points ?? 0;
   for (const row of scored) {
     if (!Number.isInteger(points(row.participant_id))) {
@@ -590,6 +625,7 @@ export async function finishEvent(tx: Tx, gameNightId: string, eventId: string, 
   const stored = asStored({
     players,
     ...(results.teams ? { teams: results.teams } : {}),
+    ...(results.teamLabels ? { teamLabels: results.teamLabels } : {}),
     host: hostDisplayName(event, names),
     ...(results.recap !== undefined ? { recap: results.recap } : {}),
   });
@@ -673,14 +709,27 @@ async function addToEvent(
  * Team events instead list them as late arrivals for the host to place. Call with the
  * tournament's row already locked.
  */
-export async function joinRunningEvent(tx: Tx, gameNightId: string, participantId: string) {
+export async function joinRunningEvent(
+  tx: Tx,
+  gameNightId: string,
+  participantId: string,
+  cameBack = false,
+) {
   const event = await lockLiveEvent(tx, gameNightId);
-  if (!event || !event.allow_late_join) return;
+  if (!event) return;
   const plugin = eventPlugin(event.type_key);
-  if (!plugin || plugin.kind !== 'individual') return;
-  const [already] = await tx`
-    select 1 from public.event_players where event_id = ${event.id} and participant_id = ${participantId}`;
-  if (already) return;
+  if (!plugin) return;
+  const [already] = await tx<{ left_at: string | null; barred: boolean }[]>`
+    select left_at, barred from public.event_players
+    where event_id = ${event.id} and participant_id = ${participantId}`;
+  if (already) {
+    // A player who left as away and has come back returns, if the event type allows it.
+    if (cameBack && already.left_at && !already.barred && plugin.returnPlayer) {
+      await returnToEvent(tx, event, plugin, participantId);
+    }
+    return;
+  }
+  if (!event.allow_late_join || plugin.kind !== 'individual') return;
   const [participant] = await tx<ParticipantRow[]>`
     select id, display_name, player_token_hash is not null as has_device,
            checked_in_at, away_at, removed_at
@@ -692,6 +741,25 @@ export async function joinRunningEvent(tx: Tx, gameNightId: string, participantI
     select count(*)::int as count from public.event_players where event_id = ${event.id}`;
   if (count >= plugin.maxPlayers) return;
   await addToEvent(tx, event, plugin, participantId, null);
+}
+
+async function returnToEvent(
+  tx: Tx,
+  event: LockedEvent,
+  plugin: EventPlugin,
+  participantId: string,
+) {
+  await tx`
+    update public.event_players set left_at = null
+    where event_id = ${event.id} and participant_id = ${participantId}`;
+  const roster = rosterFrom(await loadEventPlayers(tx, event.id));
+  let next: unknown;
+  try {
+    next = plugin.returnPlayer!(event.state, participantId, roster, contextFor(event));
+  } catch (error) {
+    pluginFailure(error);
+  }
+  return commitState(tx, event, plugin, next, roster);
 }
 
 /** The host places a late arrival on a team of the running team event. */

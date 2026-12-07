@@ -148,7 +148,7 @@ export async function getSnapshot(
       .order('created_at'),
     client
       .from('event_players')
-      .select('*, participants(display_name, player_token_hash)')
+      .select('*, participants(display_name, player_token_hash, removed_at)')
       .eq('game_night_id', night.id)
       .order('joined_at'),
   ]);

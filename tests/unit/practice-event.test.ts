@@ -243,6 +243,45 @@ describe('practice event rules', () => {
     };
     expect((practice.removePlayer(state, 'c', departed, ctx()) as PracticeState).closed).toBe(true);
   });
+  it('leaves phoneless players out of the results, so they get no score entry', () => {
+    const phoneless: Roster = {
+      players: [...roster.players, player('p', { hasDevice: false })],
+      teams: [],
+    };
+    let state = init(phoneless);
+    for (const id of ['a', 'b', 'c']) state = answer(state, id, '4', start, phoneless);
+    const results = practice.results(state, phoneless, ctx());
+    expect(Object.keys(results.players).sort()).toEqual(['a', 'b', 'c']);
+  });
+
+  it('warns before finishing while someone with a phone has not answered anything', () => {
+    let state = answer(init(), 'a', '4');
+    state = practice.reduce(
+      state,
+      { type: 'close', payload: null },
+      host,
+      roster,
+      ctx(),
+    ) as PracticeState;
+    expect(practice.finishWarning?.(state, roster)).toBe('B, C have not answered any question.');
+    state = answer(init(), 'a', '4');
+    state = answer(state, 'b', '4');
+    state = answer(state, 'c', '4');
+    expect(practice.finishWarning?.(state, roster)).toBeNull();
+  });
+
+  it('lets a player who went away answer again when they come back', () => {
+    const away: Roster = {
+      players: roster.players.map((entry) =>
+        entry.participantId === 'c' ? { ...entry, left: true, leftReason: 'away' as const } : entry,
+      ),
+      teams: [],
+    };
+    let state = practice.removePlayer(init(), 'c', away, ctx()) as PracticeState;
+    state = practice.returnPlayer!(state, 'c', roster, ctx()) as PracticeState;
+    state = answer(state, 'c', '4');
+    expect(state.answers[0].c).toBe('4');
+  });
 });
 
 describe('practice event, team form', () => {
@@ -284,6 +323,7 @@ describe('practice event, team form', () => {
     expect(state.closed).toBe(true);
     const results = practiceTeam.results(state, teams, ctx());
     expect(results.teams).toEqual({ t1: 1, t2: 0 });
+    expect(results.teamLabels).toEqual({ t1: '1 of 1', t2: '0 of 1' });
     expect(results.players).toEqual({
       a: { points: 1, possible: 1 },
       b: { points: 1, possible: 1 },

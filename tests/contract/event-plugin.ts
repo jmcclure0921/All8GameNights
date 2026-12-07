@@ -214,7 +214,7 @@ export function describeEventPluginContract(plugin: EventPlugin, fixture: Contra
       }
     });
 
-    it('produces complete, whole-number results once played', async () => {
+    it('produces whole-number results for roster players once played', async () => {
       try {
         plugin.results(await initial(), roster, ctx());
       } catch (error) {
@@ -222,10 +222,13 @@ export function describeEventPluginContract(plugin: EventPlugin, fixture: Contra
       }
       const results = plugin.results(await played(), roster, ctx());
       expectSerializable(results);
-      for (const player of roster.players) {
-        const entry = results.players[player.participantId];
-        expect(entry, `results for ${player.participantId}`).toBeDefined();
-        expect(Number.isInteger(entry.points)).toBe(true);
+      // A player may be left out (no score entry), but every entry is a roster player's.
+      const rosterIds = new Set(roster.players.map((player) => player.participantId));
+      for (const id of Object.keys(results.players)) {
+        expect(rosterIds.has(id), `results for ${id}, who is not on the roster`).toBe(true);
+      }
+      for (const [id, entry] of Object.entries(results.players)) {
+        expect(Number.isInteger(entry.points), `points for ${id}`).toBe(true);
         if (entry.possible !== null) {
           expect(Number.isInteger(entry.possible)).toBe(true);
           expect(entry.possible).toBeGreaterThanOrEqual(0);
@@ -238,6 +241,35 @@ export function describeEventPluginContract(plugin: EventPlugin, fixture: Contra
       }
       if ((plugin.ties ?? 'self') === 'self') expect(results.unresolved ?? []).toEqual([]);
       if (plugin.usedItemIds) expect(Array.isArray(plugin.usedItemIds(await played()))).toBe(true);
+      for (const [teamId, label] of Object.entries(results.teamLabels ?? {})) {
+        expect(
+          roster.teams.some((team) => team.id === teamId),
+          `label for ${teamId}`,
+        ).toBe(true);
+        expect(typeof label).toBe('string');
+      }
+    });
+
+    it('gives a finish warning only as text or null, and lets a player return', async () => {
+      const state = await played();
+      if (plugin.finishWarning) {
+        const warning = plugin.finishWarning(state, roster);
+        expect(warning === null || (typeof warning === 'string' && warning.length > 0)).toBe(true);
+      }
+      if (plugin.returnPlayer) {
+        const leaver = roster.players[0].participantId;
+        const left = {
+          ...roster,
+          players: roster.players.map((player) =>
+            player.participantId === leaver
+              ? { ...player, left: true, leftReason: 'away' as const }
+              : player,
+          ),
+        };
+        const after = plugin.removePlayer(state, leaver, left, ctx());
+        const returned = plugin.returnPlayer(after, leaver, roster, ctx());
+        expectSerializable(returned);
+      }
     });
   });
 }

@@ -64,6 +64,41 @@ export interface ApiRequestOptions {
   playerToken?: string | null;
   /** Attach the stored library session token. */
   library?: boolean;
+  /**
+   * The request may be sent again if the server was cut off before answering (the Edge
+   * Functions retire workers at their time limits, failing requests still in flight). Reads
+   * always may; a write only when repeating it is harmless, e.g. it carries an idempotency key.
+   */
+  retryWhenCut?: boolean;
+}
+
+const CUT_OFF_RETRIES = 2;
+const CUT_OFF_DELAY_MS = 300;
+
+/** No usable answer: the connection failed, or a server error came back without a JSON body. */
+class CutOff extends Error {}
+
+async function fetchJson(
+  url: string,
+  init: RequestInit,
+): Promise<{ response: Response; result: unknown }> {
+  let response: Response;
+  try {
+    response = await fetch(url, init);
+  } catch {
+    throw new CutOff('The connection failed.');
+  }
+  const text = await response.text().catch(() => '');
+  try {
+    return { response, result: JSON.parse(text) as unknown };
+  } catch {
+    if (response.status >= 500) throw new CutOff('The server stopped before answering.');
+    throw new ApiRequestError(
+      'The server returned an unreadable response.',
+      'INVALID_RESPONSE',
+      response.status,
+    );
+  }
 }
 
 function discard(credential: RejectedCredential, tournamentCode: string | null) {
@@ -107,21 +142,32 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     if (libraryToken) headers.set('X-Library-Token', libraryToken);
   }
 
-  const sentAt = Date.now();
-  const response = await fetch(`${url}/functions/v1/${path}`, {
-    method: options.method ?? 'GET',
-    headers,
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
-  });
+  const method = options.method ?? 'GET';
+  const retries = method === 'GET' || options.retryWhenCut ? CUT_OFF_RETRIES : 0;
+  let sentAt = Date.now();
+  let answer: { response: Response; result: unknown } | null = null;
+  for (let attempt = 0; answer === null; attempt += 1) {
+    sentAt = Date.now();
+    try {
+      answer = await fetchJson(`${url}/functions/v1/${path}`, {
+        method,
+        headers,
+        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      });
+    } catch (cause) {
+      if (!(cause instanceof CutOff)) throw cause;
+      if (attempt >= retries) {
+        throw new ApiRequestError(
+          'Could not reach the server. Check the Wi-Fi and try again.',
+          'NETWORK_ERROR',
+          0,
+        );
+      }
+      await new Promise((resolve) => setTimeout(resolve, CUT_OFF_DELAY_MS * (attempt + 1)));
+    }
+  }
   const receivedAt = Date.now();
-
-  const result: unknown = await response.json().catch(() => {
-    throw new ApiRequestError(
-      'The server returned an unreadable response.',
-      'INVALID_RESPONSE',
-      response.status,
-    );
-  });
+  const { response, result } = answer;
 
   const serverNow = readServerNow(result);
   if (serverNow) serverClock.update({ serverNow, sentAt, receivedAt });

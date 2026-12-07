@@ -305,7 +305,19 @@ export async function tick(request: Request, spectatorCode: string, eventId: str
 export async function finishEventRoute(request: Request, spectatorCode: string, eventId: string) {
   requireEventId(eventId);
   const { night, viewer } = await resolveForEvent(request, spectatorCode);
-  const outcome = await transaction((tx) => finishEvent(tx, night.id, eventId, viewer));
+  // The body is optional: `{ "confirm": true }` finishes despite the event type's warning.
+  const text = await request.text();
+  let confirm = false;
+  if (text.trim()) {
+    let body: unknown;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      throw new HttpError(400, 'VALIDATION_ERROR', 'A valid JSON request body is required.');
+    }
+    confirm = (body as { confirm?: unknown } | null)?.confirm === true;
+  }
+  const outcome = await transaction((tx) => finishEvent(tx, night.id, eventId, viewer, confirm));
   return jsonResponse({ status: 'finished', ...outcome });
 }
 
@@ -325,7 +337,7 @@ export async function eventView(request: Request, spectatorCode: string, eventId
     client.from('events').select('*').eq('id', eventId).eq('game_night_id', night.id).maybeSingle(),
     client
       .from('event_players')
-      .select('*, participants(display_name, player_token_hash)')
+      .select('*, participants(display_name, player_token_hash, removed_at)')
       .eq('event_id', eventId)
       .order('joined_at'),
   ]);

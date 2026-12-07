@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { FallbackCard } from '../../events/FallbackCard';
 import { clientEventPlugin } from '../../events/registry';
 import type { EventViewer } from '../../events/types';
+import { ApiRequestError } from '../../lib/api-client';
 import { serverClock } from '../../lib/server-clock';
 import { eventApi } from './event-api';
 import type { EventSummary, Participant } from './types';
@@ -88,7 +89,18 @@ export function EventHost({
     if (!window.confirm(question)) return;
     setBusy(true);
     try {
-      await (kind === 'finish' ? eventApi.finish(code, event.id) : eventApi.cancel(code, event.id));
+      if (kind === 'cancel') {
+        await eventApi.cancel(code, event.id);
+      } else {
+        try {
+          await eventApi.finish(code, event.id);
+        } catch (cause) {
+          // The event type asks the host to think twice; finishing anyway is their call.
+          if (!(cause instanceof ApiRequestError && cause.code === 'FINISH_WARNING')) throw cause;
+          if (!window.confirm(`${cause.message} Finish anyway?`)) return;
+          await eventApi.finish(code, event.id, true);
+        }
+      }
       await onChanged();
     } catch (cause) {
       onError(cause instanceof Error ? cause.message : 'That did not work.');

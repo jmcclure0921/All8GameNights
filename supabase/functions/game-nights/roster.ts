@@ -87,7 +87,7 @@ async function applyRosterAction(
     if (action === 'away' || action === 'remove') {
       await leaveRunningEvent(tx, gameNightId, participantId);
     } else if (action === 'back' || action === 'restore') {
-      await joinRunningEvent(tx, gameNightId, participantId);
+      await joinRunningEvent(tx, gameNightId, participantId, action === 'back');
     }
     return row;
   });
