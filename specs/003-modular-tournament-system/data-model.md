@@ -85,6 +85,7 @@ At most one `event` entry per `(event_id, participant_id)`. An insert trigger up
 | `type_key`                  | string              | Kept even if the type is later withdrawn                                                        |
 | `title`                     | string              | 1-60 characters                                                                                 |
 | `position`                  | integer             | Order within the tournament                                                                     |
+| `version`                   | integer             | Increases with every accepted change to the event; returned to clients                          |
 | `status`                    | enum                | `pending`, `forming`, `active`, `finished`, `cancelled`                                         |
 | `allow_late_join`           | boolean             | Defaults from the event type                                                                    |
 | `config`                    | JSON                | Options validated by the event type                                                             |
@@ -99,7 +100,7 @@ At most one `event` entry per `(event_id, participant_id)`. An insert trigger up
 | `wake_at`                   | timestamp, nullable | Next moment something is due                                                                    |
 | `started_at`, `finished_at` | timestamp, nullable |                                                                                                 |
 
-**Transitions**: `pending → forming → active → finished`; `pending → active` for individual events and for fixed-team events whose teams exist; `pending`, `forming`, or `active → cancelled`. At most one `forming` or `active` event per tournament (partial unique index). State is read and written only under the event's row lock. Host fields are cleared when the event ends.
+**Transitions**: `pending → forming → active → finished`; `pending → active` for individual events and for fixed-team events whose teams exist; `pending`, `forming`, or `active → cancelled`; `active → tiebreak → finished`; `tiebreak → cancelled`. At most one `forming` or `active` event per tournament (partial unique index). State is written only under the event's row lock. Host fields are cleared when the event ends.
 
 **Implicit roster while pending**: every checked-in player who is not away, removed, excluded, or barred; not without a device when an individual event needs phones; and not the admin's own player when the admin sits out or is hosting an event whose host may not play.
 
@@ -135,7 +136,7 @@ At most one `event` entry per `(event_id, participant_id)`. An insert trigger up
 
 `library_usage`: `item_id`, `event_id`, `game_night_id`, `used_at`. Written when an event finishes or is cancelled. Usage cascades with its tournament, so deleting a practice night also clears the "used" marks it created.
 
-`library_files`: `id`, `type_key`, `kind` (`image`, `audio`, `video`), `mime`, `size`, `sha256`, `storage_path` (random), `created_at`. Referenced from item `data` by id; unreferenced files are removed by a periodic sweep.
+`library_files`: `id`, `type_key`, `kind` (`image`, `audio`, `video`), `mime`, `size`, `sha256`, `storage_path` (random), `created_at`. Unique on `(type_key, sha256)`. Referenced from item `data` as `{ "$file": id }`; unreferenced files are removed when the next file is uploaded for that type.
 
 `library_pins`: `type_key` primary key, `pin_hash`. Managed by the organiser.
 
@@ -143,7 +144,7 @@ At most one `event` entry per `(event_id, participant_id)`. An insert trigger up
 
 ## Tie-breakers
 
-`events` gains `parent_event_id` (nullable; set on a tie-breaker run for another event), `role` (`event` or `tiebreaker`), and `tie` (JSON: reported groups and their outcomes). `events.status` gains `tiebreak` between `active` and `finished`; the one-live-event rule counts a parent in `tiebreak` and its running child as one. Child events are not listed, write no score entries, and are deleted with their parent.
+`events` gains `parent_event_id` (nullable; set on a tie-breaker run for another event), `role` (`event` or `tiebreaker`), and `tie` (JSON: reported groups and their outcomes). `events.status` gains `tiebreak` between `active` and `finished` (and `tiebreak → active` when the host goes back); the one-live-event rule counts a parent in `tiebreak` and its running child as one. Child events are not listed, write no score entries, and are deleted with their parent.
 
 `game_nights` gains `winner_tiebreak` (JSON, nullable): the tied participants and the order reported, or that joint winners were recorded.
 

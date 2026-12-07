@@ -120,7 +120,7 @@ A question can carry one image, sound clip, or video, and its answer can carry a
 2. **Given** the host shows a question with an image, **When** it appears, **Then** the image is on the shared screen and on phones.
 3. **Given** the host shows a question with sound or video, **When** it appears, **Then** nothing plays until the host taps play; it then plays on the shared screen only, and phones say to watch the screen.
 4. **Given** sound or video is playing, **When** the host pauses, replays, or opens buzzers, **Then** each happens independently of the others.
-5. **Given** no shared screen is connected, **When** the host plays sound or video, **Then** it plays on the host's device.
+5. **Given** the host has switched on "Play on my device", **When** the host plays sound or video, **Then** it plays on the host's device.
 6. **Given** an answer has an image, **When** the answer is shown to the room, **Then** the image is shown with it.
 7. **Given** a question has media, **When** any non-host device is inspected before the host shows it, **Then** the file and anything naming it are absent.
 
@@ -231,7 +231,7 @@ The host can step back through rulings on the current question and can adjust an
 - The host wants to rule on a team that is not the answering team: they can select any team in the order.
 - Every team able to buzz has been marked wrong: the question closes as "Nobody got it". Teams with no members present do not hold it open.
 - A team at zero answers wrongly: it stays at zero.
-- A player leaves and their team has others: play continues. A team left with nobody keeps its score and cannot buzz.
+- A player leaves and their team has others: play continues, and a player marked away still sees their team's final-question entry. A team left with nobody keeps its score and cannot buzz.
 - The host changes mid-event: the new host sees answers, wagers, and typed answers; the old host stops seeing them.
 - The host skips the rest of a round: allowed after confirmation; unplayed questions stay unused.
 - The host finishes before the final question: allowed after confirmation; the final question stays unused.
@@ -248,7 +248,7 @@ The host can step back through rulings on the current question and can adjust an
 
 **Library**
 
-- **FR-001**: A question MUST have a category (up to 24 characters), question text (up to 200), an answer (up to 80), and either a level from 1 to 5 or a mark that it is a final question. Final-marked questions are never drawn onto a board.
+- **FR-001**: A question MUST have a category (up to 24 characters), question text (up to 200), an answer (up to 80), and either a difficulty from 1 to 5 or a mark that it is a final question. Final-marked questions are never drawn onto a board. The library MUST show a guide beside the difficulty: 1, most of the room knows it; 2, many will; 3, about half; 4, a few; 5, perhaps one person. Difficulty decides the row a question is drawn for; this document calls that row its level.
 - **FR-002**: A question MAY carry one image, sound clip, or video, and its answer MAY carry one image. Files MUST be uploaded into the library, in formats common browsers play, within the platform's size limits.
 - **FR-003**: The library MUST refuse a question without media whose text matches an existing question without media after ignoring case, spacing, and punctuation, in any category, used or archived. It MUST refuse a media file already attached to another question. Identical text with different media is allowed.
 - **FR-004**: When a question is added, the library MUST list existing questions in the same category with the same answer as a warning that does not block saving.
@@ -292,7 +292,7 @@ The host can step back through rulings on the current question and can adjust an
 
 - **FR-034**: The host MUST be able to undo rulings on the current question one at a time, most recent first, restoring exact scores, until the next square is shown to the room. Once the answer has been shown, undo MUST NOT reopen buzzers.
 - **FR-035**: The host MUST be able to undo a final-question ruling until the next team's reveal begins.
-- **FR-036**: The host MUST be able to adjust any team's score by a positive or negative amount at any time before finish, never below zero, and the adjustment MUST be shown on the shared screen.
+- **FR-036**: The host MUST be able to adjust any team's score by a positive or negative multiple of 100 at any time before finish, never below zero, and the adjustment MUST be shown on the shared screen.
 
 **Wager squares**
 
@@ -320,7 +320,7 @@ The host can step back through rulings on the current question and can adjust an
 - **FR-052**: The host MUST see every board with questions, answers, and wager squares at all times, and during an open question a single screen without scrolling: question, answer, the answering team with the score change either ruling would cause, and one primary control in a fixed place.
 - **FR-053**: Players, spectators, and the shared screen MUST see: the round; the board; the picking team; the open question and its image; the buzz order with team name, buzzing player, answering team, and teams marked wrong; team scores throughout; and after a question closes the answer and what changed.
 - **FR-054**: A player's phone MUST show a buzz button large enough to hit without looking, in three states distinct by word as well as colour (closed, buzz, in), and after a buzz the team's place and who buzzed.
-- **FR-055**: Sound and video MUST play on the shared screen only, controlled by the host, and on the host's device when no shared screen is connected. Phones MUST show the question text and that the media is on the screen.
+- **FR-055**: Sound and video MUST play on the shared screen only, controlled by the host, or on the host's own device when the host switches on "Play on my device". Phones MUST show the question text and that the media is on the screen.
 - **FR-056**: While buzzers are open the shared screen MUST show that on the question itself, without listing names. The platform's "check your phones" banner MUST be used for final-question phone steps, naming teams not yet locked in.
 - **FR-057**: The shared screen MUST play short original tones for the first buzz, a right ruling, and a wrong ruling, and flash on the first buzz. The host MUST be able to mute them.
 - **FR-058**: A phone MUST refresh the game's state when it wakes and at least once a second while a question is open.
@@ -332,9 +332,9 @@ The host can step back through rulings on the current question and can adjust an
 - **FR-061**: The admin MUST be able to set tournament points for first, second, and third place when adding the event; defaults are 150, 100, and 50.
 - **FR-062**: At finish, teams MUST be ranked by score. Every player on a team, including late joiners and those who left, MUST receive the tournament points of the team's place; places below third receive zero. A team that finishes on zero MUST receive zero whatever its place.
 - **FR-063**: Points possible for every player MUST be the first-place points.
-- **FR-064**: Teams level for first, second, or third place MUST be passed to the platform's tie-breaker before points are recorded. If the tie stands, the tied teams MUST each receive that place's points and the following places MUST be skipped accordingly.
+- **FR-064**: Teams level for first, second, or third place MUST be passed to the platform's tie-breaker before points are recorded. If the tie stands, the tied teams MUST each receive that place's points and the following places MUST be skipped accordingly. While a tie is unsettled the host MUST be able to go back to the game.
 - **FR-065**: The event's own team results MUST be the teams' game scores.
-- **FR-066**: After the last reveal or an early finish the shared screen MUST show the winner, then a recap (fastest buzzer, most steals, biggest stake won), before returning to the tournament.
+- **FR-066**: Once the event is finished and any tie is settled, every screen MUST show the winner, then a recap (fastest buzzer, most steals, biggest stake won), before returning to the tournament.
 
 ## Platform Capabilities This Event Relies On
 

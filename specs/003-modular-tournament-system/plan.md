@@ -95,7 +95,8 @@ supabase/
 └── migrations/                  # 006 onwards, one per increment
 
 tests/
-├── fixtures/events/practice/ # the practice event (server and client halves)
+├── fixtures/events/practice/ # the practice event's client half (server half is in supabase/functions/_shared/events/_practice/)
+├── contract/                 # reusable event plugin contract suite
 ├── unit/
 ├── integration/
 └── e2e/

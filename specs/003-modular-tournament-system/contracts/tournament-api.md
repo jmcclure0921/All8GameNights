@@ -23,7 +23,7 @@ Display mode sends no credentials.
 - `POST /game-nights/{code}/admin/claim` with `{ "adminPin", "adminTokenHash" }` registers this device as an admin device. `403 WRONG_PIN`; `429 RATE_LIMITED` after 5 wrong attempts per device per 5 minutes or 30 per tournament per 15 minutes.
 - `POST /game-nights/{code}/admin/pin` (admin) changes the PIN.
 - `POST /game-nights/{code}/start` (admin): `setup → active`.
-- `POST /game-nights/{code}/complete` (admin) with optional `{ "ties": "joint" | "tiebreak", "typeKey"? }`. When players are level on the top score and `ties` is absent it returns `409 TIE_UNDECIDED` with the tied players; `"tiebreak"` starts a tie-breaker among them and the tournament completes when it reports. `409 EVENT_ACTIVE` while an event is forming or running.
+- `POST /game-nights/{code}/complete` (admin) with optional `{ "ties": "joint" | "tiebreak" }`. When players are level on the top score and `ties` is absent it returns `409 TIE_UNDECIDED` with the tied players; `"tiebreak"` starts the `host-decides` tie-breaker among them, hosted by the admin, and the tournament completes when it reports. `409 EVENT_ACTIVE` while an event is forming or running.
 - `POST /game-nights/{code}/reopen` (admin) with `{ "adminPin" }`: `completed → active`.
 - `POST /game-nights/{code}/delete` (admin) with `{ "adminPin" }` deletes the tournament and everything it owns.
 - `POST /game-nights/{code}/wifi` (admin) with `{ "ssid", "password", "security": "WPA|WEP|nopass" }`, or `{ "ssid": null }` to clear.
@@ -143,12 +143,12 @@ Creating, configuring, reordering, duplicating, and deleting events are admin on
 - `POST …/events/{eventId}/tick` (viewer; no body) applies anything due: a passed naming deadline or plugin `wakeAt`. The server decides by its own clock; early or repeated calls change nothing.
 - `POST …/events/{eventId}/finish` (host): writes one score entry per event player with points and possible, stores team results and library usage, sets `finished`. `409 EVENT_NOT_READY`.
 - `POST …/events/{eventId}/cancel` (host): no scores; library items the event reports as used are still recorded; a team set that has not reached `ready` is deleted.
-- `POST …/events/{eventId}/corrections` (admin) on a finished event while the tournament is active, with `{ "participantId" | "teamId", "delta", "reason"? }`. A team correction adds `delta` to each member who played and to the team's result.
+- `POST …/events/{eventId}/corrections` (admin) on a finished event while the tournament is active, with `{ "participantId" | "teamId", "delta", "reason"? }`. A team correction adds `delta` to each member who played; the event's own team result is not changed.
 
 ### Ties
 
 - When `finish` meets an unresolved tie the event's status becomes `tiebreak` and its snapshot carries `"tie": { "groups": [{ "place": 1, "ids": ["uuid"] }], "available": [{ "key": "host-decides", "name": "..." }], "running": "eventId|null" }`. No scores are written yet.
-- `POST …/events/{eventId}/tiebreak` (host) with `{ "group": 0, "typeKey": "host-decides" }` starts a tie-breaker for that group as a child event, played through the ordinary action, tick, and view endpoints; or `{ "group": 0, "stand": true }` lets it stand. When every group is settled the event finishes and scores are written.
+- `POST …/events/{eventId}/tiebreak` (host) with `{ "group": 0, "typeKey": "host-decides" }` starts a tie-breaker for that group as a child event, played through the ordinary action, tick, and view endpoints; or `{ "group": 0, "stand": true }` lets it stand. A tie-breaker that leaves some entrants level produces a new group for just those. `POST …/events/{eventId}/tiebreak/back` (host) returns the event to `active` exactly as it was, while no group has been settled. When every group is settled the event finishes and scores are written.
 
 ### Hosts
 
@@ -188,20 +188,21 @@ At stage `draft` only the host receives `teams`. `myTeam` goes only to members; 
 
 ## Library area
 
-- `POST /library/session` with `{ "pin", "tokenHash" }` → `{ scope: "*" | "<typeKey>", expiresAt }`. The organiser PIN gives `*`; an event type's PIN gives that type. Attempt-limited like the admin PIN.
+- `POST /library/session` with `{ "pin", "tokenHash", "typeKey"? }` (`typeKey` present means the PIN is that type's; absent means the organiser PIN) → `{ scope: "*" | "<typeKey>", expiresAt }`. The organiser PIN gives `*`; an event type's PIN gives that type. Attempt-limited like the admin PIN.
 - `GET /library/types` (library) lists event types in scope, including withdrawn ones that still have items.
 - `GET /library/{typeKey}/items` (library) → items with `{ id, data, label, archived, usage: [{ gameNightId, date }] }`.
 - `POST /library/{typeKey}/items`, `POST /library/{typeKey}/items/{id}`, `POST …/items/{id}/archive` (library). Items are validated by the event type against its existing items (`409 ITEM_REFUSED` with its reason); an item that has been used is archived, not deleted.
 - `POST /library/{typeKey}/pin` with `{ "organiserPin", "pin" | null }` sets or clears that type's PIN.
 
 - `POST /library/{typeKey}/import` (library) with `{ "lines": ["..."], "dryRun": true }` → per line `{ status: "new" | "refused" | "invalid", reason?, item? }`. With `dryRun: false` only lines sent are saved, each validated again. `400 IMPORT_NOT_SUPPORTED`.
-- `POST /library/{typeKey}/files` (library; multipart) → `{ fileId, kind: "image|audio|video", size, sha256 }`. `413 FILE_TOO_LARGE`, `415 UNSUPPORTED_MEDIA`. Files are stored under random names.
-- `GET /files/{fileId}?t={ticket}` returns the file. Tickets are short-lived and issued only inside a library response or an event view that references the file for that caller.
+- `POST /library/{typeKey}/files` (library) with `{ "name", "size", "mime", "sha256" }` → `{ fileId, uploadUrl | null }`. An identical file already stored for this type returns its `fileId` and no upload URL. Otherwise the client uploads directly to `uploadUrl`. `413 FILE_TOO_LARGE`, `415 UNSUPPORTED_MEDIA`. Files live in a private bucket under random names; files no item refers to are removed when the next upload for that type is made.
+- `POST /library/{typeKey}/items/batch` (library) with `{ "changes": [{ "id", "data" }] }` validates and saves all or none, one type at a time.
+- Files are fetched by signed storage address valid for several hours, issued only inside a library response or an event view that references the file for that caller, and returned as a path the client resolves against the address it already uses for the API.
 
 ## Profiles
 
 - `POST /profiles/{id}/rename` (any tournament admin) with `{ "code", "displayName" }`.
-- `POST /profiles/{id}/delete` (any tournament admin): only when the profile has no participation. `409 PROFILE_HAS_HISTORY`.
+- `POST /profiles/{id}/delete` (any tournament admin) with `{ "code" }`: only when the profile has no participation. `409 PROFILE_HAS_HISTORY`.
 - `POST /profiles/{id}/anonymise` with `{ "organiserPin" }`.
 
 ## Hall of Fame
@@ -260,4 +261,4 @@ They return `404`. The bundled frontend is the only consumer and changes in the 
 
 ## Realtime
 
-Channel `game-night:{shareCodeHash}`, event `state_changed`, sent only by the server. Payload is `{ "scope": "all" }` or `{ "scope": "event", "eventId": "uuid", "version": 12, "live": {} }`. `live` is present only when the event type provides public broadcast data; it never contains host-only or private state. Clients apply `live` at once when its `version` is newer than what they hold, and still refetch that event's view; they refetch the snapshot for `all` and on reconnect.
+Channel `game-night:{shareCodeHash}`, event `state_changed`, sent only by the server; the channel MUST NOT accept messages from clients (a private channel with a read-only policy, or an equivalent confirmed when built). Payload is `{ "scope": "all" }` or `{ "scope": "event", "eventId": "uuid", "version": 12, "live": {} }`. `live` is present only when the event type provides public broadcast data; it never contains host-only or private state. Clients apply `live` at once when its `version` is newer than what they hold, discard any `live` whose version is ahead of the next view they fetch, and still refetch that event's view; they refetch the snapshot for `all` and on reconnect.
