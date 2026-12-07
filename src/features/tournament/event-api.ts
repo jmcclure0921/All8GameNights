@@ -69,8 +69,9 @@ export const eventApi = {
       { method: 'POST', tournamentCode: code },
     ),
 
-  view: (code: string, eventId: string) =>
+  view: (code: string, eventId: string, anonymous = false) =>
     apiRequest<EventViewResponse>(`game-nights/${code}/events/${eventId}/view`, {
       tournamentCode: code,
+      ...(anonymous ? { adminToken: null, playerToken: null } : {}),
     }),
 };

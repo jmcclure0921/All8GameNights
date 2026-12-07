@@ -15,12 +15,20 @@ function clearCodeFromAddress() {
   window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
 }
 
+/** `?display=1`: the shared screen, read-only and without this device's credentials. */
+function displayFromAddress(search: string) {
+  return new URLSearchParams(search).get('display') === '1';
+}
+
 export function App() {
   const [initialCode] = useState(() => codeFromAddress(window.location.search));
+  const [display] = useState(
+    () => Boolean(initialCode) && displayFromAddress(window.location.search),
+  );
   const [page, setPage] = useState<Page>(initialCode ? 'game' : 'home');
   const [spectatorCode, setSpectatorCode] = useState<string | null>(initialCode);
   const [hostCapability, setHostCapability] = useState<string | null>(() =>
-    initialCode ? credentials.getAdminToken(initialCode) : null,
+    initialCode && !display ? credentials.getAdminToken(initialCode) : null,
   );
 
   // A rejected admin token has been discarded by the API client; drop admin controls too.
@@ -79,6 +87,8 @@ export function App() {
           <GameNightPage
             spectatorCode={spectatorCode}
             hostCapability={hostCapability}
+            display={display}
+            onAdminClaimed={setHostCapability}
             onLeave={() => {
               clearCodeFromAddress();
               setSpectatorCode(null);

@@ -40,7 +40,8 @@ function isEventMessage(payload: unknown): payload is EventMessage {
   );
 }
 
-export function useTournament(spectatorCode: string) {
+/** `display` reads as an anonymous viewer: the shared screen sends no credentials. */
+export function useTournament(spectatorCode: string, display = false) {
   const [gameNight, setGameNight] = useState<GameNight | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -58,13 +59,13 @@ export function useTournament(spectatorCode: string) {
 
   const refresh = useCallback(async () => {
     try {
-      applySnapshot((await loadSnapshot(spectatorCode)).gameNight);
+      applySnapshot((await loadSnapshot(spectatorCode, display)).gameNight);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load the tournament.');
       setLoading(false);
       throw cause;
     }
-  }, [spectatorCode, applySnapshot]);
+  }, [spectatorCode, display, applySnapshot]);
 
   /** Refetches one event's view for this caller and merges it into the snapshot. */
   const refreshEvent = useCallback(
@@ -74,7 +75,7 @@ export function useTournament(spectatorCode: string) {
         await refresh();
         return;
       }
-      const next = await eventApi.view(spectatorCode, eventId);
+      const next = await eventApi.view(spectatorCode, eventId, display);
       if (next.status !== held.status) {
         await refresh();
         return;
@@ -98,7 +99,7 @@ export function useTournament(spectatorCode: string) {
         };
       });
     },
-    [spectatorCode, refresh],
+    [spectatorCode, display, refresh],
   );
 
   useEffect(() => {
@@ -119,7 +120,7 @@ export function useTournament(spectatorCode: string) {
       if (snapshotTimer) return;
       snapshotTimer = setTimeout(() => {
         snapshotTimer = undefined;
-        void loadSnapshot(spectatorCode)
+        void loadSnapshot(spectatorCode, display)
           .then((result) => active && applySnapshot(result.gameNight))
           .catch((cause: unknown) => {
             if (!active) return;
@@ -199,7 +200,7 @@ export function useTournament(spectatorCode: string) {
       document.removeEventListener('visibilitychange', onVisibility);
       if (channel) void supabase.removeChannel(channel);
     };
-  }, [spectatorCode, applySnapshot, refreshEvent]);
+  }, [spectatorCode, display, applySnapshot, refreshEvent]);
 
   // Ask the server to apply a passed wake time for the running event.
   const liveEvent = gameNight?.events.find((event) => event.status === 'active') ?? null;
@@ -243,9 +244,9 @@ export function useTournament(spectatorCode: string) {
  * Loads the snapshot. If the server rejects a credential this device held, the client has
  * already discarded it; load once more as a viewer and surface the explanation.
  */
-async function loadSnapshot(spectatorCode: string) {
+async function loadSnapshot(spectatorCode: string, anonymous: boolean) {
   try {
-    return await gameNightApi.snapshot(spectatorCode);
+    return await gameNightApi.snapshot(spectatorCode, anonymous);
   } catch (cause) {
     if (cause instanceof CredentialRejectedError) {
       return gameNightApi.snapshot(spectatorCode);
