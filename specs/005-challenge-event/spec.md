@@ -34,24 +34,26 @@ Every player is dealt one challenge. When the equipment it needs is free they pl
 10. Time running out is recorded by the server, so it does not depend on the holder's phone.
 11. **New**: shared-screen and spectator views, though the event is fully playable without the shared screen.
 
+12. **New**: challenges can allow several attempts.
+
 Not included in this version: per-challenge point values, pictures or video on challenges, points for opponents, and a second challenge per player within one event.
 
 ## Declarations
 
-| Declaration                            | Value                                                                                                                      |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Name and key                           | Challenges, `challenges`                                                                                                   |
-| Kind                                   | Team                                                                                                                       |
-| Teams                                  | 2 to 8                                                                                                                     |
-| Players                                | 2 or more; no upper limit beyond the platform's                                                                            |
-| Host may play                          | Yes. Whether the host plays follows the platform's sit-out switch. Nothing in this event is hidden.                        |
-| Phones needed by every player          | No. The host can run the clock and record the result for anyone.                                                           |
-| Late join                              | On by default                                                                                                              |
-| Ties                                   | Settles its own. There are no places; teams level on share passed are shown level.                                         |
-| Options (admin, when adding the event) | Points for your own pass (default 100); team bonus (default 100); default time limit (default 60 seconds)                  |
-| Setup (host, before Start; optional)   | Equipment available and how many of each; challenges to leave out; "Use new ones first" (default off)                      |
-| Library                                | Equipment list; challenges with name, instructions, solo or matched and side size, equipment needed, optional time limit   |
-| Timers                                 | One countdown per challenge. Reaching zero is a signal only and rules nothing. A fifteen-second undo after a player's tap. |
+| Declaration                            | Value                                                                                                                                                |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Name and key                           | Challenges, `challenges`                                                                                                                             |
+| Kind                                   | Team                                                                                                                                                 |
+| Teams                                  | 2 to 8                                                                                                                                               |
+| Players                                | 2 or more; no upper limit beyond the platform's                                                                                                      |
+| Host may play                          | Yes. Whether the host plays follows the platform's sit-out switch. Nothing in this event is hidden.                                                  |
+| Phones needed by every player          | No. The host can run the clock and record the result for anyone.                                                                                     |
+| Late join                              | On by default                                                                                                                                        |
+| Ties                                   | Settles its own. There are no places; teams level on share passed are shown level.                                                                   |
+| Options (admin, when adding the event) | Points for your own pass (default 100); team bonus (default 100); default time limit (default 60 seconds)                                            |
+| Setup (host, before Start; optional)   | Equipment available and how many of each; challenges to leave out; "Use new ones first" (default off)                                                |
+| Library                                | Equipment list; challenges with name, instructions, solo or matched and side size, equipment needed, attempts and passes needed, optional time limit |
+| Timers                                 | One countdown per challenge. Reaching zero is a signal only and rules nothing. A fifteen-second undo after a player's tap.                           |
 
 ## User Scenarios & Testing
 
@@ -75,6 +77,26 @@ When the event starts every player is dealt a challenge and has a moment to read
 8. **Given** a player has just tapped Start, Done, or a result, **When** fifteen seconds have not passed, **Then** they can undo it, and an undone Start frees the equipment.
 9. **Given** fifteen seconds have passed, **When** the player looks for undo, **Then** it is gone and only the host can change it.
 10. **Given** challenges that need different equipment or none, **When** their holders start, **Then** their clocks run at the same time.
+
+---
+
+### User Story 10 - Challenges with several attempts (Priority: P2)
+
+A challenge can allow more than one attempt: pass on any one of three tries, pass all three, or win a best-of-three against opponents.
+
+**Independent Test**: Deal a challenge with three attempts needing one pass; fail the first attempt, verify "Attempt 2 of 3" and that the equipment is still held, pass the second, and verify the challenge is recorded as passed.
+
+**Acceptance Scenarios**:
+
+1. **Given** a challenge with several attempts, **When** it is shown, **Then** every screen says how many attempts it has and how many passes are needed, and during play which attempt is under way and how many have been passed.
+2. **Given** an attempt's clock has stopped or run out, **When** the holder records that attempt as passed or failed, **Then** it is counted and, unless the challenge is decided, "Next attempt" is offered.
+3. **Given** the holder starts the next attempt, **When** the clock begins, **Then** it has the full time limit again.
+4. **Given** attempts remain, **When** the holder is between attempts, **Then** the equipment stays theirs and nobody else can take it.
+5. **Given** the passes needed have been reached, **When** the last one is recorded, **Then** the challenge is a pass and ends, with remaining attempts unused.
+6. **Given** the passes needed can no longer be reached, **When** that attempt is recorded, **Then** the challenge is a fail and ends.
+7. **Given** a challenge has been started, **When** the holder chooses to end it as a pass or as a fail at any moment, **Then** any running clock stops, the challenge is recorded that way, and the equipment is freed.
+8. **Given** a matched challenge with several games, **When** each game ends, **Then** the holder and an opponent agree who won that game as for any matched result, an opponent starts each game's clock, and the holder's side passes on reaching the wins needed.
+9. **Given** a matched challenge with several games, **When** the holder ends it early, **Then** ending it as a fail takes effect at once, and ending it as a pass needs an opponent to agree.
 
 ---
 
@@ -256,12 +278,12 @@ Each phone shows its owner what to do next. The shared screen, when it is showin
 
 **Library**
 
-- **FR-001**: A challenge MUST have a name (up to 100 characters), instructions (up to 300), a form (solo, or matched with a side size from 1 to 8), equipment needed (none, one, or several items from the equipment list), and optionally a time limit from 5 seconds to 60 minutes.
+- **FR-001**: A challenge MUST have a name (up to 100 characters), instructions (up to 300), a form (solo, or matched with a side size from 1 to 8), equipment needed (none, one, or several items from the equipment list), a number of attempts from 1 to 9 (default 1), the number of passes needed from 1 to the number of attempts (default 1; for a matched challenge the default is more than half), and optionally a time limit from 5 seconds to 60 minutes.
 - **FR-002**: The library MUST keep an equipment list of named items (up to 40 characters each); items MUST be able to be added, renamed, and removed when no challenge needs them.
 - **FR-003**: The library MUST refuse a challenge whose name matches an existing one ignoring case and spacing, including a retired one.
 - **FR-004**: Challenges MUST be editable at any time, including after being played; edits MUST NOT alter an event already started.
 - **FR-005**: A retired challenge MUST never be dealt, MUST keep its history, and MUST be restorable.
-- **FR-006**: The library MUST accept many challenges pasted one per line with fields separated by a vertical bar (name, form such as "solo" or "2v2", time limit in seconds or minutes:seconds, equipment separated by commas, instructions), with a blank form meaning solo and a blank time meaning the event default, and a preview before saving.
+- **FR-006**: The library MUST accept many challenges pasted one per line with fields separated by a vertical bar (name, form such as "solo" or "2v2", time limit in seconds or minutes:seconds, attempts such as "3" or "2 of 3", equipment separated by commas, instructions), with a blank form meaning solo and a blank time meaning the event default, and a preview before saving.
 - **FR-007**: The library and setup MUST show when each challenge was last played.
 - **FR-008**: The eight challenges supplied with the existing app MUST be present in the library after the upgrade with their names kept, "Mirror Match" marked as matched one against one and the rest solo, and no equipment set.
 
@@ -329,6 +351,15 @@ Each phone shows its owner what to do next. The shared screen, when it is showin
 - **FR-047**: The event MUST be fully playable using only phones and the host's device. When the shared screen shows the app it MUST show up to six clocks and rotate beyond that, keep clocks awaiting a result in view, and otherwise show team columns of names and statuses with equipment and team shares; it MUST show the platform's "check your phones" banner only during "Last call".
 - **FR-048**: Controls a person may not use MUST NOT be shown to them, and states MUST be distinguishable without relying on colour.
 
+**Several attempts**
+
+- **FR-055**: A challenge with more than one attempt MUST show, on every screen, its attempts and passes needed, the attempt under way, and the passes so far.
+- **FR-056**: Each attempt MUST have its own clock with the full time limit, started and stopped by the same people as for a single attempt, and its own recorded outcome.
+- **FR-057**: The challenge MUST be recorded as a pass when the passes needed are reached and as a fail when they can no longer be reached; otherwise the next attempt MUST be offered.
+- **FR-058**: Equipment MUST stay with the challenge from its first start until its final result.
+- **FR-059**: Once a challenge has been started, the holder MUST be able to end it as a pass or as a fail at any time, by their own judgement, whatever attempts remain. In a matched challenge ending as a pass MUST need an opponent's agreement.
+- **FR-060**: The undo in FR-034 MUST apply to each attempt's Start, Done, and outcome, and to ending early. The time kept with the result MUST be the total across attempts, with each attempt's time shown.
+
 **Results**
 
 - **FR-049**: The admin MUST be able to set the pass points (default 100), the team bonus (default 100), and the default time limit (default 60 seconds) when adding the event.
@@ -364,7 +395,8 @@ All exist in the platform specification; none is new.
 
 - Whether a challenge was passed is the holder's own judgement, made in front of the room; "Time ran out" is shown beside the result as a fact. The host's override settles disputes.
 - A draw in a matched challenge is a fail for the holder.
-- One event gives each player one challenge; a second go is a second event.
+- One event gives each player one challenge, which may have several attempts; a second challenge is a second event.
+- "Pass on any one of three" is three attempts needing one pass; "pass all three" is three needing three; "best of three" in a matched challenge is three games needing two.
 - With one console, challenges that need it happen one after another; ending the event before everyone has played is a normal outcome and marks nobody down.
 - Equipment is claimed by whoever taps Start first; the room sorts out turn-taking.
 - The opponents' team may send whoever it likes.
