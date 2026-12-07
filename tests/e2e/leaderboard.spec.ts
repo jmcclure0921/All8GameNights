@@ -15,6 +15,9 @@ test('a completed tournament appears in the Hall of Fame with its joint winners'
   ];
 
   await admin.page.getByRole('button', { name: /start game night/i }).click();
+  // Wait for the start to land: the admin's screen moves on to the Events tab.
+  await expect(admin.page.getByRole('tab', { name: 'Events', selected: true })).toBeVisible();
+  await admin.page.getByRole('tab', { name: 'Scores' }).click();
   for (const name of [riley, jordan]) {
     await admin.page.getByLabel('Player to adjust').selectOption({ label: name });
     await admin.page.getByLabel(/points to add/i).fill('100');
@@ -22,6 +25,7 @@ test('a completed tournament appears in the Hall of Fame with its joint winners'
     await admin.page.getByRole('button', { name: /apply adjustment/i }).click();
     await expect(admin.page.getByLabel('Reason')).toHaveValue('');
   }
+  await admin.page.getByRole('tab', { name: 'Events' }).click();
   await admin.page.getByRole('button', { name: /end tournament/i }).click();
   await expect(admin.page.getByRole('heading', { name: /final standings/i })).toBeVisible();
 

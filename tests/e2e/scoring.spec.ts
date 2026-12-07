@@ -15,11 +15,15 @@ test('the admin adjusts a score and every screen shows the total and its breakdo
   await expect(phone.getByRole('heading', { name: `You are playing as ${name}` })).toBeVisible();
 
   await admin.page.getByRole('button', { name: /start game night/i }).click();
+  // Wait for the start to land: the admin's screen moves on to the Events tab.
+  await expect(admin.page.getByRole('tab', { name: 'Events', selected: true })).toBeVisible();
+  await admin.page.getByRole('tab', { name: 'Scores' }).click();
   await admin.page.getByLabel('Player to adjust').selectOption({ label: name });
   await admin.page.getByLabel(/points to add/i).fill('40');
   await admin.page.getByLabel('Reason').fill('Best dance move');
   await admin.page.getByRole('button', { name: /apply adjustment/i }).click();
 
+  await phone.getByRole('tab', { name: 'Scores' }).click();
   const standings = phone.getByRole('list', { name: /current standings/i });
   await expect(standings.getByLabel('40 points')).toBeVisible();
   await phone.getByLabel(`Breakdown for ${name}`, { exact: true }).click();

@@ -51,8 +51,10 @@ test('the admin runs a practice event that two phones play', async ({ browser })
   await admin.page.getByRole('button', { name: 'Finish event' }).click();
 
   // Results reach the ledger and every screen.
+  await bea.page.getByRole('tab', { name: 'Scores' }).click();
   const standings = bea.page.getByRole('list', { name: /current standings/i });
   await expect(standings.getByLabel('2 points')).toBeVisible();
+  await bea.page.getByRole('tab', { name: 'Events' }).click();
   await expect(bea.page.getByRole('list', { name: 'Results of Warm-up' })).toContainText(
     `${alexName}: 2 of 2`,
   );

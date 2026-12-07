@@ -170,13 +170,13 @@ export async function openPlayer(
   return device;
 }
 
-/** The shared display. Display mode arrives later; for now it is a viewer. */
+/** The shared display: `?display=1`, read-only and sending no credentials. */
 export async function openDisplay(
   browser: Browser,
   tournament: Pick<ApiTournament, 'code'>,
 ): Promise<Device> {
   const device = await openWithStorage(browser, {});
-  await joinByCode(device.page, tournament.code);
+  await device.page.goto(`/?code=${tournament.code}&display=1`);
   return device;
 }
 
