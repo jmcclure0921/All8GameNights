@@ -6,9 +6,11 @@ export const gameNightApi = {
   create: (request: CreateTournamentRequest) =>
     apiRequest<CreatedGameNightResponse>('game-nights', { method: 'POST', body: request }),
 
-  snapshot: (spectatorCode: string) =>
+  /** `anonymous` sends no admin or player token, as the shared display does. */
+  snapshot: (spectatorCode: string, anonymous = false) =>
     apiRequest<{ gameNight: GameNight }>(`game-nights/${spectatorCode}`, {
       tournamentCode: spectatorCode,
+      ...(anonymous ? { adminToken: null, playerToken: null } : {}),
     }),
 
   start: (spectatorCode: string, hostCapability: string) =>
@@ -25,6 +27,28 @@ export const gameNightApi = {
       tournamentCode: spectatorCode,
       adminToken: hostCapability,
       body: {},
+    }),
+
+  /** Claims admin control on this device; nothing is stored unless the PIN is right. */
+  claimAdmin: (spectatorCode: string, adminPin: string, adminTokenHash: string) =>
+    apiRequest<{ admin: true }>(`game-nights/${spectatorCode}/admin/claim`, {
+      method: 'POST',
+      tournamentCode: spectatorCode,
+      body: { adminPin, adminTokenHash },
+    }),
+
+  changeAdminPin: (spectatorCode: string, adminPin: string) =>
+    apiRequest<{ changed: true }>(`game-nights/${spectatorCode}/admin/pin`, {
+      method: 'POST',
+      tournamentCode: spectatorCode,
+      body: { adminPin },
+    }),
+
+  setAdminSitOut: (spectatorCode: string, sitOut: boolean) =>
+    apiRequest<{ sitOut: boolean }>(`game-nights/${spectatorCode}/admin/sit-out`, {
+      method: 'POST',
+      tournamentCode: spectatorCode,
+      body: { sitOut },
     }),
 
   leaderboard: () => apiRequest<{ entries: LeaderboardEntry[] }>('leaderboard'),
