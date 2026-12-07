@@ -32,7 +32,7 @@
 - [ ] T008 [P] Implement the rejected-action log writer (no names, no secrets) in `supabase/functions/_shared/errors.ts`.
 - [ ] T009 [P] Implement device identity, token generation, and bundled SHA-256 hashing in `src/lib/device.ts` and `src/lib/sha256.ts`, with unit tests in `tests/unit/device.test.ts`.
 - [ ] T010 [P] Implement the server-aligned clock from `serverNow` in `src/lib/server-clock.ts` with unit tests in `tests/unit/server-clock.test.ts`.
-- [ ] T011 Update `src/lib/api.ts` to send device, admin, player, and library headers, and to discard a rejected credential with an explanation.
+- [ ] T011 Update `src/lib/api-client.ts` to send device, admin, player, and library headers, and to discard a rejected credential with an explanation.
 - [ ] T012 Change tournament creation in `supabase/functions/game-nights/` and `src/features/tournament/CreateTournament.tsx` to require the organiser PIN and take an admin PIN, team mode, and team-name mode; warn when the app is opened as `localhost`.
 - [ ] T013 [P] Add integration coverage for the migration backfill, credential resolution, and creation rules in `tests/integration/foundations.test.ts`.
 
@@ -76,15 +76,15 @@
 **Independent test**: With the test flag on, an admin adds, starts, plays, and finishes a practice event and points reach the scoreboard; with it off, no event types are offered.
 
 - [ ] T027 [US2] Create `supabase/migrations/009_events.sql` with `events`, `event_players`, lifecycle constraints (one forming or active event per tournament), and the finish function writing entries with `possible`.
-- [ ] T028 [US2] Define the server plugin contract in `supabase/functions/_shared/events/types.ts` and the empty registry in `supabase/functions/_shared/events/registry.ts`, loading test fixtures only under the test flag.
+- [ ] T028 [US2] Define the server plugin contract in `supabase/functions/_shared/events/types.ts` and the registry in `supabase/functions/_shared/events/registry.ts` (holding only `host-decides` once Phase 14 adds it), loading test fixtures only under the test flag.
 - [ ] T029 [US2] Implement the direct database connection and per-event row lock in `supabase/functions/_shared/db.ts`.
 - [ ] T030 [US2] Implement the engine in `supabase/functions/_shared/events/engine.ts`: start checks, strict arrival-order actions with idempotency keys, `tick` and `wakeAt`, per-role projection, add and remove player, finish, and cancel (recording used library items on both).
 - [ ] T031 [US2] Implement event endpoints (create, update, duplicate, delete, excluded, start, players, actions, tick, view, finish, cancel) in `supabase/functions/game-nights/events.ts`, with late join automatic for individual events.
-- [ ] T032 [US2] Change realtime to server-only sends with a scope hint, and refetch the snapshot or one event's view accordingly in `src/features/tournament/useTournament.ts`.
+- [ ] T032 [US2] Change realtime to server-only sends with a scope hint, and refetch the snapshot or one event's view accordingly in `src/features/tournament/useTournament.ts` (renamed from `useLiveGameNight.ts`).
 - [ ] T033 [P] [US2] Define the client plugin contract, empty registry, and fallback card in `src/events/`.
 - [ ] T034 [P] [US2] Build the practice event's server and client halves in `tests/fixtures/events/practice/` in individual and team forms, with unit tests of its rules in `tests/unit/practice-event.test.ts`.
 - [ ] T035 [US2] Build the admin event list (add, configure, reorder, duplicate, delete, pre-start roster with reasons, start, finish, cancel with confirmations) in `src/features/tournament/EventList.tsx` and the event host shell in `src/features/tournament/EventHost.tsx`.
-- [ ] T036 [US2] Remove the timed challenge, free-form teams, and old score screens, their handlers, and their tests; retire the tables per data-model.md in `supabase/migrations/009_events.sql`.
+- [ ] T036 [US2] Remove the timed challenge, free-form teams, and old score screens, their handlers, and their tests; stop reading and writing their tables, which stay in place per data-model.md, in `supabase/migrations/009_events.sql`.
 - [ ] T037 [US2] Add integration tests for lifecycle, limits, thirty simultaneous actions applied exactly once, deadline application within two seconds, projection secrecy, mid-event leavers, and late join in `tests/integration/engine.test.ts`.
 - [ ] T038 [US2] Add an end-to-end practice event flow across admin and two phones in `tests/e2e/event.spec.ts`.
 
@@ -109,7 +109,7 @@
 **Independent test**: A second device gains admin control by PIN; a player sees events, history, scoreboard, the active event, and their team; the admin plays an event by default.
 
 - [ ] T042 [US5] Implement admin PIN claim, PIN change, and sit-out in `supabase/functions/game-nights/admin.ts` with attempt limits, and the claim screen in `src/features/tournament/AdminClaim.tsx`.
-- [ ] T043 [US5] Check the admin in as a player at creation and include them in events by default, in `supabase/functions/game-nights/` and `src/features/tournament/`.
+- [ ] T043 [US5] When an admin device checks in, record that player as the admin's player, and include them in events by default, in `supabase/functions/game-nights/` and `src/features/tournament/`.
 - [ ] T044 [US4] Build the tab layout and view selection by role, event membership, and display mode in `src/app/`.
 - [ ] T045 [P] [US4] Build the player home (event list, history, scoreboard, active event, my team, away switch) in `src/features/tournament/PlayerHome.tsx`.
 - [ ] T046 [P] [US4] Build the phone spectator shell in `src/features/tournament/SpectatorHome.tsx`.

@@ -24,7 +24,7 @@
 
 ### Decision: Profiles are picked, not authenticated
 
-**Rationale**: The user chose self-registration with a profile picker. Stakes are low and the group is small. Safeguards: a profile can hold one active check-in per tournament (database uniqueness), the admin can release a check-in, and check-in and search are rate-limited per IP.
+**Rationale**: The user chose self-registration with a profile picker. Stakes are low and the group is small. Safeguards: a profile can hold one active check-in per tournament (database uniqueness), the admin can release a check-in, and check-in and search are rate-limited per device and per tournament.
 
 **Alternatives considered**: Profile PINs or magic links were rejected as out of proportion; they can be added later without changing the model.
 
@@ -58,7 +58,7 @@
 
 ### Decision: One generic event table with versioned JSON state
 
-**Rationale**: FR-024 requires that a new event type needs no change outside itself. Storing each event's state as JSON owned by its plugin means no migrations or routes per event type.
+**Rationale**: FR-030 requires that a new event type needs no change outside itself. Storing each event's state as JSON owned by its plugin means no migrations or routes per event type.
 
 **Alternatives considered**: Typed tables per event (as challenges have today) give stronger constraints but make every new event a cross-cutting change.
 
@@ -70,7 +70,7 @@
 
 ### Decision: Client-triggered, server-verified wake-ups instead of a scheduler
 
-**Rationale**: Naming votes and event timers must end by themselves (FR-063), but the project has no background worker. Publishing the next `wakeAt` and letting every connected client call an idempotent `tick` when it passes means the change happens within moments as long as anyone is watching, which is always true during play. The server trusts only its own clock.
+**Rationale**: Naming votes and event timers must end by themselves (FR-029 and FR-061), but the project has no background worker. Publishing the next `wakeAt` and letting every connected client call an idempotent `tick` when it passes means the change happens within moments as long as anyone is watching, which is always true during play. The server trusts only its own clock.
 
 **Alternatives considered**: A database cron job would work without clients but adds an extension and a second code path to operate; it can be added later behind the same `tick` function.
 

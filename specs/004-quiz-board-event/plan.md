@@ -77,7 +77,7 @@ tests/e2e/quiz-board.spec.ts
 - **Phases as a state machine.** `state.phase` is one of `check`, `board`, `question`, `wager`, `roundChange`, `final`, `done`. Each action is valid in named phases only; everything else is `ACTION_NOT_ALLOWED`.
 - **Rulings are a log.** Each ruling on the current question stores the team, the kind, and the exact score delta applied after the zero floor, so undo subtracts the stored delta and never recomputes.
 - **Used means sent.** `usedItemIds` grows when `show` moves a question (or a wager square's question, or the final question) into any non-host projection, not when it is ruled on.
-- **Private preview.** `preview` sets a host-only field; `view` for other roles is unchanged, so nothing is broadcast and no hint is needed beyond the host's own response.
+- **Private preview.** `preview` sets a host-only field; `view` for other roles is unchanged.
 - **Buzzing.** `buzz` is the only hot action. The reducer appends the team if buzzers are open, the team is not already in the order, and it has not been marked wrong; otherwise it returns the state unchanged, and the engine sends no update for an unchanged state. `broadcast` carries phase, question stage, buzz order, answering team, wrong teams, scores, and picking team.
 - **Early presses stay on the phone.** The client knows buzzers are closed from `live`; it shows "Too early", disables the button for 500 ms, and sends nothing. A buzz that reaches the server while closed is simply ignored.
 - **Phones waking.** `useWake` calls `refresh()` on `visibilitychange` and every second while a question is open.

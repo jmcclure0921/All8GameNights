@@ -85,6 +85,7 @@ At most one `event` entry per `(event_id, participant_id)`. An insert trigger up
 | `type_key`                  | string              | Kept even if the type is later withdrawn                                                        |
 | `title`                     | string              | 1-60 characters                                                                                 |
 | `position`                  | integer             | Order within the tournament                                                                     |
+| `version`                   | integer             | Increases with every accepted change to the event; returned to clients                          |
 | `status`                    | enum                | `pending`, `forming`, `active`, `finished`, `cancelled`                                         |
 | `allow_late_join`           | boolean             | Defaults from the event type                                                                    |
 | `config`                    | JSON                | Options validated by the event type                                                             |
@@ -99,7 +100,7 @@ At most one `event` entry per `(event_id, participant_id)`. An insert trigger up
 | `wake_at`                   | timestamp, nullable | Next moment something is due                                                                    |
 | `started_at`, `finished_at` | timestamp, nullable |                                                                                                 |
 
-**Transitions**: `pending → forming → active → finished`; `pending → active` for individual events and for fixed-team events whose teams exist; `pending`, `forming`, or `active → cancelled`. At most one `forming` or `active` event per tournament (partial unique index). State is read and written only under the event's row lock. Host fields are cleared when the event ends.
+**Transitions**: `pending → forming → active → finished`; `pending → active` for individual events and for fixed-team events whose teams exist; `pending`, `forming`, or `active → cancelled`; `active → tiebreak → finished`; `tiebreak → cancelled`. At most one `forming` or `active` event per tournament (partial unique index). State is written only under the event's row lock. Host fields are cleared when the event ends.
 
 **Implicit roster while pending**: every checked-in player who is not away, removed, excluded, or barred; not without a device when an individual event needs phones; and not the admin's own player when the admin sits out or is hosting an event whose host may not play.
 

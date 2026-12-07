@@ -96,6 +96,7 @@ supabase/
 
 tests/
 ├── fixtures/events/practice/ # the practice event (server and client halves)
+├── contract/                 # reusable event plugin contract suite
 ├── unit/
 ├── integration/
 └── e2e/

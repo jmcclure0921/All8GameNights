@@ -201,7 +201,7 @@ At stage `draft` only the host receives `teams`. `myTeam` goes only to members; 
 ## Profiles
 
 - `POST /profiles/{id}/rename` (any tournament admin) with `{ "code", "displayName" }`.
-- `POST /profiles/{id}/delete` (any tournament admin): only when the profile has no participation. `409 PROFILE_HAS_HISTORY`.
+- `POST /profiles/{id}/delete` (any tournament admin) with `{ "code" }`: only when the profile has no participation. `409 PROFILE_HAS_HISTORY`.
 - `POST /profiles/{id}/anonymise` with `{ "organiserPin" }`.
 
 ## Hall of Fame
