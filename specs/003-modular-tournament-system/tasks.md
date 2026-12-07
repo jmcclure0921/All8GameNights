@@ -15,9 +15,9 @@
 
 **Purpose**: Dependencies and scaffolding every later phase builds on.
 
-- [ ] T001 Add the QR rendering dependency and a small bundled SHA-256 implementation to `package.json` after confirming maintenance status, license, and current API; record both choices in `specs/003-modular-tournament-system/research.md`.
-- [ ] T002 Rename `src/features/game-night/` to `src/features/tournament/` and update imports in `src/app/App.tsx`, `src/features/history/`, and `tests/`, with no behavior change.
-- [ ] T003 [P] Add the organiser PIN and test-flag settings to `.env.example`, `supabase/config.toml`, and `README.md`, including the LAN address requirement.
+- [x] T001 Add the QR rendering dependency and a small bundled SHA-256 implementation to `package.json` after confirming maintenance status, license, and current API; record both choices in `specs/003-modular-tournament-system/research.md`.
+- [x] T002 Rename `src/features/game-night/` to `src/features/tournament/` and update imports in `src/app/App.tsx`, `src/features/history/`, and `tests/`, with no behavior change.
+- [x] T003 [P] Add the organiser PIN and test-flag settings to `.env.example`, `supabase/config.toml`, and `README.md`, including the LAN address requirement.
 - [ ] T004 [P] Replace the mocked end-to-end backend with a real-stack harness in `tests/e2e/harness.ts` (local Supabase reset, several browser contexts, helpers for admin, player, display) and extend `tests/integration/helpers.ts` with token, check-in, event, and ledger helpers.
 
 ---
@@ -26,15 +26,15 @@
 
 **Purpose**: Schema, credentials, and device plumbing required by every story (increment 1).
 
-- [ ] T005 Create `supabase/migrations/006_foundations.sql` per data-model.md: `site_settings`, `profiles`, new `game_nights` columns, `admin_devices`, `participants` extensions, `rejected_actions`, constraints, grants, and the profile backfill for existing participants.
-- [ ] T006 Implement credential resolution in `supabase/functions/_shared/auth.ts` for organiser PIN, library session, admin device, event host, player, and viewer; invalid credentials return `401` and are never downgraded.
-- [ ] T007 [P] Implement per-device and per-tournament rate limiting keyed on `X-Device-Id` in `supabase/functions/_shared/rate-limit.ts`, keeping the per-IP invalid-code throttle.
-- [ ] T008 [P] Implement the rejected-action log writer (no names, no secrets) in `supabase/functions/_shared/errors.ts`.
-- [ ] T009 [P] Implement device identity, token generation, and bundled SHA-256 hashing in `src/lib/device.ts` and `src/lib/sha256.ts`, with unit tests in `tests/unit/device.test.ts`.
-- [ ] T010 [P] Implement the server-aligned clock from `serverNow` in `src/lib/server-clock.ts` with unit tests in `tests/unit/server-clock.test.ts`.
-- [ ] T011 Update `src/lib/api.ts` to send device, admin, player, and library headers, and to discard a rejected credential with an explanation.
-- [ ] T012 Change tournament creation in `supabase/functions/game-nights/` and `src/features/tournament/CreateTournament.tsx` to require the organiser PIN and take an admin PIN, team mode, and team-name mode; warn when the app is opened as `localhost`.
-- [ ] T013 [P] Add integration coverage for the migration backfill, credential resolution, and creation rules in `tests/integration/foundations.test.ts`.
+- [x] T005 Create `supabase/migrations/006_foundations.sql` per data-model.md: `site_settings`, `profiles`, new `game_nights` columns, `admin_devices`, `participants` extensions, `rejected_actions`, constraints, grants, and the profile backfill for existing participants.
+- [x] T006 Implement credential resolution in `supabase/functions/_shared/auth.ts` for organiser PIN, library session, admin device, event host, player, and viewer; invalid credentials return `401` and are never downgraded.
+- [x] T007 [P] Implement per-device and per-tournament rate limiting keyed on `X-Device-Id` in `supabase/functions/_shared/rate-limit.ts`, keeping the per-IP invalid-code throttle.
+- [x] T008 [P] Implement the rejected-action log writer (no names, no secrets) in `supabase/functions/_shared/errors.ts`.
+- [x] T009 [P] Implement device identity, token generation, and bundled SHA-256 hashing in `src/lib/device.ts` and `src/lib/sha256.ts`, with unit tests in `tests/unit/device.test.ts`.
+- [x] T010 [P] Implement the server-aligned clock from `serverNow` in `src/lib/server-clock.ts` with unit tests in `tests/unit/server-clock.test.ts`.
+- [x] T011 Update `src/lib/api.ts` to send device, admin, player, and library headers, and to discard a rejected credential with an explanation.
+- [x] T012 Change tournament creation in `supabase/functions/game-nights/` and `src/features/tournament/CreateTournament.tsx` to require the organiser PIN and take an admin PIN, team mode, and team-name mode; warn when the app is opened as `localhost`.
+- [x] T013 [P] Add integration coverage for the migration backfill, credential resolution, and creation rules in `tests/integration/foundations.test.ts`.
 
 ---
 
