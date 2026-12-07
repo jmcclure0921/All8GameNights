@@ -109,12 +109,12 @@
 
 **Independent test**: A second device gains admin control by PIN; a player sees events, history, scoreboard, the active event, and their team; the admin plays an event by default.
 
-- [ ] T042 [US5] Implement admin PIN claim, PIN change, and sit-out in `supabase/functions/game-nights/admin.ts` with attempt limits, and the claim screen in `src/features/tournament/AdminClaim.tsx`.
-- [ ] T043 [US5] When an admin device checks in, record that player as the admin's player, and include them in events by default, in `supabase/functions/game-nights/` and `src/features/tournament/`.
-- [ ] T044 [US4] Build the tab layout and view selection by role, event membership, and display mode in `src/app/`.
-- [ ] T045 [P] [US4] Build the player home (event list, history, scoreboard, active event, my team, away switch) in `src/features/tournament/PlayerHome.tsx`.
-- [ ] T046 [P] [US4] Build the phone spectator shell in `src/features/tournament/SpectatorHome.tsx`.
-- [ ] T047 Add integration tests for PIN limits and admin-as-player rules in `tests/integration/admin.test.ts` and an end-to-end role-screen flow in `tests/e2e/roles.spec.ts`.
+- [x] T042 [US5] Implement admin PIN claim, PIN change, and sit-out in `supabase/functions/game-nights/admin.ts` with attempt limits, and the claim screen in `src/features/tournament/AdminClaim.tsx`.
+- [x] T043 [US5] When an admin device checks in, record that player as the admin's player, and include them in events by default, in `supabase/functions/game-nights/` and `src/features/tournament/`.
+- [x] T044 [US4] Build the tab layout and view selection by role, event membership, and display mode in `src/app/`.
+- [x] T045 [P] [US4] Build the player home (event list, history, scoreboard, active event, my team, away switch) in `src/features/tournament/PlayerHome.tsx`.
+- [x] T046 [P] [US4] Build the phone spectator shell in `src/features/tournament/SpectatorHome.tsx`.
+- [x] T047 Add integration tests for PIN limits and admin-as-player rules in `tests/integration/admin.test.ts` and an end-to-end role-screen flow in `tests/e2e/roles.spec.ts`.
 
 ---
 
