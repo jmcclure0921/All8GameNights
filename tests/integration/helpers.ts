@@ -58,7 +58,13 @@ export async function invoke<T>(
       });
       status = response.status;
       text = await response.text();
-      return { status, body: JSON.parse(text) as T, attempts: attempt + 1 };
+      const body = JSON.parse(text) as T;
+      // The serving layer answers `{ code, message }` when the worker had retired; the
+      // functions themselves always answer errors as `{ error }`.
+      if (status >= 500 && (!body || typeof body !== 'object' || !('error' in body))) {
+        throw new Error('The serving layer answered instead of the function.');
+      }
+      return { status, body, attempts: attempt + 1 };
     } catch (cause) {
       const cutOff = status === 0 || status >= 500;
       if (!cutOff || attempt >= retries) {
@@ -179,6 +185,29 @@ export interface Snapshot {
     pending?: { moveRequests: string[]; lateArrivals: string[] };
     events: SnapshotEvent[];
     eventTypes: { key: string; kind: string; name: string }[];
+    fixedTeams: { id: string; teams: { id: string; name: string; memberIds: string[] }[] } | null;
+  };
+}
+
+export interface SnapshotTeamSet {
+  id: string;
+  stage: 'draft' | 'naming' | 'reveal' | 'ready';
+  namingDeadline: string | null;
+  teams: {
+    id: string;
+    name: string | null;
+    placeholder: string;
+    memberIds: string[];
+    lockedIn: string[];
+    eligible: string[];
+    options?: { id: string; name: string; mine: boolean }[];
+  }[];
+  myTeam?: {
+    teamId: string;
+    options?: { id: string; name: string; mine: boolean }[];
+    myRanking?: string[];
+    lockedIn?: boolean;
+    standing?: { leaderOptionId: string | null; rounds: unknown[] };
   };
 }
 
@@ -194,6 +223,8 @@ export interface SnapshotEvent {
   viewerIsHost: boolean;
   wakeAt: string | null;
   players: { participantId: string; teamId: string | null; joinedLate: boolean; left: boolean }[];
+  teams: { id: string; name: string }[];
+  teamSet: SnapshotTeamSet | null;
   view: Record<string, unknown> | null;
   results: {
     players: Record<string, { points: number; possible: number }>;
@@ -290,15 +321,43 @@ export interface PracticeConfig {
   secondsPerQuestion: number;
 }
 
-export function createEvent(
+/**
+ * Creates an event. Creating carries no idempotency key, so after a cut-off the helper
+ * looks for the event before sending the request again: it is created at most once.
+ */
+export async function createEvent(
   code: string,
   adminToken: string,
   body: { typeKey: string; title: string; allowLateJoin?: boolean; config?: unknown },
 ) {
-  return invoke<{ event: { id: string; status: string; position: number } }>(
-    `game-nights/${code}/events`,
-    { method: 'POST', adminToken, body },
-  );
+  type Created = { event: { id: string; status: string; position: number } };
+  const existing = async () =>
+    ((await snapshot(code)).body.gameNight?.events ?? []).filter(
+      (event) => event.title === body.title,
+    );
+  const before = new Set((await existing()).map((event) => event.id));
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await invoke<Created>(`game-nights/${code}/events`, {
+        method: 'POST',
+        adminToken,
+        body,
+      });
+    } catch (cause) {
+      const created = (await existing()).find((event) => !before.has(event.id));
+      if (created) {
+        return {
+          status: 201,
+          body: {
+            event: { id: created.id, status: created.status, position: created.position },
+          } as Created,
+          attempts: attempt + 1,
+        };
+      }
+      if (attempt >= 2) throw cause;
+      console.warn(`POST game-nights/${code}/events was cut off; sending it again.`);
+    }
+  }
 }
 
 /** POST …/events/{eventId}/{route} (or the event itself when route is empty). */
@@ -358,8 +417,12 @@ export function startTournament(code: string, adminToken: string) {
 }
 
 /** A started tournament with `count` players checked in on their own devices. */
-export async function tournamentWithPlayers(count: number, names = 'Player') {
-  const tournament = await createTournament();
+export async function tournamentWithPlayers(
+  count: number,
+  names = 'Player',
+  options: Parameters<typeof createTournament>[0] = {},
+) {
+  const tournament = await createTournament(options);
   const players: CheckedInPlayer[] = [];
   for (let index = 0; index < count; index += 1) {
     players.push(

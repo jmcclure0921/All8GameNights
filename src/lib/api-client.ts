@@ -75,8 +75,16 @@ export interface ApiRequestOptions {
 const CUT_OFF_RETRIES = 2;
 const CUT_OFF_DELAY_MS = 300;
 
-/** No usable answer: the connection failed, or a server error came back without a JSON body. */
+/**
+ * No usable answer: the connection failed, or a server error came back without the
+ * functions' own `{ error }` body (no body, or the serving layer's `{ code, message }` when
+ * the worker had retired before or while handling the request).
+ */
 class CutOff extends Error {}
+
+function fromServingLayer(result: unknown) {
+  return !result || typeof result !== 'object' || !('error' in result);
+}
 
 async function fetchJson(
   url: string,
@@ -89,9 +97,19 @@ async function fetchJson(
     throw new CutOff('The connection failed.');
   }
   const text = await response.text().catch(() => '');
+  let result: unknown;
   try {
-    return { response, result: JSON.parse(text) as unknown };
+    result = JSON.parse(text) as unknown;
   } catch {
+    result = undefined;
+  }
+  if (result !== undefined) {
+    if (response.status >= 500 && fromServingLayer(result)) {
+      throw new CutOff('The server stopped before answering.');
+    }
+    return { response, result };
+  }
+  {
     if (response.status >= 500) throw new CutOff('The server stopped before answering.');
     throw new ApiRequestError(
       'The server returned an unreadable response.',

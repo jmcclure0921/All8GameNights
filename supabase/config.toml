@@ -27,6 +27,12 @@ port = 54323
 # `npm run start:local` passes to `supabase functions serve --env-file`. For a deployed
 # project set them with `supabase secrets set`.
 
+[edge_runtime]
+# Each request gets its own worker, so the CPU limits the local runtime sets (fixed by the
+# CLI) apply per request. With "per_worker" a worker's CPU time adds up across requests, and
+# requests still in flight fail when the worker reaches the limit and retires.
+policy = "oneshot"
+
 [functions.game-nights]
 verify_jwt = false
 
