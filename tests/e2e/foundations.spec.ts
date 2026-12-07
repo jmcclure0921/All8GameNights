@@ -28,19 +28,19 @@ test('the organiser creates a tournament with PINs and keeps admin control after
   await page.getByRole('button', { name: /create tournament/i }).click();
   const code = (await page.locator('.share-code').textContent())?.trim() ?? '';
   expect(code).toMatch(/^\d{6}$/);
-  await expect(page.getByText('Host view')).toBeVisible();
+  await expect(page.getByText('Admin view')).toBeVisible();
 
   await page.reload();
   await page.getByLabel(/6-digit join code/i).fill(code);
   await page.getByRole('button', { name: /^join$/i }).click();
-  await expect(page.getByText('Host view')).toBeVisible();
+  await expect(page.getByText('Admin view')).toBeVisible();
 });
 
 test('a second device follows the admin live as a viewer', async ({ browser }) => {
   const tournament = await createTournamentViaApi();
   const admin = await openAdmin(browser, tournament);
   const phone = await openPlayer(browser, tournament);
-  await expect(admin.page.getByText('Host view')).toBeVisible();
+  await expect(admin.page.getByText('Admin view')).toBeVisible();
   await expect(phone.page.getByText(/spectator view/i)).toBeVisible();
 
   await admin.page.getByLabel(/player name/i).fill('Robin');

@@ -1,6 +1,6 @@
 // Real-stack end-to-end harness: runs against the local Supabase stack and Edge Functions
 // (`npm run start:local`), with several browser contexts standing in for the admin's
-// device, players' phones, and the shared display. Enabled with E2E_REAL_STACK=1.
+// device, players' phones, and the shared display.
 import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -34,8 +34,6 @@ export function stackEnvironment() {
     organiserPin: process.env.ORGANISER_PIN ?? functions.ORGANISER_PIN ?? '',
   };
 }
-
-export const realStackEnabled = process.env.E2E_REAL_STACK === '1';
 
 /** Erases and recreates the local database. Only with E2E_RESET_DB=1. */
 export function resetDatabase(): void {
@@ -180,4 +178,24 @@ export async function openDisplay(
   const device = await openWithStorage(browser, {});
   await joinByCode(device.page, tournament.code);
   return device;
+}
+
+/** A phone that scans the join code and checks in under a new name. */
+export async function checkInPhone(
+  browser: Browser,
+  tournament: Pick<ApiTournament, 'code'>,
+  name: string,
+): Promise<Device> {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(`/?code=${tournament.code}`);
+  await page.getByLabel('Your name').fill(name);
+  await page.getByRole('button', { name: `I'm new: check in as “${name}”` }).click();
+  await page.getByRole('heading', { name: `You are playing as ${name}` }).waitFor();
+  return { context, page };
+}
+
+/** A name unlikely to collide with other tests' players. */
+export function uniqueName(label: string): string {
+  return `${label} ${randomBytes(3).toString('hex')}`;
 }

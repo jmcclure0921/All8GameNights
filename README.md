@@ -51,7 +51,7 @@ npm run test:e2e
 
 Integration tests run against the local stack (`npm run start:local`, or `supabase start` plus `supabase functions serve --env-file supabase/functions/.env`) when `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` are configured and `ORGANISER_PIN` is exported with the same value as in `supabase/functions/.env`. Tests that inspect the database directly, including the migration test, also need `TEST_DATABASE_URL` (locally `postgresql://postgres:postgres@127.0.0.1:54322/postgres`). Without these, the affected tests are skipped.
 
-End-to-end tests use a mocked backend by default. `E2E_REAL_STACK=1 npm run test:e2e` instead runs the real-stack specs (`tests/e2e/*.real.spec.ts`) against the running local stack using the harness in `tests/e2e/harness.ts`; it needs the same `ORGANISER_PIN`. Setting `E2E_RESET_DB=1` as well runs `supabase db reset` first, which **erases the local database**.
+End-to-end tests (`npm run test:e2e`) run against the running local stack using the harness in `tests/e2e/harness.ts`; they need the same `ORGANISER_PIN`, and the Edge Functions started with `ENABLE_TEST_EVENTS=1`, because they play the test-only practice event (the dev server they start builds in its screens). Setting `E2E_RESET_DB=1` runs `supabase db reset` first, which **erases the local database**.
 
 ## Dependencies
 
