@@ -154,12 +154,12 @@
 
 **Independent test**: Library items added days before are picked in setup, an incomplete event refuses to start, and used items show their history.
 
-- [ ] T060 [US10] Create `supabase/migrations/012_library.sql` with `library_items`, `library_usage`, `library_pins`, and `library_sessions`.
-- [ ] T061 [US10] Implement setup save and validation, the incomplete-start refusal, and usage recording at finish in `supabase/functions/_shared/events/engine.ts` and `supabase/functions/game-nights/events.ts`.
-- [ ] T062 [US10] Implement library sessions, items, archive, and per-type PINs in `supabase/functions/library/`.
-- [ ] T063 [P] [US10] Build the standalone library area (PIN entry, types, items with usage, add, edit, archive) in `src/features/library/`.
-- [ ] T064 [P] [US10] Build the setup shell hosting an event type's `SetupView` in `src/features/tournament/EventSetup.tsx`, and add setup and library to the practice event.
-- [ ] T065 [US10] Add integration tests for scope by PIN, player lockout, archive-not-delete, and usage history in `tests/integration/library.test.ts`, and an end-to-end setup flow in `tests/e2e/library.spec.ts`.
+- [x] T060 [US10] Create `supabase/migrations/012_library.sql` with `library_items`, `library_usage`, `library_pins`, and `library_sessions`.
+- [x] T061 [US10] Implement setup save and validation, the incomplete-start refusal, and usage recording at finish in `supabase/functions/_shared/events/engine.ts` and `supabase/functions/game-nights/events.ts`.
+- [x] T062 [US10] Implement library sessions, items, archive, and per-type PINs in `supabase/functions/library/`.
+- [x] T063 [P] [US10] Build the standalone library area (PIN entry, types, items with usage, add, edit, archive) in `src/features/library/`.
+- [x] T064 [P] [US10] Build the setup shell hosting an event type's `SetupView` in `src/features/tournament/EventSetup.tsx`, and add setup and library to the practice event.
+- [x] T065 [US10] Add integration tests for scope by PIN, player lockout, archive-not-delete, and usage history in `tests/integration/library.test.ts`, and an end-to-end setup flow in `tests/e2e/library.spec.ts`.
 
 ---
 

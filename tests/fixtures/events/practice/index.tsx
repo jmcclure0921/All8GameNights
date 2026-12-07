@@ -1,7 +1,12 @@
 // The practice event's screens: a test fixture, built into the app only with
 // VITE_ENABLE_TEST_EVENTS=1. Its rules live in supabase/functions/_shared/events/_practice/.
 import { useEffect, useState, type FormEvent } from 'react';
-import type { ClientEventPlugin, EventViewProps } from '../../../../src/events/types';
+import type {
+  ClientEventPlugin,
+  EventViewProps,
+  LibraryEntry,
+  SetupViewProps,
+} from '../../../../src/events/types';
 
 interface PracticeView {
   role: 'host' | 'player' | 'viewer';
@@ -25,9 +30,21 @@ interface PracticeLive {
   done: boolean;
 }
 
+interface PracticeQuestion {
+  prompt: string;
+  answer: string;
+}
+
 interface PracticeConfig {
-  questions: { prompt: string; answer: string }[];
+  questions: PracticeQuestion[];
   secondsPerQuestion: number;
+  fromLibrary?: boolean;
+}
+
+interface PracticeSetup {
+  itemIds: string[];
+  questions: PracticeQuestion[];
+  fromLibrary: boolean;
 }
 
 type Props = EventViewProps<PracticeView>;
@@ -181,6 +198,14 @@ function ConfigForm({
           }
         />
       </label>
+      <label className="checkbox">
+        <input
+          type="checkbox"
+          checked={value.fromLibrary === true}
+          onChange={(event) => onChange({ ...value, fromLibrary: event.target.checked })}
+        />
+        Take questions from the library
+      </label>
       <label>
         Seconds per question
         <input
@@ -197,7 +222,175 @@ function ConfigForm({
   );
 }
 
-function plugin(key: string): ClientEventPlugin<PracticeView, PracticeConfig> {
+function usedText(entry: LibraryEntry<PracticeQuestion>) {
+  if (entry.usage.length === 0) return 'never used';
+  const last = entry.usage.reduce((latest, use) => (use.usedAt > latest ? use.usedAt : latest), '');
+  return `used ${entry.usage.length} time${entry.usage.length === 1 ? '' : 's'}, last on ${new Date(last).toLocaleDateString()}`;
+}
+
+function QuestionForm({
+  value,
+  label,
+  onSave,
+}: {
+  value: PracticeQuestion | null;
+  label: string;
+  onSave(item: PracticeQuestion): Promise<void>;
+}) {
+  const [prompt, setPrompt] = useState(value?.prompt ?? '');
+  const [answer, setAnswer] = useState(value?.answer ?? '');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setSaving(true);
+    setError('');
+    try {
+      await onSave({ prompt: prompt.trim(), answer: answer.trim() });
+      if (!value) {
+        setPrompt('');
+        setAnswer('');
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not save the question.');
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <form className="stack" aria-label={label} onSubmit={(event) => void submit(event)}>
+      <label>
+        Question
+        <input value={prompt} maxLength={200} onChange={(event) => setPrompt(event.target.value)} />
+      </label>
+      <label>
+        Answer
+        <input value={answer} maxLength={100} onChange={(event) => setAnswer(event.target.value)} />
+      </label>
+      <button className="button" disabled={saving || !prompt.trim() || !answer.trim()}>
+        Save question
+      </button>
+      {error && <p role="alert">{error}</p>}
+    </form>
+  );
+}
+
+function LibraryItemForm({
+  value,
+  onSave,
+}: {
+  value: PracticeQuestion | null;
+  existing: LibraryEntry<PracticeQuestion>[];
+  uploadFile(file: File): Promise<{ fileId: string }>;
+  onSave(item: PracticeQuestion): Promise<void>;
+}) {
+  return (
+    <QuestionForm value={value} label={value ? 'Edit question' : 'New question'} onSave={onSave} />
+  );
+}
+
+/** A bulk tool: tidies spacing in every answer in one all-or-nothing save. */
+function LibraryView({
+  items,
+  updateMany,
+}: {
+  items: LibraryEntry<PracticeQuestion>[];
+  updateMany(changes: { id: string; item: PracticeQuestion }[]): Promise<void>;
+}) {
+  const [error, setError] = useState('');
+  const untidy = items.filter(
+    (entry) =>
+      !entry.archived && entry.item.answer !== entry.item.answer.replace(/\s+/g, ' ').trim(),
+  );
+  if (untidy.length === 0) return null;
+  return (
+    <div className="stack">
+      <button
+        className="button secondary"
+        onClick={() => {
+          setError('');
+          updateMany(
+            untidy.map((entry) => ({
+              id: entry.id,
+              item: { ...entry.item, answer: entry.item.answer.replace(/\s+/g, ' ').trim() },
+            })),
+          ).catch((cause: unknown) =>
+            setError(cause instanceof Error ? cause.message : 'Could not tidy the answers.'),
+          );
+        }}
+      >
+        Tidy spacing in {untidy.length} answer{untidy.length === 1 ? '' : 's'}
+      </button>
+      {error && <p role="alert">{error}</p>}
+    </div>
+  );
+}
+
+function SetupView({
+  setup,
+  save,
+  library,
+  incomplete,
+}: SetupViewProps<PracticeSetup, PracticeQuestion>) {
+  const [picked, setPicked] = useState<string[]>(setup.itemIds);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  useEffect(() => setPicked(setup.itemIds), [setup.itemIds]);
+  const offered = library.items.filter((entry) => !entry.archived);
+  async function store() {
+    setSaving(true);
+    setError('');
+    try {
+      const questions = picked
+        .map((id) => offered.find((entry) => entry.id === id)?.item)
+        .filter((item): item is PracticeQuestion => Boolean(item));
+      await save({ ...setup, itemIds: picked, questions });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not save the setup.');
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <section className="stack" aria-label="Pick questions">
+      {incomplete && <p className="muted">{incomplete}</p>}
+      {offered.length === 0 ? (
+        <p className="muted">The library has no questions yet.</p>
+      ) : (
+        <ul className="team-list" aria-label="Library questions">
+          {offered.map((entry) => (
+            <li key={entry.id}>
+              <label className="checkbox">
+                <input
+                  type="checkbox"
+                  checked={picked.includes(entry.id)}
+                  onChange={(event) =>
+                    setPicked((current) =>
+                      event.target.checked
+                        ? [...current, entry.id]
+                        : current.filter((id) => id !== entry.id),
+                    )
+                  }
+                />
+                {entry.item.prompt}
+              </label>
+              <div className="muted small-text">{usedText(entry)}</div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <button className="button" disabled={saving} onClick={() => void store()}>
+        Save picked questions
+      </button>
+      {error && <p role="alert">{error}</p>}
+      <QuestionForm value={null} label="Add a question to the library" onSave={library.add} />
+    </section>
+  );
+}
+
+function plugin(
+  key: string,
+): ClientEventPlugin<PracticeView, PracticeConfig, PracticeSetup, PracticeQuestion> {
   return {
     key,
     HostView,
@@ -205,6 +398,9 @@ function plugin(key: string): ClientEventPlugin<PracticeView, PracticeConfig> {
     DisplayView: WatchView,
     SpectatorView: WatchView,
     ConfigForm,
+    SetupView,
+    LibraryItemForm,
+    LibraryView,
   };
 }
 

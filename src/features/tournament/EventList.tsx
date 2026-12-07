@@ -7,6 +7,7 @@ import { HostOfferControls } from '../hosts/HostControls';
 import { hostLabel } from '../hosts/host-label';
 import { TeamStartForm } from '../teams/Forming';
 import { EventResults } from './EventHost';
+import { EventSetup } from './EventSetup';
 import { eventApi } from './event-api';
 import type { EventSummary, EventTypeSummary, GameNight, RosterReason } from './types';
 
@@ -174,6 +175,7 @@ export function PendingEvent({
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const [formingTeams, setFormingTeams] = useState(false);
+  const [settingUp, setSettingUp] = useState(false);
   const [title, setTitle] = useState(event.title);
   const [allowLateJoin, setAllowLateJoin] = useState(event.allowLateJoin);
   const [config, setConfig] = useState<unknown>(event.config);
@@ -245,6 +247,15 @@ export function PendingEvent({
                 Down
               </button>
             </>
+          )}
+          {event.viewerIsHost && type?.hasSetup && (
+            <button
+              className="button secondary small"
+              disabled={busy}
+              onClick={() => setSettingUp((value) => !value)}
+            >
+              {settingUp ? 'Close setup' : 'Setup'}
+            </button>
           )}
           {event.viewerIsHost && (
             <button
@@ -345,6 +356,18 @@ export function PendingEvent({
           </ul>
         </details>
       )}
+      {event.viewerIsHost && event.setupIncomplete && !settingUp && (
+        <p className="muted">Setup not ready: {event.setupIncomplete}</p>
+      )}
+      {event.viewerIsHost && settingUp && (
+        <EventSetup
+          code={code}
+          event={event}
+          participants={gameNight.participants}
+          onChanged={onChanged}
+          onError={onError}
+        />
+      )}
       {event.viewerIsHost && formingTeams && type && (
         <TeamStartForm
           type={type}
@@ -373,7 +396,13 @@ export function PendingEvent({
               return;
             }
             if (window.confirm(`Start “${event.title}” with ${playing} players?`)) {
-              void run(() => eventApi.start(code, event.id), 'Could not start the event.');
+              void run(async () => {
+                const started = await eventApi.start(code, event.id);
+                // The library may have changed since the setup was saved.
+                if (started.setupChanges.length > 0) {
+                  window.alert(`Started with these changes:\n${started.setupChanges.join('\n')}`);
+                }
+              }, 'Could not start the event.');
             }
           }}
         >

@@ -5,8 +5,9 @@ import { codeFromAddress } from '../lib/join-link';
 import { GameNightPage } from '../features/tournament/GameNightPage';
 import { HostSetup } from '../features/tournament/HostSetup';
 import { LeaderboardPage } from '../features/history/LeaderboardPage';
+import { LibraryPage } from '../features/library/LibraryPage';
 
-type Page = 'home' | 'leaderboard' | 'game';
+type Page = 'home' | 'leaderboard' | 'library' | 'game';
 
 function clearCodeFromAddress() {
   const url = new URL(window.location.href);
@@ -64,6 +65,14 @@ export function App() {
           >
             Hall of Fame
           </button>
+          {!display && (
+            <button
+              className={page === 'library' ? 'nav-link active' : 'nav-link'}
+              onClick={() => setPage('library')}
+            >
+              Libraries
+            </button>
+          )}
         </nav>
       </header>
 
@@ -98,6 +107,7 @@ export function App() {
           />
         )}
         {page === 'leaderboard' && <LeaderboardPage />}
+        {page === 'library' && !display && <LibraryPage />}
       </main>
     </div>
   );

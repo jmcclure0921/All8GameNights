@@ -1,0 +1,361 @@
+// The library area: no tournament needed. The organiser PIN opens every event type's
+// library and manages per-type PINs; a type's own PIN opens only that library. Each item
+// shows when and in which tournaments it was used; used items are archived, not deleted.
+import { useCallback, useEffect, useState } from 'react';
+import { clientEventPlugin } from '../../events/registry';
+import { ApiRequestError } from '../../lib/api-client';
+import {
+  asEntry,
+  libraryApi,
+  type LibraryItemRecord,
+  type LibraryTypeSummary,
+  uploadFileNotAvailable,
+  usageText,
+} from './library-api';
+
+function message(cause: unknown, fallback: string) {
+  return cause instanceof Error ? cause.message : fallback;
+}
+
+function OpenLibrary({ onOpened }: { onOpened(): void }) {
+  const [offered, setOffered] = useState<{ key: string; name: string }[]>([]);
+  const [typeKey, setTypeKey] = useState('');
+  const [pin, setPin] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    libraryApi
+      .offered()
+      .then((result) => setOffered(result.types))
+      .catch(() => setOffered([]));
+  }, []);
+  return (
+    <form
+      className="panel stack"
+      aria-label="Open the libraries"
+      onSubmit={async (submitted) => {
+        submitted.preventDefault();
+        setBusy(true);
+        setError('');
+        try {
+          await libraryApi.open(pin.trim(), typeKey || undefined);
+          onOpened();
+        } catch (cause) {
+          setError(message(cause, 'Could not open the library.'));
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <h1>Libraries</h1>
+      <p className="muted">
+        Each event type keeps its own library of content for every tournament. Enter the organiser
+        PIN to open all of them, or one event type’s PIN to open only its library.
+      </p>
+      <label>
+        Which library
+        <select value={typeKey} onChange={(change) => setTypeKey(change.target.value)}>
+          <option value="">Every library (organiser PIN)</option>
+          {offered.map((type) => (
+            <option key={type.key} value={type.key}>
+              Only {type.name} (its own PIN)
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        PIN
+        <input
+          type="password"
+          inputMode="numeric"
+          autoComplete="off"
+          value={pin}
+          onChange={(change) => setPin(change.target.value)}
+        />
+      </label>
+      {error && <p role="alert">{error}</p>}
+      <button className="button" type="submit" disabled={busy || !pin.trim()}>
+        Open
+      </button>
+    </form>
+  );
+}
+
+function TypePin({ typeKey, onError }: { typeKey: string; onError(text: string): void }) {
+  const [organiserPin, setOrganiserPin] = useState('');
+  const [pin, setPin] = useState('');
+  const [status, setStatus] = useState('');
+  async function save(next: string | null) {
+    setStatus('');
+    try {
+      const result = await libraryApi.setPin(typeKey, organiserPin.trim(), next);
+      setStatus(result.hasPin ? 'This library now has its own PIN.' : 'Its own PIN is cleared.');
+      setPin('');
+    } catch (cause) {
+      onError(message(cause, 'Could not change the PIN.'));
+    }
+  }
+  return (
+    <details>
+      <summary>This library’s own PIN</summary>
+      <form
+        className="stack"
+        aria-label="Library PIN"
+        onSubmit={(submitted) => {
+          submitted.preventDefault();
+          void save(pin.trim());
+        }}
+      >
+        <label>
+          Organiser PIN
+          <input
+            type="password"
+            inputMode="numeric"
+            value={organiserPin}
+            onChange={(change) => setOrganiserPin(change.target.value)}
+          />
+        </label>
+        <label>
+          New PIN for this library (4 to 12 digits)
+          <input
+            type="password"
+            inputMode="numeric"
+            value={pin}
+            onChange={(change) => setPin(change.target.value)}
+          />
+        </label>
+        <div className="actions">
+          <button className="button secondary small" type="submit" disabled={!pin.trim()}>
+            Set PIN
+          </button>
+          <button
+            className="button secondary small"
+            type="button"
+            disabled={!organiserPin.trim()}
+            onClick={() => void save(null)}
+          >
+            Clear PIN
+          </button>
+        </div>
+        {status && <p role="status">{status}</p>}
+      </form>
+    </details>
+  );
+}
+
+function TypeLibrary({
+  type,
+  organiser,
+  onError,
+}: {
+  type: LibraryTypeSummary;
+  organiser: boolean;
+  onError(text: string): void;
+}) {
+  const plugin = clientEventPlugin(type.key);
+  const [items, setItems] = useState<LibraryItemRecord[] | null>(null);
+  const [editing, setEditing] = useState<string | 'new' | null>(null);
+  const [showArchived, setShowArchived] = useState(false);
+  const load = useCallback(async () => {
+    try {
+      setItems((await libraryApi.items(type.key)).items);
+    } catch (cause) {
+      onError(message(cause, 'Could not load the library.'));
+    }
+  }, [type.key, onError]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function act(work: () => Promise<unknown>, failure: string) {
+    try {
+      await work();
+      await load();
+    } catch (cause) {
+      onError(message(cause, failure));
+    }
+  }
+
+  const Form = type.available ? plugin?.LibraryItemForm : undefined;
+  const ListTools = type.available ? plugin?.LibraryView : undefined;
+  const entries = (items ?? []).map((record) => asEntry(record));
+  const shown = (items ?? []).filter((record) => showArchived || !record.archived);
+  return (
+    <section className="panel stack" aria-label={`${type.name} library`}>
+      <h2>{type.name}</h2>
+      {!type.available && (
+        <p className="muted">This event type is not offered at the moment; its items are kept.</p>
+      )}
+      {organiser && <TypePin typeKey={type.key} onError={onError} />}
+      {Form && editing === 'new' && (
+        <Form
+          value={null}
+          existing={entries}
+          uploadFile={uploadFileNotAvailable}
+          onSave={async (item) => {
+            await libraryApi.create(type.key, item);
+            setEditing(null);
+            await load();
+          }}
+        />
+      )}
+      {Form && editing !== 'new' && (
+        <button className="button" onClick={() => setEditing('new')}>
+          Add an item
+        </button>
+      )}
+      {ListTools && items && (
+        <ListTools
+          items={entries}
+          updateMany={async (changes) => {
+            await libraryApi.updateMany(
+              type.key,
+              changes.map((change) => ({ id: change.id, data: change.item })),
+            );
+            await load();
+          }}
+        />
+      )}
+      <label className="checkbox">
+        <input
+          type="checkbox"
+          checked={showArchived}
+          onChange={(change) => setShowArchived(change.target.checked)}
+        />
+        Show archived items
+      </label>
+      {items === null ? (
+        <p className="muted">Loading…</p>
+      ) : shown.length === 0 ? (
+        <p className="muted">No items yet.</p>
+      ) : (
+        <ul className="team-list" aria-label={`Items in ${type.name}`}>
+          {shown.map((record) => (
+            <li key={record.id} aria-label={record.label ?? 'An item'}>
+              <strong>{record.label ?? 'An item'}</strong>
+              {record.archived && <span className="muted"> (archived)</span>}
+              <div className="muted small-text">{usageText(record)}</div>
+              {Form && editing === record.id ? (
+                <Form
+                  value={record.data}
+                  existing={entries}
+                  uploadFile={uploadFileNotAvailable}
+                  onSave={async (item) => {
+                    await libraryApi.update(type.key, record.id, item);
+                    setEditing(null);
+                    await load();
+                  }}
+                />
+              ) : (
+                <div className="actions">
+                  {Form && (
+                    <button
+                      className="button secondary small"
+                      onClick={() => setEditing(record.id)}
+                    >
+                      Edit
+                    </button>
+                  )}
+                  <button
+                    className="button secondary small"
+                    onClick={() =>
+                      void act(
+                        () => libraryApi.archive(type.key, record.id, !record.archived),
+                        'Could not change that item.',
+                      )
+                    }
+                  >
+                    {record.archived ? 'Restore' : 'Archive'}
+                  </button>
+                  {!record.used && (
+                    <button
+                      className="button secondary small"
+                      onClick={() => {
+                        if (!window.confirm('Delete this item? It has never been used.')) return;
+                        void act(
+                          () => libraryApi.remove(type.key, record.id),
+                          'Could not delete that item.',
+                        );
+                      }}
+                    >
+                      Delete
+                    </button>
+                  )}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+export function LibraryPage() {
+  const [open, setOpen] = useState(libraryApi.hasSession());
+  const [scope, setScope] = useState<string | null>(null);
+  const [types, setTypes] = useState<LibraryTypeSummary[]>([]);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!open) return;
+    libraryApi
+      .types()
+      .then((result) => {
+        setScope(result.scope);
+        setTypes(result.types);
+        setChosen((current) => current ?? result.types[0]?.key ?? null);
+      })
+      .catch((cause) => {
+        if (cause instanceof ApiRequestError && cause.status === 401) {
+          libraryApi.close();
+          setOpen(false);
+        }
+        setError(message(cause, 'Could not open the libraries.'));
+      });
+  }, [open]);
+
+  if (!open) return <OpenLibrary onOpened={() => setOpen(true)} />;
+  const type = types.find((entry) => entry.key === chosen) ?? null;
+  return (
+    <div className="stack">
+      <section className="panel stack">
+        <div className="host-toolbar">
+          <h1>Libraries</h1>
+          <button
+            className="button secondary small"
+            onClick={() => {
+              libraryApi.close();
+              setOpen(false);
+              setTypes([]);
+              setChosen(null);
+            }}
+          >
+            Close the libraries
+          </button>
+        </div>
+        {error && <p role="alert">{error}</p>}
+        {types.length === 0 ? (
+          <p className="muted">No event type keeps a library yet.</p>
+        ) : (
+          <div className="actions" role="group" aria-label="Event types">
+            {types.map((entry) => (
+              <button
+                key={entry.key}
+                className={entry.key === chosen ? 'button small' : 'button secondary small'}
+                aria-pressed={entry.key === chosen}
+                onClick={() => setChosen(entry.key)}
+              >
+                {entry.name} ({entry.items})
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+      {type && (
+        <TypeLibrary key={type.key} type={type} organiser={scope === '*'} onError={setError} />
+      )}
+    </div>
+  );
+}

@@ -145,6 +145,8 @@ export interface EventSummary {
   /** Host only. */
   config?: unknown;
   setup?: unknown;
+  /** Host only, before the start: why the setup is not ready, or null. */
+  setupIncomplete?: string | null;
   roster?: {
     participantId: string;
     displayName: string;

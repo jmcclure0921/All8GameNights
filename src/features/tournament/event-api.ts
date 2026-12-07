@@ -1,5 +1,6 @@
 import { apiRequest } from '../../lib/api-client';
 import { randomId } from '../../lib/device';
+import type { LibraryItemRecord } from '../library/library-api';
 import type { EventViewResponse } from './types';
 
 export interface TeamStart {
@@ -59,6 +60,23 @@ export const eventApi = {
       `events/${eventId}/start`,
       teams ?? {},
     ),
+
+  /** Saves a pending event's setup; the event type checks it against its library (host). */
+  saveSetup: (code: string, eventId: string, setup: unknown) =>
+    post<{ setup: unknown; changes: string[]; incomplete: string | null }>(
+      code,
+      `events/${eventId}/setup`,
+      { setup },
+    ),
+
+  /** The event type's library with usage, for the event's host. */
+  library: (code: string, eventId: string) =>
+    apiRequest<{ items: LibraryItemRecord[] }>(`game-nights/${code}/events/${eventId}/library`, {
+      tournamentCode: code,
+    }),
+
+  addLibraryItem: (code: string, eventId: string, data: unknown) =>
+    post<{ item: LibraryItemRecord }>(code, `events/${eventId}/library`, { data }),
 
   /** Offers the event's host role to a player, or withdraws the offer with `null` (admin). */
   offerHost: (code: string, eventId: string, participantId: string | null) =>
