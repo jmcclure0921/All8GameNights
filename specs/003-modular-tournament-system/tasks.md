@@ -62,10 +62,10 @@
 
 **Independent test**: An admin adjustment with a reason appears in the breakdown; a player device has no score control and a direct request is rejected.
 
-- [ ] T023 [US3] Create `supabase/migrations/008_ledger.sql` with `score_entries`, the total-maintaining trigger, the legacy backfill, and the adjustment function that rejects completed tournaments.
-- [ ] T024 [US3] Implement `GET /scores` and `POST /scores/adjustments` in `supabase/functions/game-nights/scores.ts` and remove the open participant score endpoint.
-- [ ] T025 [P] [US3] Build the scoreboard with per-player breakdown and the admin adjustment form in `src/features/scoring/`.
-- [ ] T026 [US3] Add integration tests for ledger totals, idempotent adjustments, bounds, completed-tournament refusal, and backfill equality in `tests/integration/ledger.test.ts`.
+- [x] T023 [US3] Create `supabase/migrations/008_ledger.sql` with `score_entries`, the total-maintaining trigger, the legacy backfill, and the adjustment function that rejects completed tournaments.
+- [x] T024 [US3] Implement `GET /scores` and `POST /scores/adjustments` in `supabase/functions/game-nights/scores.ts` and remove the open participant score endpoint.
+- [x] T025 [P] [US3] Build the scoreboard with per-player breakdown and the admin adjustment form in `src/features/scoring/`.
+- [x] T026 [US3] Add integration tests for ledger totals, idempotent adjustments, bounds, completed-tournament refusal, and backfill equality in `tests/integration/ledger.test.ts`.
 
 ---
 
