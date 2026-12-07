@@ -188,15 +188,16 @@ At stage `draft` only the host receives `teams`. `myTeam` goes only to members; 
 
 ## Library area
 
-- `POST /library/session` with `{ "pin", "tokenHash" }` → `{ scope: "*" | "<typeKey>", expiresAt }`. The organiser PIN gives `*`; an event type's PIN gives that type. Attempt-limited like the admin PIN.
+- `POST /library/session` with `{ "pin", "tokenHash", "typeKey"? }` (`typeKey` present means the PIN is that type's; absent means the organiser PIN) → `{ scope: "*" | "<typeKey>", expiresAt }`. The organiser PIN gives `*`; an event type's PIN gives that type. Attempt-limited like the admin PIN.
 - `GET /library/types` (library) lists event types in scope, including withdrawn ones that still have items.
 - `GET /library/{typeKey}/items` (library) → items with `{ id, data, label, archived, usage: [{ gameNightId, date }] }`.
 - `POST /library/{typeKey}/items`, `POST /library/{typeKey}/items/{id}`, `POST …/items/{id}/archive` (library). Items are validated by the event type against its existing items (`409 ITEM_REFUSED` with its reason); an item that has been used is archived, not deleted.
 - `POST /library/{typeKey}/pin` with `{ "organiserPin", "pin" | null }` sets or clears that type's PIN.
 
 - `POST /library/{typeKey}/import` (library) with `{ "lines": ["..."], "dryRun": true }` → per line `{ status: "new" | "refused" | "invalid", reason?, item? }`. With `dryRun: false` only lines sent are saved, each validated again. `400 IMPORT_NOT_SUPPORTED`.
-- `POST /library/{typeKey}/files` (library; multipart) → `{ fileId, kind: "image|audio|video", size, sha256 }`. `413 FILE_TOO_LARGE`, `415 UNSUPPORTED_MEDIA`. Files are stored under random names.
-- `GET /files/{fileId}?t={ticket}` returns the file. Tickets are short-lived and issued only inside a library response or an event view that references the file for that caller.
+- `POST /library/{typeKey}/files` (library) with `{ "name", "size", "mime", "sha256" }` → `{ fileId, uploadUrl | null }`. An identical file already stored for this type returns its `fileId` and no upload URL. Otherwise the client uploads directly to `uploadUrl`. `413 FILE_TOO_LARGE`, `415 UNSUPPORTED_MEDIA`. Files live in a private bucket under random names; files no item refers to are removed when the next upload for that type is made.
+- `POST /library/{typeKey}/items/batch` (library) with `{ "changes": [{ "id", "data" }] }` validates and saves all or none, one type at a time.
+- Files are fetched by signed storage address valid for several hours, issued only inside a library response or an event view that references the file for that caller, and returned as a path the client resolves against the address it already uses for the API.
 
 ## Profiles
 
@@ -260,4 +261,4 @@ They return `404`. The bundled frontend is the only consumer and changes in the 
 
 ## Realtime
 
-Channel `game-night:{shareCodeHash}`, event `state_changed`, sent only by the server. Payload is `{ "scope": "all" }` or `{ "scope": "event", "eventId": "uuid", "version": 12, "live": {} }`. `live` is present only when the event type provides public broadcast data; it never contains host-only or private state. Clients apply `live` at once when its `version` is newer than what they hold, and still refetch that event's view; they refetch the snapshot for `all` and on reconnect.
+Channel `game-night:{shareCodeHash}`, event `state_changed`, sent only by the server; the channel MUST NOT accept messages from clients (a private channel with a read-only policy, or an equivalent confirmed when built). Payload is `{ "scope": "all" }` or `{ "scope": "event", "eventId": "uuid", "version": 12, "live": {} }`. `live` is present only when the event type provides public broadcast data; it never contains host-only or private state. Clients apply `live` at once when its `version` is newer than what they hold, discard any `live` whose version is ahead of the next view they fetch, and still refetch that event's view; they refetch the snapshot for `all` and on reconnect.

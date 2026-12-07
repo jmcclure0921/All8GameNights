@@ -77,12 +77,13 @@
 
 - [ ] T027 [US2] Create `supabase/migrations/009_events.sql` with `events`, `event_players`, lifecycle constraints (one forming or active event per tournament), and the finish function writing entries with `possible`.
 - [ ] T028 [US2] Define the server plugin contract in `supabase/functions/_shared/events/types.ts` and the registry in `supabase/functions/_shared/events/registry.ts` (holding only `host-decides` once Phase 14 adds it), loading test fixtures only under the test flag.
+- [ ] T028a [US2] Spike before building the engine: on the intended hosting machine, measure 200 actions in a burst with 30 clients polling once a second against a throwaway function using a pooled direct connection and a row lock; confirm the edge runtime keeps workers warm, that views can be read without the lock, how fast a server-sent realtime message with a payload arrives, and that clients cannot send on the channel. Record results and any design change in `specs/003-modular-tournament-system/research.md`.
 - [ ] T029 [US2] Implement the direct database connection and per-event row lock in `supabase/functions/_shared/db.ts`.
 - [ ] T030 [US2] Implement the engine in `supabase/functions/_shared/events/engine.ts`: start checks, strict arrival-order actions with idempotency keys, `tick` and `wakeAt`, per-role projection, add and remove player, finish, and cancel (recording used library items on both).
 - [ ] T031 [US2] Implement event endpoints (create, update, duplicate, delete, excluded, start, players, actions, tick, view, finish, cancel) in `supabase/functions/game-nights/events.ts`, with late join automatic for individual events.
 - [ ] T032 [US2] Change realtime to server-only sends with a scope hint, and refetch the snapshot or one event's view accordingly in `src/features/tournament/useTournament.ts` (renamed from `useLiveGameNight.ts`).
 - [ ] T033 [P] [US2] Define the client plugin contract, empty registry, and fallback card in `src/events/`.
-- [ ] T034 [P] [US2] Build the practice event's server and client halves in `tests/fixtures/events/practice/` in individual and team forms, with unit tests of its rules in `tests/unit/practice-event.test.ts`.
+- [ ] T034 [P] [US2] Build the practice event's server half in `supabase/functions/_shared/events/_practice/` and client half in `tests/fixtures/events/practice/` in individual and team forms, with unit tests of its rules in `tests/unit/practice-event.test.ts`.
 - [ ] T035 [US2] Build the admin event list (add, configure, reorder, duplicate, delete, pre-start roster with reasons, start, finish, cancel with confirmations) in `src/features/tournament/EventList.tsx` and the event host shell in `src/features/tournament/EventHost.tsx`.
 - [ ] T036 [US2] Remove the timed challenge, free-form teams, and old score screens, their handlers, and their tests; stop reading and writing their tables, which stay in place per data-model.md, in `supabase/migrations/009_events.sql`.
 - [ ] T037 [US2] Add integration tests for lifecycle, limits, thirty simultaneous actions applied exactly once, deadline application within two seconds, projection secrecy, mid-event leavers, and late join in `tests/integration/engine.test.ts`.
@@ -211,7 +212,7 @@
 - [ ] T081 Implement the tie-breaker step in the engine and `supabase/functions/game-nights/events.ts`: unresolved results, child event with tied entrants only, stand, repeat, and final results with `tieBreaks`.
 - [ ] T082 [P] Build the `host-decides` tie-breaker in `supabase/functions/_shared/events/host-decides/` and `src/events/host-decides/`, and the host's tie screen in `src/features/tournament/TieBreak.tsx`.
 - [ ] T083 Implement the tournament-level tie choice on complete (joint winners or tie-breaker) in `supabase/functions/game-nights/` and `src/features/tournament/Settings.tsx`.
-- [ ] T084 Implement library file upload, storage under random names, tickets, and `$file` replacement in views in `supabase/functions/library/` and the engine, with size and type limits.
+- [ ] T084 Implement library file upload, a private storage bucket, signed upload and download addresses, de-duplication by hash, sweep on upload, batch item updates, and `$file` replacement in views in `supabase/functions/library/` and the engine, with size and type limits.
 - [ ] T085 [P] Implement bulk import with dry run in `supabase/functions/library/` and the paste-and-preview screen in `src/features/library/`.
 - [ ] T086 Change `validateItem` to receive existing and previous items, and re-run `setup.validate` at Start with a change summary for the host.
 - [ ] T087 [P] Add the tap-to-allow-sound prompt to `src/features/display/`.

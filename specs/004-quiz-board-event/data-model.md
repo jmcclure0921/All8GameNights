@@ -15,7 +15,7 @@ interface QuestionItem {
 }
 ```
 
-**Rules** (in `validateItem`): text key = lower-cased text with spacing and punctuation removed. A new item without media is refused when another item without media has the same text key. An item with media is refused when another item uses the same file (by `sha256`). When `previous.used` is true, only `category` may change. Import columns: `category`, `level`, `question`, `answer`.
+**Rules** (in `validateItem`): text key = lower-cased text with spacing and punctuation removed. A new item without media is refused when another item without media has the same text key. An item with media is refused when another item uses the same file (by `fileId`; the platform de-duplicates uploads). When `previous.used` is true, only `category` may change. Import columns: `category`, `level`, `question`, `answer`.
 
 ## Config (`events.config`)
 
@@ -67,9 +67,10 @@ interface State {
   usedItemIds: string[];
   muted: boolean;
   preview: SquareRef | null; // host only
+  lastQuestion: State['question']; // kept after continue so its rulings can be undone until the next show
   question: {
     ref: SquareRef;
-    stage: 'shown' | 'open' | 'closed';
+    stage: 'shown' | 'open' | 'closed' | 'rerule'; // rerule: a closing ruling was undone; buzzers stay closed
     buzzes: { teamId: string; participantId: string | null; byHost: boolean }[];
     rulings: { teamId: string | null; kind: 'right' | 'wrong' | 'nobody'; delta: number }[];
     media: { playing: boolean; startedAt: string | null; offset: number } | null;

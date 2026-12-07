@@ -5,7 +5,7 @@ An event type is two folders that share a `key`:
 - a **server plugin** (rules) under `supabase/functions/_shared/events/<key>/`
 - a **client plugin** (screens) under `src/events/<key>/`
 
-Adding an event type means adding those folders and one line in each registry (`supabase/functions/_shared/events/registry.ts`, `src/events/registry.ts`). Nothing else in the codebase may reference a specific event type. This feature ships the registries with only the built-in `host-decides` tie-breaker; the practice event under `tests/fixtures/events/practice/` is registered only when the test flag is set.
+Adding an event type means adding those folders and one line in each registry (`supabase/functions/_shared/events/registry.ts`, `src/events/registry.ts`). Nothing else in the codebase may reference a specific event type. This feature ships the registries with only the built-in `host-decides` tie-breaker; the practice event (server half in `supabase/functions/_shared/events/_practice/`, client half in `tests/fixtures/events/practice/`) is registered only when the test flag is set.
 
 Every event type has its own specification, which must state everything marked **(event spec)** below.
 
@@ -35,7 +35,9 @@ interface EventPlugin<Config, Setup, State, View, Item = never> {
   // Setup and library (optional; event spec)
   setup?: {
     initial(config: Config): Setup;
-    validate(input: unknown, ctx: SetupContext<Item>): Promise<Setup>;
+    // Called on every save (phase 'save') and once when the event is started (phase 'start').
+    // changes: short messages for the host about anything altered. Throw EventError('SETUP_INCOMPLETE', reason) to refuse a start.
+    validate(input: unknown, ctx: SetupContext<Item>): Promise<{ setup: Setup; changes: string[] }>;
     // Why the event cannot start yet, or null when ready.
     incomplete(setup: Setup): string | null;
   };
@@ -88,7 +90,7 @@ interface EventPlugin<Config, Setup, State, View, Item = never> {
   attention?(
     state: State,
     roster: Roster,
-  ): { message: string; participantIds: string[]; deadline?: Date } | null;
+  ): { message: string; participantIds: string[]; teamIds?: string[]; deadline?: Date } | null;
 
   // What this viewer may see. The only way state leaves the server.
   view(state: State, viewer: Actor, roster: Roster, ctx: EventContext<Config, Setup>): View;
@@ -115,7 +117,9 @@ interface EventResults {
   usedItemIds?: string[]; // library items this event used
   // Ties that matter, as groups of team ids (team events) or participant ids. When present, nothing is recorded yet:
   // the platform runs the tie-breaker step and calls results again with tieBreaks.
-  unresolved?: string[][];
+  unresolved?: { place: number; ids: string[] }[];
+  // Optional public summary (for example a winner and highlights) stored with the results and shown by ResultsView.
+  recap?: unknown;
   // Tie-breaker event types only: entrants from first to last; entrants in the same inner array are still level.
   order?: string[][];
 }
@@ -153,13 +157,16 @@ interface LibraryEntry<Item> {
   item: Item;
   used: boolean;
   archived: boolean;
+  usage: { gameNightId: string; usedAt: string }[];
 }
 
 interface SetupContext<Item> {
+  phase: 'save' | 'start';
+  random(): number;
   // This event type's own library only.
   library: {
-    list(): Promise<{ id: string; item: Item; usage: { gameNightId: string; usedAt: string }[] }[]>;
-    get(ids: string[]): Promise<{ id: string; item: Item }[]>;
+    list(): Promise<LibraryEntry<Item>[]>;
+    get(ids: string[]): Promise<LibraryEntry<Item>[]>;
   };
 }
 ```
@@ -175,8 +182,10 @@ interface SetupContext<Item> {
 - `results` is called at finish, and again after tie-breaks. Player points go to the score ledger with their `possible`; where `possible` is null the engine substitutes the highest points in the event. Players who left keep what `results` gives them; players barred as host get nothing. `usedItemIds` are recorded as used in this tournament. On cancel, `results` is not called; the plugin's `usedItemIds(state)`, if present, is recorded instead.
 - `setup.validate` is called when setup is saved and again when the event is started, with the saved setup as input; what it returns is stored, and the host is shown a summary if it differs.
 - A tie-breaker receives a roster holding only the tied entrants' players, takes its `kind` from the event it settles, and must return `order`; any points it returns are ignored. An event with `ties: 'tiebreaker'` must return final results, without `unresolved`, once every reported group has a `TieBreak`.
-- `broadcast`, if present, is called after every accepted action and its value is sent on the realtime message for that event.
-- A view may contain `{ "$file": "<fileId>" }` for a file attached to one of its library items; the platform replaces it with a short-lived address for that caller. A file never referenced in a caller's view is never released to that caller.
+- Every change to an event's state increases its `version` and sends a realtime message for that event. A call that returns the state unchanged (compared by value) changes no version and sends nothing. `broadcast`, if present, is called after every change, including `@wake`, `addPlayer`, and `removePlayer`, and its value rides on that message.
+- Idempotent replays re-project the current state for the caller; outcomes are never stored per role.
+- A player marked `left` is still a member of their team for the purposes of `view`.
+- Library item data refers to an uploaded file as `{ "$file": "<fileId>" }`, so the platform can find references. A view may contain the same marker for a file attached to one of the event's items; the platform replaces it with `{ "fileId", "url" }` for that caller, where `url` stays valid for several hours and is stable across refetches, so clients key playback on `fileId`. A file never referenced in a caller's view is never released to that caller.
 - Library contents reach a plugin only through `SetupContext` during setup. Anything needed during play must be copied into `setup` or `state`.
 
 ### Rules for plugins
@@ -200,7 +209,19 @@ interface ClientEventPlugin<View = unknown, Config = unknown, Setup = unknown, I
   SpectatorView: ComponentType<EventViewProps<View>>; // phone-sized, read-only
   ConfigForm?: ComponentType<{ value: Config; onChange(next: Config): void }>;
   SetupView?: ComponentType<SetupViewProps<Setup, Item>>;
-  LibraryItemForm?: ComponentType<{ value: Item | null; onSave(item: Item): Promise<void> }>;
+  LibraryItemForm?: ComponentType<{
+    value: Item | null;
+    existing: LibraryEntry<Item>[];
+    uploadFile(file: File): Promise<{ fileId: string }>; // identical files return the same id
+    onSave(item: Item): Promise<void>;
+  }>;
+  // Optional list-level tools for the library area (for example rename or merge a category).
+  LibraryView?: ComponentType<{
+    items: LibraryEntry<Item>[];
+    updateMany(changes: { id: string; item: Item }[]): Promise<void>;
+  }>;
+  // Optional. Shown for the most recently finished event until the host dismisses it; receives results.recap.
+  ResultsView?: ComponentType<{ event: EventSummary; recap: unknown; display: boolean }>;
 }
 
 interface EventViewProps<View> {

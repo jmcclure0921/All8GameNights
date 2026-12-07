@@ -136,7 +136,7 @@ At most one `event` entry per `(event_id, participant_id)`. An insert trigger up
 
 `library_usage`: `item_id`, `event_id`, `game_night_id`, `used_at`. Written when an event finishes or is cancelled. Usage cascades with its tournament, so deleting a practice night also clears the "used" marks it created.
 
-`library_files`: `id`, `type_key`, `kind` (`image`, `audio`, `video`), `mime`, `size`, `sha256`, `storage_path` (random), `created_at`. Referenced from item `data` by id; unreferenced files are removed by a periodic sweep.
+`library_files`: `id`, `type_key`, `kind` (`image`, `audio`, `video`), `mime`, `size`, `sha256`, `storage_path` (random), `created_at`. Unique on `(type_key, sha256)`. Referenced from item `data` as `{ "$file": id }`; unreferenced files are removed when the next file is uploaded for that type.
 
 `library_pins`: `type_key` primary key, `pin_hash`. Managed by the organiser.
 

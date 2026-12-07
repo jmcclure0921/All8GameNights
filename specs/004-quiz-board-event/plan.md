@@ -75,6 +75,7 @@ tests/e2e/quiz-board.spec.ts
 ## Implementation Decisions
 
 - **Phases as a state machine.** `state.phase` is one of `check`, `board`, `question`, `wager`, `roundChange`, `final`, `done`. Each action is valid in named phases only; everything else is `ACTION_NOT_ALLOWED`.
+- **Winner and recap.** `results` returns a public `recap` (winner, fastest buzzer, most steals, biggest stake won); the client plugin's `ResultsView` shows it on every screen after any tie-break, until the host dismisses it.
 - **Rulings are a log.** Each ruling on the current question stores the team, the kind, and the exact score delta applied after the zero floor, so undo subtracts the stored delta and never recomputes.
 - **Used means sent.** `usedItemIds` grows when `show` moves a question (or a wager square's question, or the final question) into any non-host projection, not when it is ruled on.
 - **Private preview.** `preview` sets a host-only field; `view` for other roles is unchanged.
