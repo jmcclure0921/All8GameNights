@@ -162,13 +162,17 @@ After the last round every team secretly stakes some of its points on one last q
 9. **Given** a team has fewer points than the minimum stake, **When** it wagers, **Then** it may stake up to the minimum; if wrong it loses the wager but never drops below zero. With a minimum of 0, a team with no points may answer but cannot wager.
 10. **Given** a team has no phone, **When** wagers and answers are collected, **Then** the host can enter them for that team.
 11. **Given** a team entered no wager or no answer before the host closed that step, **When** it is revealed, **Then** the wager counts as zero and a missing answer counts as wrong.
+12. **Given** a team has entered a wager or an answer, **When** any member taps "Lock in", **Then** it is frozen on every teammate's phone and the shared screen shows that team as ready.
+13. **Given** a team is locked in and the host has not closed the step, **When** any member taps "Unlock", **Then** the team can change it again and is no longer shown as ready.
+14. **Given** every team that can take part has locked in, **When** the host looks at their screen, **Then** they are told everyone is ready; the step still closes only when the host closes it.
+15. **Given** the host closes a step, **When** a team had not locked in, **Then** whatever it had entered is used.
 
 ### Edge Cases
 
 - The host finishes before the final question: allowed after confirmation; the final question stays unused.
 - A wager square is opened by mistake: the host can close it before showing the question and it stays hidden and unused.
 - The host changes during the final question: the new host sees all wagers and answers.
-- Two teammates edit the wager or answer at once: the last change to reach the server stands, and both see it.
+- Two teammates edit the wager or answer at once: the last change to reach the server stands, and both see it. A change that arrives after a teammate locked in is refused and the sender sees the locked value.
 
 - Two buzzes arrive almost together: the server's arrival order decides and is the same on every device.
 - A team has no phones: it cannot buzz; the host is warned before the event starts and may still continue.
@@ -244,7 +248,8 @@ After the last round every team secretly stakes some of its points on one last q
 - **FR-037**: The final question MUST run after the last round in host-controlled steps: host sets the minimum stake and the answer method; category shown and wagers collected; question shown and answers collected; reveal team by team from lowest score upward; done.
 - **FR-037a**: Before the category is shown the host MUST be able to set a minimum stake from 0 to 5,000 in steps of 100 (default 0), and choose whether answers are typed on phones or given in person. Neither can change once wagering opens.
 - **FR-038**: Each team MUST be able to set one wager between zero and the larger of its score and the minimum stake, from any member's phone. When answers are on phones each team MUST be able to type one answer from any member's phone. The host MUST be able to enter a wager or answer for any team.
-- **FR-039**: A team's wager and answer MUST be visible only to that team and the host until revealed. The shared screen MUST show only which teams have entered them.
+- **FR-039**: A team's wager and answer MUST be visible only to that team and the host until revealed. The shared screen MUST show only which teams have entered something and which have locked in.
+- **FR-039a**: Any member MUST be able to lock in their team's wager, and separately its answer, which stops changes on every teammate's phone; any member MUST be able to unlock it until the host closes that step. An empty answer cannot be locked in. The host MUST be told when every participating team has locked in, and closing a step MUST use each team's current entry whether or not it locked in.
 - **FR-040**: At reveal the host MUST mark each team right or wrong; the team gains its wager or loses it, to no lower than zero. A missing wager is zero. When answers are on phones a missing answer is wrong; when in person the host judges what the team presents.
 - **FR-041**: The final question MUST be marked used once it has been shown to the room.
 
