@@ -49,6 +49,34 @@ export default tseslint.config(
     },
   },
   {
+    // An event type is two folders (server rules and client screens) that only the two
+    // registries may import, so adding one never means changing anything else. A type's
+    // own folder and its tests may import it.
+    files: ['**/*.{ts,tsx,js,mjs}'],
+    ignores: [
+      'supabase/functions/_shared/events/registry.ts',
+      'src/events/registry.ts',
+      'supabase/functions/_shared/events/*/**',
+      'src/events/*/**',
+      'tests/**',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              // Any path into a folder under an `events` directory: a specific type.
+              regex: '(^|/)events/[^/]+/',
+              message:
+                'Only the event registries may import a specific event type. Look it up through the registry instead.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['scripts/**/*.mjs'],
     languageOptions: { globals: globals.node },
   },
