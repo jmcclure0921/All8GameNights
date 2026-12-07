@@ -14,6 +14,13 @@ export async function completeGameNight(request: Request, spectatorCode: string)
         'Add at least one participant before ending the game.',
       );
     }
+    if (error.message.includes('EVENT_ACTIVE')) {
+      throw new HttpError(
+        409,
+        'EVENT_ACTIVE',
+        'Finish or cancel the running event before ending the tournament.',
+      );
+    }
     throw error;
   }
   return jsonResponse(await getSnapshot(client, completed, viewer));

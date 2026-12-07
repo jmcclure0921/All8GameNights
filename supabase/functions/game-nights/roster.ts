@@ -3,8 +3,11 @@
 // or deny a move to another phone.
 import { resolveViewer } from '../_shared/auth.ts';
 import { HttpError, jsonResponse, readJson } from '../_shared/http.ts';
+import { lockTournament, transaction } from '../_shared/db.ts';
+import { joinRunningEvent, leaveRunningEvent } from '../_shared/events/engine.ts';
 import {
   mapParticipant,
+  participantFunction,
   requireTournamentAdmin,
   resolveNight,
   throwMappedDbError,
@@ -33,7 +36,7 @@ function requireUuid(value: unknown, message: string): string {
 
 /** POST /game-nights/{code}/participants (admin): `{ profileId }` or `{ displayName }`. */
 export async function addParticipant(request: Request, spectatorCode: string) {
-  const { client, night } = await requireTournamentAdmin(request, spectatorCode);
+  const { night } = await requireTournamentAdmin(request, spectatorCode);
   const body = await readJson<{ displayName?: unknown; profileId?: unknown }>(request);
   let profileId: string | null = null;
   let displayName: string | null = null;
@@ -52,29 +55,42 @@ export async function addParticipant(request: Request, spectatorCode: string) {
       );
     }
   }
-  const { data: participant, error } = await client.rpc('admin_add_participant', {
-    p_game_night_id: night.id,
-    p_profile_id: profileId,
-    p_display_name: displayName,
+  const participant = await transaction(async (tx) => {
+    await lockTournament(tx, night.id);
+    const row = await participantFunction(
+      tx`select * from public.admin_add_participant(${night.id}::uuid, ${profileId}::uuid,
+           ${displayName}::text)`,
+      ROSTER_ERRORS,
+    );
+    await joinRunningEvent(tx, night.id, row.id as string);
+    return row;
   });
-  if (error) throwMappedDbError(error, ROSTER_ERRORS);
   return jsonResponse({ participant: mapParticipant(participant) }, 201);
 }
 
 async function applyRosterAction(
-  client: Awaited<ReturnType<typeof resolveNight>>['client'],
+  _client: unknown,
   gameNightId: string,
   participantId: string,
   action: string,
   profileId: string | null = null,
 ) {
-  const { data, error } = await client.rpc('update_roster_player', {
-    p_game_night_id: gameNightId,
-    p_participant_id: participantId,
-    p_action: action,
-    p_profile_id: profileId,
+  const data = await transaction(async (tx) => {
+    await lockTournament(tx, gameNightId);
+    const row = await participantFunction(
+      tx`select * from public.update_roster_player(${gameNightId}::uuid, ${participantId}::uuid,
+           ${action}::text, ${profileId}::uuid)`,
+      ROSTER_ERRORS,
+    );
+    // Going away or being removed leaves the running event; coming back or being restored
+    // joins it when it is an individual event that allows late joining.
+    if (action === 'away' || action === 'remove') {
+      await leaveRunningEvent(tx, gameNightId, participantId);
+    } else if (action === 'back' || action === 'restore') {
+      await joinRunningEvent(tx, gameNightId, participantId);
+    }
+    return row;
   });
-  if (error) throwMappedDbError(error, ROSTER_ERRORS);
   return jsonResponse({ participant: mapParticipant(data) });
 }
 

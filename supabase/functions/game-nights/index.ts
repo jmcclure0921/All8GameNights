@@ -9,15 +9,20 @@ import { checkIn, moveStatus, requestMove, searchProfiles, undoCheckIn } from '.
 import { addAdjustment, listScores } from './scores.ts';
 import { completeGameNight } from './complete.ts';
 import { readGameNight } from './read.ts';
-import { drawChallenge } from './draw-challenge.ts';
-import { controlTimer } from './challenge-timer.ts';
 import {
-  assignParticipantToTeam,
-  createTeam,
-  generateTeams,
-  randomizeTeams,
-  updateTeam,
-} from './teams.ts';
+  cancelEventRoute,
+  createEvent,
+  deleteEvent,
+  duplicateEvent,
+  eventAction,
+  eventView,
+  finishEventRoute,
+  placePlayer,
+  setExcluded,
+  startEventRoute,
+  tick,
+  updateEvent,
+} from './events.ts';
 
 export { getSnapshot, mapParticipant, requireTournamentAdmin, resolveNight };
 
@@ -41,6 +46,15 @@ async function handle(request: Request): Promise<Response> {
   }
   if (request.method === 'GET' && resource === 'scores' && !id) {
     return listScores(request, spectatorCode);
+  }
+  if (
+    request.method === 'GET' &&
+    resource === 'events' &&
+    id &&
+    action === 'view' &&
+    parts.length === 4
+  ) {
+    return eventView(request, spectatorCode, id);
   }
 
   if (request.method !== 'POST') {
@@ -71,16 +85,22 @@ async function handle(request: Request): Promise<Response> {
   if (resource === 'scores' && id === 'adjustments' && !action) {
     return addAdjustment(request, spectatorCode);
   }
-  if (resource === 'teams' && !id) return createTeam(request, spectatorCode);
-  if (resource === 'teams' && id === 'randomize') return randomizeTeams(request, spectatorCode);
-  if (resource === 'teams' && id === 'generate') return generateTeams(request, spectatorCode);
-  if (resource === 'teams' && id) return updateTeam(request, spectatorCode, id, action);
-  if (resource === 'participants' && id && action === 'team') {
-    return assignParticipantToTeam(request, spectatorCode, id);
-  }
-  if (resource === 'challenge-draws') return drawChallenge(request, spectatorCode);
-  if (resource === 'challenge-rounds' && id && action === 'timer') {
-    return controlTimer(request, spectatorCode, id);
+  if (resource === 'events' && parts.length <= 4) {
+    if (!id) return createEvent(request, spectatorCode);
+    const eventRoutes: Record<string, typeof updateEvent> = {
+      duplicate: duplicateEvent,
+      delete: deleteEvent,
+      excluded: setExcluded,
+      start: startEventRoute,
+      players: placePlayer,
+      actions: eventAction,
+      tick,
+      finish: finishEventRoute,
+      cancel: cancelEventRoute,
+    };
+    if (!action) return updateEvent(request, spectatorCode, id);
+    const route = Object.hasOwn(eventRoutes, action) ? eventRoutes[action] : undefined;
+    if (route) return route(request, spectatorCode, id);
   }
   if (resource === 'complete') return completeGameNight(request, spectatorCode);
   throw new HttpError(404, 'NOT_FOUND', 'The requested game-night operation was not found.');

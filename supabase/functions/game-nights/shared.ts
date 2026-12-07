@@ -1,11 +1,21 @@
 import { hashCapability } from '../_shared/capabilities.ts';
 import { requireAdmin, resolveViewer, type Viewer } from '../_shared/auth.ts';
 import { serviceClient } from '../_shared/client.ts';
+import {
+  eventPlayerRow,
+  type EventRow,
+  implicitRoster,
+  lateArrivals,
+  projectEvent,
+  toIso,
+} from '../_shared/events/engine.ts';
+import { addableEventPlugins, eventPlugin } from '../_shared/events/registry.ts';
+import { describeEventType } from '../_shared/events/types.ts';
 import { noteTournament } from '../_shared/errors.ts';
 import { HttpError } from '../_shared/http.ts';
 
 const NIGHT_COLUMNS =
-  'id, status, created_at, started_at, completed_at, team_mode, team_name_mode, host_token_hash';
+  'id, status, created_at, started_at, completed_at, team_mode, team_name_mode, host_token_hash, admin_participant_id, admin_sits_out';
 
 export async function resolveNight(request: Request, spectatorCode: string) {
   const client = serviceClient();
@@ -76,6 +86,28 @@ export function throwMappedDbError(
   throw error;
 }
 
+/**
+ * Runs a database function call returning a participant row, mapping its error
+ * codes as throwMappedDbError does.
+ */
+export async function participantFunction(
+  call: Promise<Record<string, unknown>[]>,
+  errors: Record<string, [number, string]>,
+): Promise<Record<string, unknown>> {
+  try {
+    const [row] = await call;
+    return row;
+  } catch (error) {
+    if (
+      !(error instanceof HttpError) &&
+      typeof (error as { message?: unknown })?.message === 'string'
+    ) {
+      throwMappedDbError(error as { message: string }, errors);
+    }
+    throw error;
+  }
+}
+
 export function mapParticipant(row: Record<string, unknown>) {
   return {
     id: row.id,
@@ -87,72 +119,110 @@ export function mapParticipant(row: Record<string, unknown>) {
     away: Boolean(row.away_at),
     removed: Boolean(row.removed_at),
     hasPlayed: Boolean(row.has_played),
-    teamId: row.team_id as string | null,
     createdAt: row.created_at,
   };
 }
 
-export function mapTeam(row: Record<string, unknown>, score = 0) {
-  return {
-    id: row.id,
-    gameNightId: row.game_night_id,
-    name: row.name,
-    score,
-    createdAt: row.created_at,
-  };
-}
-
-export function mapRound(row: Record<string, unknown>) {
-  const challenge = row.challenges as Record<string, unknown> | null;
-  return {
-    id: row.id,
-    gameNightId: row.game_night_id,
-    participantId: row.participant_id,
-    challenge: challenge
-      ? { id: challenge.id, name: challenge.name, instructions: challenge.instructions }
-      : null,
-    selectedAt: row.selected_at,
-    finishedAt: row.finished_at,
-    timerStatus: row.timer_status,
-    durationSeconds: row.duration_seconds,
-    deadlineAt: row.deadline_at,
-    pausedRemainingSeconds: row.paused_remaining_seconds,
-  };
-}
+type NightForSnapshot = Record<string, unknown> & {
+  id: string;
+  admin_participant_id?: string | null;
+  admin_sits_out?: boolean;
+};
 
 export async function getSnapshot(
   client: ReturnType<typeof serviceClient>,
-  night: Record<string, unknown>,
+  night: NightForSnapshot,
   viewer: Viewer | null = null,
 ) {
   const [
     { data: participants, error: participantError },
-    { data: teams, error: teamError },
-    { data: rounds, error: roundError },
-    { count: availableChallengeCount, error: challengeError },
+    { data: events, error: eventError },
+    { data: eventPlayers, error: eventPlayerError },
   ] = await Promise.all([
     client.from('participants').select('*').eq('game_night_id', night.id).order('created_at'),
-    client.from('teams').select('*').eq('game_night_id', night.id).order('created_at'),
     client
-      .from('challenge_rounds')
-      .select('*, challenges(id, name, instructions)')
+      .from('events')
+      .select('*')
       .eq('game_night_id', night.id)
-      .order('selected_at'),
-    client.from('challenges').select('id', { count: 'exact', head: true }).eq('enabled', true),
+      .order('position')
+      .order('created_at'),
+    client
+      .from('event_players')
+      .select('*, participants(display_name, player_token_hash)')
+      .eq('game_night_id', night.id)
+      .order('joined_at'),
   ]);
   if (participantError) throw participantError;
-  if (teamError) throw teamError;
-  if (roundError) throw roundError;
-  const mappedParticipants = (participants ?? []).map(mapParticipant);
-  const teamScores = new Map<string, number>();
-  for (const participant of mappedParticipants) {
-    if (participant.teamId) {
-      teamScores.set(
-        participant.teamId,
-        (teamScores.get(participant.teamId) ?? 0) + participant.score,
-      );
-    }
+  if (eventError) throw eventError;
+  if (eventPlayerError) throw eventPlayerError;
+  const caller = viewer ?? { isAdmin: false, participantId: null };
+  const nightFlags = {
+    admin_participant_id: night.admin_participant_id ?? null,
+    admin_sits_out: Boolean(night.admin_sits_out),
+  };
+  const participantRows = participants ?? [];
+  const names = new Map(
+    participantRows.map((row) => [row.id as string, row.display_name as string]),
+  );
+  const playersByEvent = new Map<string, ReturnType<typeof eventPlayerRow>[]>();
+  for (const row of eventPlayers ?? []) {
+    const mapped = eventPlayerRow(row);
+    playersByEvent.set(mapped.event_id, [...(playersByEvent.get(mapped.event_id) ?? []), mapped]);
   }
+  let viewerHostsLiveEvent = false;
+  let liveEvent: EventRow | null = null;
+  const mappedEvents = ((events ?? []) as EventRow[]).map((event) => {
+    const plugin = eventPlugin(event.type_key);
+    const rows = playersByEvent.get(event.id) ?? [];
+    const projection = projectEvent(event, rows, caller);
+    const isHost = projection.actor.role === 'host';
+    if (event.status === 'forming' || event.status === 'active') {
+      liveEvent = event;
+      viewerHostsLiveEvent = isHost;
+    }
+    const hostId = event.host_participant_id ?? nightFlags.admin_participant_id;
+    return {
+      id: event.id,
+      typeKey: event.type_key,
+      name: plugin?.name ?? event.type_key,
+      title: event.title,
+      position: event.position,
+      kind: plugin?.kind ?? null,
+      status: event.status,
+      allowLateJoin: event.allow_late_join,
+      version: event.version,
+      host: {
+        participantId: event.host_participant_id,
+        displayName: hostId ? (names.get(hostId) ?? null) : null,
+        pendingOfferTo: event.host_offer_participant_id,
+      },
+      viewerIsHost: isHost,
+      wakeAt: toIso(event.wake_at),
+      players: rows.map((row) => ({
+        participantId: row.participant_id,
+        teamId: row.team_id,
+        joinedLate: row.joined_late,
+        left: Boolean(row.left_at) || row.barred,
+      })),
+      teams: [] as { id: string; name: string }[],
+      teamSet: null,
+      attention: projection.attention,
+      view: projection.view,
+      results: event.status === 'finished' ? event.results : null,
+      ...(isHost ? { config: event.config, setup: event.setup } : {}),
+      ...(isHost && event.status === 'pending' && plugin
+        ? { roster: implicitRoster(plugin, event, participantRows as never, nightFlags) }
+        : {}),
+    };
+  });
+  const live = liveEvent as EventRow | null;
+  const arrivals = lateArrivals(
+    live,
+    live ? (playersByEvent.get(live.id) ?? []) : [],
+    participantRows as never,
+    nightFlags,
+  );
+  const mappedParticipants = participantRows.map(mapParticipant);
   const highScore = Math.max(...mappedParticipants.map((participant) => participant.score));
   return {
     gameNight: {
@@ -168,21 +238,24 @@ export async function getSnapshot(
       createdAt: night.created_at,
       startedAt: night.started_at,
       completedAt: night.completed_at,
+      adminParticipantId: nightFlags.admin_participant_id,
+      ...(viewer?.isAdmin ? { adminSitsOut: nightFlags.admin_sits_out } : {}),
       participants: mappedParticipants,
       ...(viewer?.isAdmin
         ? {
             pending: {
-              moveRequests: (participants ?? [])
+              moveRequests: participantRows
                 .filter((row) => row.pending_token_hash && !row.removed_at)
                 .map((row) => row.id as string),
-              lateArrivals: [] as string[],
+              lateArrivals: arrivals,
             },
           }
-        : {}),
-      teams: (teams ?? []).map((team) => mapTeam(team, teamScores.get(team.id) ?? 0)),
-      challengeRounds: (rounds ?? []).map(mapRound),
-      availableChallengeCount: availableChallengeCount ?? 0,
-      challengeCatalogAvailable: !challengeError,
+        : viewerHostsLiveEvent
+          ? { pending: { moveRequests: [] as string[], lateArrivals: arrivals } }
+          : {}),
+      fixedTeams: null,
+      events: mappedEvents,
+      eventTypes: addableEventPlugins().map(describeEventType),
       winners:
         night.status === 'completed'
           ? mappedParticipants

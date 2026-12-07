@@ -4,7 +4,9 @@ import { requirePlayer } from '../_shared/auth.ts';
 import { noteActorRole } from '../_shared/errors.ts';
 import { HttpError, jsonResponse, readJson } from '../_shared/http.ts';
 import { enforceRateLimit } from '../_shared/rate-limit.ts';
-import { mapParticipant, resolveNight, throwMappedDbError } from './shared.ts';
+import { lockTournament, transaction } from '../_shared/db.ts';
+import { joinRunningEvent } from '../_shared/events/engine.ts';
+import { mapParticipant, participantFunction, resolveNight, throwMappedDbError } from './shared.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TOKEN_HASH = /^[a-f0-9]{64}$/;
@@ -101,13 +103,17 @@ export async function checkIn(request: Request, spectatorCode: string) {
     night.id,
     'Too many check-in attempts from this device. Wait a few minutes.',
   );
-  const { data, error } = await client.rpc('check_in_player', {
-    p_game_night_id: night.id,
-    p_profile_id: who.profileId,
-    p_display_name: who.displayName,
-    p_token_hash: tokenHash,
+  const data = await transaction(async (tx) => {
+    await lockTournament(tx, night.id);
+    const row = await participantFunction(
+      tx`select * from public.check_in_player(${night.id}::uuid, ${who.profileId}::uuid,
+           ${who.displayName}::text, ${tokenHash}::text)`,
+      CHECK_IN_ERRORS,
+    );
+    // In a running individual event that allows it, the player joins at once.
+    await joinRunningEvent(tx, night.id, row.id as string);
+    return row;
   });
-  if (error) throwMappedDbError(error, CHECK_IN_ERRORS);
   return jsonResponse({ participant: mapParticipant(data) }, 201);
 }
 

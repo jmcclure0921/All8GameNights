@@ -148,8 +148,32 @@ export interface Snapshot {
     serverNow: string;
     viewer: { role: 'admin' | 'player' | 'viewer'; participantId: string | null };
     participants: SnapshotParticipant[];
-    pending?: { moveRequests: string[] };
+    pending?: { moveRequests: string[]; lateArrivals: string[] };
+    events: SnapshotEvent[];
+    eventTypes: { key: string; kind: string; name: string }[];
   };
+}
+
+export interface SnapshotEvent {
+  id: string;
+  typeKey: string;
+  title: string;
+  position: number;
+  kind: string | null;
+  status: string;
+  allowLateJoin: boolean;
+  version: number;
+  viewerIsHost: boolean;
+  wakeAt: string | null;
+  players: { participantId: string; teamId: string | null; joinedLate: boolean; left: boolean }[];
+  view: Record<string, unknown> | null;
+  results: {
+    players: Record<string, { points: number; possible: number }>;
+    host: string | null;
+  } | null;
+  config?: unknown;
+  setup?: unknown;
+  roster?: { participantId: string; playing: boolean; reason: string | null }[];
 }
 
 export function snapshot(code: string, options: InvokeOptions = {}) {
@@ -227,27 +251,47 @@ export function adjustScore(
   );
 }
 
-// ---- Events (the event framework arrives in a later increment) -----------------------
+// ---- Events -----------------------------------------------------------------------
+
+type Credentials = Pick<InvokeOptions, 'adminToken' | 'playerToken'>;
+
+export interface PracticeConfig {
+  questions: { prompt: string; answer: string }[];
+  secondsPerQuestion: number;
+}
 
 export function createEvent(
   code: string,
   adminToken: string,
   body: { typeKey: string; title: string; allowLateJoin?: boolean; config?: unknown },
 ) {
-  return invoke<{ event: { id: string } }>(`game-nights/${code}/events`, {
-    method: 'POST',
-    adminToken,
-    body,
-  });
+  return invoke<{ event: { id: string; status: string; position: number } }>(
+    `game-nights/${code}/events`,
+    { method: 'POST', adminToken, body },
+  );
+}
+
+/** POST …/events/{eventId}/{route} (or the event itself when route is empty). */
+export function eventRoute<T = Record<string, unknown>>(
+  code: string,
+  eventId: string,
+  route: string,
+  credentials: Credentials = {},
+  body: unknown = {},
+) {
+  return invoke<T & { error?: { code: string; message: string } }>(
+    `game-nights/${code}/events/${eventId}${route ? `/${route}` : ''}`,
+    { method: 'POST', ...credentials, body },
+  );
 }
 
 export function eventAction(
   code: string,
   eventId: string,
-  credentials: Pick<InvokeOptions, 'adminToken' | 'playerToken'>,
+  credentials: Credentials,
   action: { type: string; payload?: unknown; idempotencyKey?: string },
 ) {
-  return invoke<{ version: number; view: unknown }>(
+  return invoke<{ version: number; view: Record<string, unknown>; error?: { code: string } }>(
     `game-nights/${code}/events/${eventId}/actions`,
     {
       method: 'POST',
@@ -255,6 +299,77 @@ export function eventAction(
       body: { payload: {}, idempotencyKey: newDeviceId(), ...action },
     },
   );
+}
+
+export interface EventViewResponse {
+  status: string;
+  version: number;
+  wakeAt: string | null;
+  attention: { message: string; participantIds: string[]; deadline: string | null } | null;
+  teamSet: null;
+  view: Record<string, unknown> | null;
+}
+
+export function eventView(code: string, eventId: string, credentials: Credentials = {}) {
+  return invoke<EventViewResponse>(`game-nights/${code}/events/${eventId}/view`, credentials);
+}
+
+export function tickEvent(code: string, eventId: string) {
+  return invoke<{ applied: boolean; version: number }>(
+    `game-nights/${code}/events/${eventId}/tick`,
+    { method: 'POST' },
+  );
+}
+
+export function startTournament(code: string, adminToken: string) {
+  return invoke(`game-nights/${code}/start`, { method: 'POST', adminToken, body: {} });
+}
+
+/** A started tournament with `count` players checked in on their own devices. */
+export async function tournamentWithPlayers(count: number, names = 'Player') {
+  const tournament = await createTournament();
+  const players: CheckedInPlayer[] = [];
+  for (let index = 0; index < count; index += 1) {
+    players.push(
+      await checkInOrThrow(
+        tournament.spectatorCode,
+        `${names} ${index + 1} ${Math.random().toString(36).slice(2, 7)}`,
+      ),
+    );
+  }
+  const started = await startTournament(tournament.spectatorCode, tournament.adminToken);
+  if (started.status !== 200) throw new Error(`Could not start the tournament: ${started.status}`);
+  return { ...tournament, players };
+}
+
+/** Creates a practice event and starts it, failing loudly if either step is refused. */
+export async function startPracticeEvent(
+  tournament: TestTournament,
+  config: Partial<PracticeConfig> = {},
+  options: { allowLateJoin?: boolean; title?: string } = {},
+) {
+  const created = await createEvent(tournament.spectatorCode, tournament.adminToken, {
+    typeKey: 'practice',
+    title: options.title ?? 'Practice',
+    allowLateJoin: options.allowLateJoin,
+    config: {
+      questions: [
+        { prompt: 'Two plus two?', answer: '4' },
+        { prompt: 'Capital of France?', answer: 'Paris' },
+      ],
+      secondsPerQuestion: 60,
+      ...config,
+    },
+  });
+  if (created.status !== 201) throw new Error(`Could not create the event: ${created.status}`);
+  const eventId = created.body.event.id;
+  const started = await eventRoute(tournament.spectatorCode, eventId, 'start', {
+    adminToken: tournament.adminToken,
+  });
+  if (started.status !== 200) {
+    throw new Error(`Could not start the event: ${started.status} ${JSON.stringify(started.body)}`);
+  }
+  return eventId;
 }
 
 // ---- Direct database access -----------------------------------------------------------
