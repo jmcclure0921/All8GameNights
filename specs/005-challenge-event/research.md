@@ -52,3 +52,7 @@ The event is designed within `contracts/event-plugin.md` as written. Where the c
 | Sitting out on joining late             | Late arrivals are placed by the host; no sit-out                                  | A `sitOut` player action after being dealt.                                                                                                                                |
 | Player limit                            | `maxPlayers: number` is required                                                  | 64, the platform's ceiling.                                                                                                                                                |
 | Names on the results screen             | `ResultsView` receives `event`, `recap`, `display`                                | Names are copied into `recap`.                                                                                                                                             |
+
+## Platform contract update
+
+After this plan was written the platform contract gained `finishWarning`, `returnPlayer`, `leftReason` on roster players, `teamLabels` in results, `participants` on `ResultsView`, `checkedIn` on `SetupViewProps`, a defined paste format, and the rule that a player missing from results gets no entry. Where this plan works around their absence (the `allowFinish` action, treating away and removed alike, names copied into `recap`, "3 of 5" carried only in `recap`), the build should use the platform feature instead; task C056 covers the check.
