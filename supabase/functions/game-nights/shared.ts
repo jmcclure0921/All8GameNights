@@ -60,6 +60,22 @@ export async function resolveNightViewer(request: Request, spectatorCode: string
   return { client, night, viewer };
 }
 
+/**
+ * Turns an error raised by a database function (`raise exception using message = 'CODE'`)
+ * into the matching API error; anything unmapped is rethrown as an internal error.
+ */
+export function throwMappedDbError(
+  error: { message: string },
+  map: Record<string, [number, string]>,
+): never {
+  for (const [code, [status, message]] of Object.entries(map)) {
+    if (error.message.includes(code)) {
+      throw new HttpError(status, code.endsWith('_NOT_FOUND') ? 'NOT_FOUND' : code, message);
+    }
+  }
+  throw error;
+}
+
 export function mapParticipant(row: Record<string, unknown>) {
   return {
     id: row.id,
@@ -70,6 +86,7 @@ export function mapParticipant(row: Record<string, unknown>) {
     hasDevice: Boolean(row.player_token_hash),
     away: Boolean(row.away_at),
     removed: Boolean(row.removed_at),
+    hasPlayed: Boolean(row.has_played),
     teamId: row.team_id as string | null,
     createdAt: row.created_at,
   };
@@ -152,6 +169,16 @@ export async function getSnapshot(
       startedAt: night.started_at,
       completedAt: night.completed_at,
       participants: mappedParticipants,
+      ...(viewer?.isAdmin
+        ? {
+            pending: {
+              moveRequests: (participants ?? [])
+                .filter((row) => row.pending_token_hash && !row.removed_at)
+                .map((row) => row.id as string),
+              lateArrivals: [] as string[],
+            },
+          }
+        : {}),
       teams: (teams ?? []).map((team) => mapTeam(team, teamScores.get(team.id) ?? 0)),
       challengeRounds: (rounds ?? []).map(mapRound),
       availableChallengeCount: availableChallengeCount ?? 0,

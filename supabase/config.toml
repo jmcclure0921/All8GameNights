@@ -32,3 +32,6 @@ verify_jwt = false
 
 [functions.leaderboard]
 verify_jwt = false
+
+[functions.profiles]
+verify_jwt = false

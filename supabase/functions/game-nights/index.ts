@@ -4,7 +4,8 @@ import { errorResponse, optionsResponse, withCors } from '../_shared/http.ts';
 import { createTournament } from './create.ts';
 import { getSnapshot, mapParticipant, requireTournamentAdmin, resolveNight } from './shared.ts';
 import { startGameNight } from './start.ts';
-import { addParticipant } from './participants.ts';
+import { addParticipant, adminRosterAction, setAway } from './roster.ts';
+import { checkIn, moveStatus, requestMove, searchProfiles, undoCheckIn } from './check-in.ts';
 import { updateScore } from './score.ts';
 import { completeGameNight } from './complete.ts';
 import { readGameNight } from './read.ts';
@@ -32,12 +33,37 @@ async function handle(request: Request): Promise<Response> {
   const [spectatorCode, resource, id, action] = parts;
   if (!spectatorCode) throw new HttpError(404, 'NOT_FOUND', 'This tournament could not be found.');
   if (request.method === 'GET' && parts.length === 1) return readGameNight(request, spectatorCode);
+  if (request.method === 'GET' && resource === 'profiles' && !id) {
+    return searchProfiles(request, spectatorCode);
+  }
+  if (request.method === 'GET' && resource === 'check-in' && id === 'move') {
+    return moveStatus(request, spectatorCode);
+  }
 
   if (request.method !== 'POST') {
     throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'This method is not supported.');
   }
 
+  if (resource === 'check-in' && !id) return checkIn(request, spectatorCode);
+  if (resource === 'check-in' && id === 'move' && !action)
+    return requestMove(request, spectatorCode);
+  if (resource === 'check-in' && id === 'undo' && !action)
+    return undoCheckIn(request, spectatorCode);
   if (resource === 'participants' && !id) return addParticipant(request, spectatorCode);
+  if (resource === 'participants' && id && action === 'away') {
+    return setAway(request, spectatorCode, id);
+  }
+  if (
+    resource === 'participants' &&
+    id &&
+    (action === 'release' ||
+      action === 'remove' ||
+      action === 'restore' ||
+      action === 'profile' ||
+      action === 'move')
+  ) {
+    return adminRosterAction(request, spectatorCode, id, action);
+  }
   if (resource === 'start') return startGameNight(request, spectatorCode);
   if (resource === 'teams' && !id) return createTeam(request, spectatorCode);
   if (resource === 'teams' && id === 'randomize') return randomizeTeams(request, spectatorCode);
