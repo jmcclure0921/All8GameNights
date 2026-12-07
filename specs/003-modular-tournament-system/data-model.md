@@ -1,186 +1,159 @@
-# Data Model: Modular Tournament System
+# Data Model: Modular Tournament Platform
 
-All new tables have row-level security enabled with no anonymous or authenticated grants; only Edge Functions using the service role read or write them, as with existing tables.
+All new tables have row-level security enabled with no anonymous or authenticated grants; only Edge Functions read or write them, as with existing tables. Secrets (tokens, PINs) are stored only as hashes.
+
+## Site settings (new: `site_settings`, single row)
+
+| Field                | Type   | Rules                                                                   |
+| -------------------- | ------ | ----------------------------------------------------------------------- |
+| `organiser_pin_hash` | string | Seeded from server configuration at start-up; never set through the app |
 
 ## Profile (new: `profiles`)
 
-A person known to the group across tournaments.
+| Field           | Type                | Rules                                                                              |
+| --------------- | ------------------- | ---------------------------------------------------------------------------------- |
+| `id`            | UUID                | Primary identifier                                                                 |
+| `display_name`  | string              | Trimmed, 1-40 characters; not unique                                               |
+| `anonymised_at` | timestamp, nullable | When set, the name is "Former player" and the profile is never offered at check-in |
+| `created_at`    | timestamp           |                                                                                    |
 
-| Field          | Type      | Rules                                                             |
-| -------------- | --------- | ----------------------------------------------------------------- |
-| `id`           | UUID      | Primary identifier                                                |
-| `display_name` | string    | Trimmed, 1-40 characters. Not unique: two people may share a name |
-| `created_at`   | timestamp | Set on creation                                                   |
+Indexed on `lower(display_name)`. Statistics are derived. A profile can be deleted only when no participant row refers to it.
 
-Indexed on `lower(display_name)` for search. Statistics (tournaments attended, wins, total points) are derived, not stored.
+## Tournament (existing: `game_nights`, extended)
 
-## Tournament (existing: `game_nights`)
+Lifecycle `setup`, `active`, `completed`; `completed → active` is allowed (reopen). New columns:
 
-Existing lifecycle (`setup`, `active`, `completed`). Now also owns events, team sets, and score entries. New columns set at creation and never updated: `team_mode` (`fixed` or `random`, default `random`) and `team_name_mode` (`manual` or `random`, default `random`); existing rows take the defaults. Also new: `wifi_ssid`, `wifi_password`, and `wifi_security` (nullable; returned to viewers, which relies on LAN-only hosting), `admin_participant_id` (nullable), the admin's own player once they check in from the admin device, and `team_naming_seconds` (default 45), the length of a naming vote. Check-in is allowed in `setup` and `active`.
+| Field                                         | Type             | Rules                                                        |
+| --------------------------------------------- | ---------------- | ------------------------------------------------------------ |
+| `team_mode`                                   | enum             | `fixed` or `random`; set at creation, never updated          |
+| `team_name_mode`                              | enum             | `manual` or `random`; set at creation, never updated         |
+| `admin_pin_hash`                              | string           | Required for new tournaments                                 |
+| `team_naming_seconds`                         | integer          | Default 90                                                   |
+| `wifi_ssid`, `wifi_password`, `wifi_security` | string, nullable | Returned to viewers; relies on LAN-only hosting              |
+| `admin_participant_id`                        | UUID, nullable   | The admin's own player, once checked in from an admin device |
+| `admin_sits_out`                              | boolean          | Default false; the admin's switch to not play                |
+
+`host_token_hash` is superseded by `admin_devices` and kept only for tournaments created before this feature. Deleting a tournament cascades to everything it owns.
+
+## Admin device (new: `admin_devices`)
+
+| Field           | Type      | Rules                                                              |
+| --------------- | --------- | ------------------------------------------------------------------ |
+| `game_night_id` | UUID      | Part of primary key                                                |
+| `token_hash`    | string    | Part of primary key; registered at creation or after a correct PIN |
+| `created_at`    | timestamp |                                                                    |
 
 ## Tournament player (existing: `participants`, extended)
 
-A profile's participation in one tournament.
+| Field                                               | Type                | Rules                                                                                                              |
+| --------------------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `id`, `game_night_id`, `display_name`, `created_at` | existing            | `display_name` is copied from the profile and follows renames                                                      |
+| `profile_id`                                        | UUID                | Required after backfill; changes only through the admin's switch-profile action                                    |
+| `player_token_hash`                                 | string, nullable    | Supplied by the device; null when released or never claimed. Same hash again succeeds; a different hash is refused |
+| `pending_token_hash`                                | string, nullable    | A device asking to take over this player; cleared on approve or deny                                               |
+| `checked_in_at`                                     | timestamp, nullable |                                                                                                                    |
+| `away_at`                                           | timestamp, nullable | Set while away                                                                                                     |
+| `removed_at`                                        | timestamp, nullable | Set while removed; blocks check-in for this profile in this tournament                                             |
+| `has_played`                                        | boolean             | True once on any started event's roster; disables self-undo                                                        |
+| `score`                                             | integer             | Cached total maintained by trigger from `score_entries`                                                            |
+| `team_id`                                           | UUID, nullable      | Retired                                                                                                            |
 
-| Field                                               | Type                | Rules                                                                                                                                                                            |
-| --------------------------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`, `game_night_id`, `display_name`, `created_at` | existing            | `display_name` is copied from the profile at check-in                                                                                                                            |
-| `profile_id`                                        | UUID                | Required after backfill; references `profiles`                                                                                                                                   |
-| `player_token_hash`                                 | string, nullable    | SHA-256 of the device token, supplied by the device at check-in; null when released or never claimed. A repeat check-in with the same hash succeeds; a different hash is refused |
-| `checked_in_at`                                     | timestamp, nullable | Set at check-in                                                                                                                                                                  |
-| `removed_at`                                        | timestamp, nullable | Set when the admin removes the player; score entries remain                                                                                                                      |
-| `score`                                             | integer             | Cached total maintained by trigger from `score_entries`; never written directly                                                                                                  |
-| `team_id`                                           | UUID, nullable      | Retired; no longer read or written                                                                                                                                               |
-
-**Rules**:
-
-- Unique `(game_night_id, profile_id)`: a profile has one player row per tournament. A second claim while `player_token_hash` is set is rejected; after release, the same row is re-claimed with a new token.
-- The existing unique name index per tournament is dropped, because two profiles may share a name.
-- Removed players are excluded from event rosters and active standings but remain in completed results if they hold score entries.
+Unique `(game_night_id, profile_id)`. The per-tournament unique name index is dropped. `hasDevice` is derived from `player_token_hash`.
 
 ## Score entry (new: `score_entries`)
 
-Append-only record of every score change.
+Append-only.
 
-| Field            | Type             | Rules                                                                      |
-| ---------------- | ---------------- | -------------------------------------------------------------------------- |
-| `id`             | UUID             | Primary identifier                                                         |
-| `game_night_id`  | UUID             | Required                                                                   |
-| `participant_id` | UUID             | Required; same tournament                                                  |
-| `source`         | enum             | `event`, `admin`, or `legacy`                                              |
-| `event_id`       | UUID, nullable   | Required when `source = event`; null otherwise                             |
-| `delta`          | integer          | Non-zero for `admin`; may be zero for `event` so participation is recorded |
-| `reason`         | string, nullable | Required for `admin` (1-120 characters)                                    |
-| `created_at`     | timestamp        | Set on insert                                                              |
+| Field                             | Type              | Rules                                                              |
+| --------------------------------- | ----------------- | ------------------------------------------------------------------ |
+| `id`                              | UUID              |                                                                    |
+| `game_night_id`, `participant_id` | UUID              | Same tournament                                                    |
+| `source`                          | enum              | `event`, `correction`, `admin`, or `legacy`                        |
+| `event_id`                        | UUID, nullable    | Required for `event` and `correction`                              |
+| `delta`                           | integer           | Non-zero for `admin` and `correction`; may be zero for `event`     |
+| `possible`                        | integer, nullable | Set only for `event`; the most this player could have earned       |
+| `reason`                          | string, nullable  | Required for `admin` (1-120 characters); optional for `correction` |
+| `created_at`                      | timestamp         |                                                                    |
 
-**Rules**:
-
-- Insert only. No update or delete grants, including for corrections.
-- At most one `event` entry per `(event_id, participant_id)`.
-- An insert trigger adds `delta` to `participants.score` and sends the tournament's change notification.
-- Inserts are rejected when the tournament is completed.
+At most one `event` entry per `(event_id, participant_id)`. An insert trigger updates `participants.score` and notifies. Inserts are rejected for completed tournaments. Switching a player's profile changes no entries, because entries refer to the participant.
 
 ## Event (new: `events`)
 
-One use of an event type in a tournament.
+| Field                       | Type                | Rules                                                                                           |
+| --------------------------- | ------------------- | ----------------------------------------------------------------------------------------------- |
+| `id`, `game_night_id`       | UUID                |                                                                                                 |
+| `type_key`                  | string              | Kept even if the type is later withdrawn                                                        |
+| `title`                     | string              | 1-60 characters                                                                                 |
+| `position`                  | integer             | Order within the tournament                                                                     |
+| `status`                    | enum                | `pending`, `forming`, `active`, `finished`, `cancelled`                                         |
+| `allow_late_join`           | boolean             | Defaults from the event type                                                                    |
+| `config`                    | JSON                | Options validated by the event type                                                             |
+| `setup`                     | JSON                | Owned by the event type; edited through its setup screen                                        |
+| `state`                     | JSON                | Owned by the event type; never returned unprojected                                             |
+| `results`                   | JSON, nullable      | Per-player points and possible, per-team points, and the last host, kept current by corrections |
+| `team_set_id`               | UUID, nullable      | Null for individual events and until teams are formed                                           |
+| `excluded_participant_ids`  | UUID array          | Players the host left out while `pending`                                                       |
+| `barred_participant_ids`    | UUID array          | Players who hosted an event whose host may not play                                             |
+| `host_participant_id`       | UUID, nullable      | Null means the tournament admin hosts                                                           |
+| `host_offer_participant_id` | UUID, nullable      | A pending offer                                                                                 |
+| `wake_at`                   | timestamp, nullable | Next moment something is due                                                                    |
+| `started_at`, `finished_at` | timestamp, nullable |                                                                                                 |
 
-| Field                       | Type                | Rules                                                                                  |
-| --------------------------- | ------------------- | -------------------------------------------------------------------------------------- |
-| `id`                        | UUID                | Primary identifier                                                                     |
-| `game_night_id`             | UUID                | Required                                                                               |
-| `type_key`                  | string              | Key of a registered event type; kept even if the type is later removed                 |
-| `title`                     | string              | 1-60 characters; defaults to the event type's name                                     |
-| `position`                  | integer             | Order within the tournament                                                            |
-| `status`                    | enum                | `pending`, `forming`, `active`, `finished`, `cancelled`                                |
-| `allow_late_join`           | boolean             | Defaults from the event type                                                           |
-| `team_set_id`               | UUID, nullable      | The team set this event uses; null for events without teams and until teams are formed |
-| `config`                    | JSON                | Options validated by the event type                                                    |
-| `state`                     | JSON                | Owned by the event type; never returned unprojected                                    |
-| `version`                   | integer             | Incremented on every state change                                                      |
-| `results`                   | JSON, nullable      | Set at finish: per-player points and, for team events, per-team points for this event  |
-| `host_participant_id`       | UUID, nullable      | The player hosting this event; null means the tournament admin hosts                   |
-| `host_offer_participant_id` | UUID, nullable      | A player who has been offered the host role and not yet answered                       |
-| `excluded_participant_ids`  | UUID array          | Players the host has left out while the event is `pending`                             |
-| `admin_opted_in`            | boolean             | Whether the admin's own player is on the roster                                        |
-| `barred_participant_ids`    | UUID array          | Players who hosted an event whose host may not play; they cannot join its roster       |
-| `wake_at`                   | timestamp, nullable | Copy of the plugin's `wakeAt`, so clients know when to call `tick`                     |
-| `started_at`, `finished_at` | timestamp, nullable |                                                                                        |
+**Transitions**: `pending → forming → active → finished`; `pending → active` for individual events and for fixed-team events whose teams exist; `pending`, `forming`, or `active → cancelled`. At most one `forming` or `active` event per tournament (partial unique index). State is read and written only under the event's row lock. Host fields are cleared when the event ends.
 
-**State transitions**: `pending → forming → active → finished`; `pending → active` directly for events without teams and for fixed-team events whose teams already exist and have no unplaced players; `pending`, `forming`, or `active → cancelled`. `forming` covers team placement and the naming vote; the event type's `init` runs on entry to `active`. `finished` and `cancelled` are terminal.
-
-**Rules**:
-
-- A partial unique index allows at most one `forming` or `active` event per tournament.
-- Host fields are cleared when the event becomes `finished` or `cancelled`; the last host is kept in `results` for display.
-- State is read and written only while holding the event's row lock inside one database transaction, which also checks the caller is the current host or a roster player.
-- Options, late-join flag, team count, and roster are editable only while `pending` (roster additions also while `active` when late join is enabled).
-- Events can be started only when the tournament is `active`.
+**Implicit roster while pending**: every checked-in player who is not away, removed, excluded, or barred; not without a device when an individual event needs phones; and not the admin's own player when the admin sits out or is hosting an event whose host may not play.
 
 ## Event player (new: `event_players`)
 
-| Field            | Type           | Rules                                                           |
-| ---------------- | -------------- | --------------------------------------------------------------- |
-| `event_id`       | UUID           | Part of primary key                                             |
-| `participant_id` | UUID           | Part of primary key; same tournament as the event               |
-| `team_id`        | UUID, nullable | The player's team in this event's team set                      |
-| `joined_late`    | boolean        | True when added after start                                     |
-| `has_device`     | boolean        | False for players added by the admin who never claimed a device |
+| Field                        | Type                | Rules                                                                                |
+| ---------------------------- | ------------------- | ------------------------------------------------------------------------------------ |
+| `event_id`, `participant_id` | UUID                | Primary key                                                                          |
+| `team_id`                    | UUID, nullable      | Team in the event's team set                                                         |
+| `joined_late`                | boolean             |                                                                                      |
+| `left_at`                    | timestamp, nullable | Set when the player leaves mid-event; they still receive results                     |
+| `barred`                     | boolean             | Left because they became host of an event whose host may not play; receives no entry |
 
-While an event is `pending`, the roster is implicit: every checked-in, non-removed player except those listed in the event's exclusions and except the admin's own player unless opted in. Rows are written when the event starts and for each late join.
+## Team set, team, member (new: `team_sets`, `set_teams`, `set_team_members`)
 
-## Team set (new: `team_sets`)
+`team_sets`: `id`, `game_night_id`, `stage` (`draft`, `naming`, `reveal`, `ready`), `naming_deadline`, `created_at`. Fixed mode has at most one set that has reached `ready`; a set discarded before `ready` is deleted.
 
-One formation of teams. A random-team tournament has one per team event; a fixed-team tournament has exactly one, created at its first team event.
+`set_teams`: `id`, `team_set_id`, `game_night_id`, `position`, `name` (nullable until decided; 1-40 characters; unique without regard to case among sets in use in the tournament). No maximum size.
 
-| Field             | Type                | Rules                                                                                                                       |
-| ----------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `id`              | UUID                | Primary identifier                                                                                                          |
-| `game_night_id`   | UUID                | Required                                                                                                                    |
-| `stage`           | enum                | `draft` (host is arranging teams; hidden from players), `naming` (membership locked, vote open), `ready` (every team named) |
-| `naming_deadline` | timestamp, nullable | When an open vote closes automatically                                                                                      |
-| `created_at`      | timestamp           |                                                                                                                             |
+`set_team_members`: `(team_set_id, participant_id)` primary key, `team_id`. Rows may change freely at stage `draft`. At `ready` in fixed mode they may change only while no event is `forming` or `active`. Otherwise only inserts for late arrivals.
 
-With `team_mode = fixed` a tournament has at most one team set; the forming function reuses the existing set instead of creating another.
+## Team name option and ballot (new: `team_name_options`, `team_name_ballots`)
 
-## Team (new: `set_teams`)
+`team_name_options`: `id`, `team_id`, `name` (unique within the team, without regard to case), `submitted_by` (null when generated). At most eight per team; inserts only at stage `naming`.
 
-| Field         | Type             | Rules                                                                                             |
-| ------------- | ---------------- | ------------------------------------------------------------------------------------------------- |
-| `id`          | UUID             | Primary identifier                                                                                |
-| `team_set_id` | UUID             | Required                                                                                          |
-| `position`    | integer          | Order; the placeholder name is "Team {position + 1}" while naming is open                         |
-| `name`        | string, nullable | Trimmed, 1-40 characters; unique within the tournament without regard to case; null until decided |
+`team_name_ballots`: `(team_id, participant_id)` primary key, `ranking` (ordered option ids, no repeats, at least one), `locked_in_at` (nullable; once set the row cannot change), `updated_at`.
 
-Each team also carries its tournament's `game_night_id` so that names can be kept unique across the tournament. Teams have no maximum size. Every team in a set must have at least one member before an event using it can begin.
+`count_team_names(team_set_id)` returns the instant-runoff rounds per team for the live standing. `close_team_naming` uses the same count, breaks ties at random, resolves clashes by taking the next-ranked option or a generated name, writes names, and moves the set to `reveal`.
 
-## Team member (new: `set_team_members`)
+## Library (new: `library_items`, `library_usage`, `library_pins`)
 
-| Field            | Type | Rules                                                   |
-| ---------------- | ---- | ------------------------------------------------------- |
-| `team_set_id`    | UUID | Part of primary key                                     |
-| `participant_id` | UUID | Part of primary key, so a player is on one team per set |
-| `team_id`        | UUID | Team in the same set                                    |
+`library_items`: `id`, `type_key`, `data` (JSON validated by the event type), `archived_at` (nullable), `created_at`, `updated_at`. Indexed by `type_key`. Never deleted while usage refers to it.
 
-Members can be moved freely while the set is at stage `draft`. After that, rows can only be inserted (late arrivals), never moved or deleted.
+`library_usage`: `item_id`, `event_id`, `game_night_id`, `used_at`. Written when an event finishes. Usage cascades with its tournament, so deleting a practice night also clears the "used" marks it created.
 
-## Team name option (new: `team_name_options`)
+`library_pins`: `type_key` primary key, `pin_hash`. Managed by the organiser.
 
-| Field          | Type           | Rules                                                                   |
-| -------------- | -------------- | ----------------------------------------------------------------------- |
-| `id`           | UUID           | Primary identifier                                                      |
-| `team_id`      | UUID           | Required                                                                |
-| `name`         | string         | Trimmed, 1-40 characters; unique within the team without regard to case |
-| `submitted_by` | UUID, nullable | Participant on that team; null for generated options                    |
+`library_sessions`: `token_hash` primary key, `scope` (`*` or a type key), `expires_at` (twelve hours).
 
-Limited to 8 options per team. Inserts are accepted only at stage `naming`.
+## Rate limits and logs
 
-## Team name ballot (new: `team_name_ballots`)
-
-| Field            | Type                | Rules                                                             |
-| ---------------- | ------------------- | ----------------------------------------------------------------- |
-| `team_id`        | UUID                | Part of primary key                                               |
-| `participant_id` | UUID                | Part of primary key; must be a member of the team                 |
-| `ranking`        | UUID array          | Ordered option ids for this team, no repeats, at least one        |
-| `locked_in_at`   | timestamp, nullable | Set when the member locks in; the ballot cannot change afterwards |
-| `updated_at`     | timestamp           | Latest ballot replaces the earlier one                            |
-
-Closing a vote runs instant-runoff counting per team inside one database function, writes each `name`, and sets the stage to `ready`. Ties are broken with database randomness; a team without options or ballots, or whose winner collides with another team's name, takes a generated name.
+The existing `rate_limits` table gains device-id and per-tournament buckets. New `rejected_actions`: `at`, `game_night_id`, `route`, `code`, `actor_role`; no names, tokens, or payloads; pruned after thirty days.
 
 ## Retired structures
 
-- `teams` and `participants.team_id`: no longer read or written. Left in place by this migration; removal is a later cleanup.
-- `challenge_rounds`: historic rows are kept; the timed-challenge event stores its rounds in event state.
-- `challenges`: unchanged and still the catalogue the timed-challenge event draws from.
+`teams`, `participants.team_id`, `challenge_rounds`, and `challenges` are no longer read or written by the platform. They are left in place for the later event specification that will reuse or drop them. `mutation_requests` continues to serve idempotency keys.
 
 ## Migration and compatibility guidance
 
-Each delivery increment has its own additive migration file (`006` foundations, then one per later increment that changes the schema), so an increment can be deployed without editing a migration that has already been applied. The foundations migration runs in one transaction:
+One additive migration per delivery increment, so nothing already applied is edited. The foundations migration, in one transaction:
 
-1. Create `profiles`; insert one per distinct `lower(btrim(display_name))` across existing participants, keeping the earliest spelling.
-2. Add the new `participants` columns; set `profile_id` from the matching profile; then make it required.
-3. Create `score_entries`; insert one `legacy` entry per participant with a non-zero score. Create the total-maintaining trigger afterwards so backfill does not double-count.
-4. Add `team_mode` and `team_name_mode` to `game_nights`. Create `events`, `event_players`, `team_sets`, `set_teams`, `set_team_members`, `team_name_options`, and `team_name_ballots` with constraints and notification triggers.
-5. Change the existing `apply_score_delta` function to insert a score entry rather than update the total, so scores recorded through the old screens before they are retired stay consistent with the ledger.
-6. Drop the per-tournament unique name index; add the unique `(game_night_id, profile_id)` index.
+1. Create `site_settings`, `profiles`, `admin_devices`; insert one profile per distinct `lower(btrim(display_name))` among existing participants, keeping the earliest spelling.
+2. Add the new `game_nights` and `participants` columns; set `profile_id`; make it required; swap the unique indexes.
+3. Create `score_entries`; insert one `legacy` entry per participant with a non-zero score; then create the total-maintaining trigger so backfill is not double-counted.
+4. For tournaments created before this feature, keep `host_token_hash` working as an admin credential; they have no admin PIN.
 
-Tournaments in `setup` or `active` at deploy time keep their players and scores; their unfinished challenge rounds and tournament-wide teams are no longer shown. Deploy between game nights. Rollback is restoring the previous function and frontend builds; the added tables and columns can remain.
+Later migrations add events, teams and voting, hosts, libraries, and Wi-Fi columns with their functions. Nothing is deployed for a real night until all are applied together with the first event type. Deploy between nights: a tournament in progress keeps its players and scores but loses its unfinished challenges and tournament-wide teams. Rollback is restoring the previous function and frontend builds; added tables and columns can remain.

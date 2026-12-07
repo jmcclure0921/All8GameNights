@@ -1,4 +1,4 @@
-# Specification Quality Checklist: Modular Tournament System
+# Specification Quality Checklist: Modular Tournament Platform
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
 **Created**: 2026-12-06

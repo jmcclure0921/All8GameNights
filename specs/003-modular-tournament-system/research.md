@@ -1,4 +1,4 @@
-# Research: Modular Tournament System
+# Research: Modular Tournament Platform
 
 ## Existing project patterns
 
@@ -94,9 +94,11 @@
 
 **Alternatives considered**: A shared package for both runtimes adds build tooling the project does not have.
 
-### Decision: Ship two event types
+### Decision: Ship no event types; prove the framework with a practice event
 
-**Rationale**: An interface designed from one example fits only that example. The timed challenge (per-player assignments, timers, catalogue access) and the score round (teams, admin-awarded points, late join) stress different parts of the contract.
+**Rationale**: The owner wants each event specified and built on its own. An interface designed with no example fits nothing, so a practice event in the test fixtures stands in: it has private per-player answers, a deadline, team and individual forms, a setup step, and library use. It is registered only under a test flag.
+
+**Alternatives considered**: Shipping the timed challenge and a score round in this feature was the earlier plan and was moved to separate specifications at the owner's request.
 
 ## Teams and naming
 
@@ -114,9 +116,9 @@
 
 ### Decision: Instant-runoff counting with a time limit
 
-**Rationale**: The user chose ranked-choice voting. Instant runoff is the familiar form and is simple to compute for a handful of ballots. A default 45-second limit and an admin close control keep the vote from stalling the night; teams without a result fall back to a generated name.
+**Rationale**: The user chose ranked-choice voting. Instant runoff is the familiar form and is simple to compute for a handful of ballots. A default 90-second limit, a thirty-second extension, and a host close control keep the vote from stalling the night; teams without a result fall back to a generated name.
 
-**Alternatives considered**: Plurality voting was the earlier assumption and was replaced at the user's request.
+**Alternatives considered**: Plurality voting was the earlier assumption and was replaced at the owner's request. Members see the live count and can lock in; all submitted rankings count when the vote ends.
 
 ## Display mode
 
@@ -160,3 +162,49 @@
 | Replay or duplicate actions                       | Idempotency keys on adjustments and event actions; check-in keyed by the device's token hash; event actions serialised under a row lock.                                       |
 | A delegated host exceeds their role               | Host rights are checked per event and cover only that event's endpoints; they end when the event ends and the admin can reclaim at any time.                                   |
 | The admin reads host-only data while playing      | While another player hosts, the admin receives the player or viewer projection and must reclaim the role, giving up playing where the event forbids it, to see more.           |
+
+## Decisions from the design review
+
+### Decision: Admin control by PIN, with several admin devices
+
+**Rationale**: A single key in one browser made the admin's phone a single point of failure. A PIN chosen at creation works on any device with nothing to save beforehand. Each device that enters it registers its own token, so losing one device does not affect the others.
+
+**Alternatives considered**: A backup link or an add-a-device QR only help if prepared before the first device fails.
+
+### Decision: Organiser PIN from server configuration, required to create tournaments
+
+**Rationale**: Libraries hold answers. If anyone on the network could create a tournament, they could add an event and read its library through setup. Requiring the organiser PIN closes that and stops stray tournaments reaching the Hall of Fame. Setting it in configuration avoids a first-run race for who claims the site.
+
+### Decision: Event-scoped refetch with a scope hint
+
+**Rationale**: Refetching the whole tournament on thirty devices after every action is wasteful. A hint saying which event changed lets devices fetch only that event's projection. The hint reveals nothing private.
+
+### Decision: Fixed teams are editable by the admin between events
+
+**Rationale**: People leave and arrive. Allowing moves only between events keeps sides stable during play while letting the admin rebalance. Team names and count stay, preserving team identity.
+
+### Decision: A reveal stage ended by the host
+
+**Rationale**: Without a pause between naming and play there is nowhere to show the names. Host-ended suits a room that needs a moment to settle.
+
+### Decision: Away is a tournament-level state; removal is sticky
+
+**Rationale**: Leaving early is common and should not cost a player their standing or require per-event bookkeeping. Removal is for mistakes and nuisance and so must hold until the admin undoes it.
+
+### Decision: Events report points possible
+
+**Rationale**: The owner asked for the Hall of Fame to show points earned against points possible. Only the event knows its ceiling; where there is none, the event's top score stands in so every event contributes a comparable share.
+
+### Decision: End-to-end tests run against the real local stack
+
+**Rationale**: The existing mock backend would have to re-implement the engine, projection, teams, and voting, and would prove nothing about them. Multi-context Playwright runs against local Supabase exercise real projection and realtime.
+
+## Additional threats
+
+| Threat                                          | Mitigation                                                                                                                                                                         |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Admin or organiser PIN guessed                  | Stored hashed; five attempts per device per five minutes and a per-tournament ceiling; LAN-only reach.                                                                             |
+| A guest reads a library                         | Library endpoints require a library session or the event's host; tournament creation requires the organiser PIN; projections never include library data unless the event shows it. |
+| A removed player returns                        | Removal blocks check-in for that profile in that tournament; a new profile is visible on the roster.                                                                               |
+| A guest takes over another player's device slot | Moving devices needs the admin's approval.                                                                                                                                         |
+| Clients send on the update channel              | The channel accepts broadcasts only from the server; verified when built.                                                                                                          |

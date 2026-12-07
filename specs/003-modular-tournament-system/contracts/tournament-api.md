@@ -1,38 +1,47 @@
-# API Contract: Modular Tournament System
+# API Contract: Modular Tournament Platform
 
-Base path: `/functions/v1/game-nights`. `{code}` is the six-digit join code (legacy long codes remain valid).
+Base path `/functions/v1`. `{code}` is the six-digit join code (legacy long codes remain valid). Errors keep the shape `{ "error": { "code": "...", "message": "..." } }`.
 
 ## Credentials
 
-| Level  | How it is sent                                                   | Grants                                                                  |
-| ------ | ---------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Viewer | Valid `{code}` only                                              | Read-only snapshot and standings                                        |
-| Player | `X-Player-Token: <token>` issued at check-in                     | Player projection; event actions the event's rules allow                |
-| Host   | `X-Player-Token` of the player who accepted an event's host role | Everything under **Events** for that one event, and its host projection |
-| Admin  | `Authorization: Bearer <hostCapability>`                         | All tournament, event, roster, and score administration                 |
+| Level     | How it is sent                                                        | Grants                                                                                             |
+| --------- | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Viewer    | Valid `{code}` only                                                   | Read-only snapshot, scoreboard, event list; display mode                                           |
+| Player    | `X-Player-Token`                                                      | Player projection; event actions the event allows; own away switch; own team's naming              |
+| Host      | `X-Player-Token` of the player who accepted an event's host role      | That event's host endpoints, setup, and host projection                                            |
+| Admin     | `Authorization: Bearer <adminToken>` registered at creation or by PIN | Tournament, roster, score, and settings administration; host of every event not handed to a player |
+| Library   | `X-Library-Token` from a library session                              | The library area, for all event types or one                                                       |
+| Organiser | The organiser PIN in the request body                                 | Creating tournaments, library PINs, anonymising profiles                                           |
 
-Display mode sends no credentials: it is a viewer and receives the viewer projection. It is opened with the join link plus a display parameter, which only changes the client layout.
+Every request carries a random `X-Device-Id` kept in the browser, used only for rate limiting. Tokens are generated on the device; only their SHA-256 hash is ever sent for registration. A device may send admin and player headers together. Invalid credentials are rejected with `401`, never silently downgraded; the client then discards that credential, explains, and continues as a viewer or returns to check-in.
 
-A device may send both headers. Invalid credentials are rejected with `401`, never silently downgraded. On `401` the client discards the rejected credential, explains what happened, and continues as a viewer or returns to check-in.
-
-Errors keep the existing shape `{ "error": { "code": "...", "message": "..." } }`.
+Display mode sends no credentials.
 
 ## Tournament
 
-- `POST /` creates a tournament with `{ "teamMode": "fixed|random", "teamNameMode": "manual|random" }` (both default to `random`). Returns `gameNight` (now including both modes), `hostCapability`, `spectatorCode`. The modes cannot be changed later.
-- `POST /{code}/start` (admin) moves `setup → active`. A roster is no longer required to start.
-- `POST /{code}/complete` (admin) completes the tournament. Rejected with `409 EVENT_ACTIVE` while an event is running.
-- `GET /{code}` returns the snapshot projected for the caller:
+- `POST /game-nights` with `{ "organiserPin", "adminPin", "adminTokenHash", "teamMode": "fixed|random", "teamNameMode": "manual|random" }` → `201 { gameNight, spectatorCode }`. `adminPin` is 4-8 digits. `403 ORGANISER_PIN_REQUIRED`.
+- `POST /game-nights/{code}/admin/claim` with `{ "adminPin", "adminTokenHash" }` registers this device as an admin device. `403 WRONG_PIN`; `429 RATE_LIMITED` after 5 wrong attempts per device per 5 minutes or 30 per tournament per 15 minutes.
+- `POST /game-nights/{code}/admin/pin` (admin) changes the PIN.
+- `POST /game-nights/{code}/start` (admin): `setup → active`.
+- `POST /game-nights/{code}/complete` (admin). `409 EVENT_ACTIVE` while an event is forming or running.
+- `POST /game-nights/{code}/reopen` (admin) with `{ "adminPin" }`: `completed → active`.
+- `POST /game-nights/{code}/delete` (admin) with `{ "adminPin" }` deletes the tournament and everything it owns.
+- `POST /game-nights/{code}/wifi` (admin) with `{ "ssid", "password", "security": "WPA|WEP|nopass" }`, or `{ "ssid": null }` to clear.
+- `POST /game-nights/{code}/admin/sit-out` (admin) with `{ "sitOut": true }`.
+
+### Snapshot
+
+`GET /game-nights/{code}` returns the tournament projected for the caller:
 
 ```json
 {
   "gameNight": {
     "id": "uuid",
     "status": "active",
-    "createdAt": "...",
-    "startedAt": "...",
-    "completedAt": null,
+    "teamMode": "fixed",
+    "teamNameMode": "manual",
     "serverNow": "...",
+    "wifi": { "ssid": "...", "password": "...", "security": "WPA" },
     "viewer": { "role": "admin|player|viewer", "participantId": "uuid|null" },
     "participants": [
       {
@@ -40,44 +49,55 @@ Errors keep the existing shape `{ "error": { "code": "...", "message": "..." } }
         "profileId": "uuid",
         "displayName": "Mike",
         "score": 30,
-        "checkedIn": true,
+        "hasDevice": true,
+        "away": false,
         "removed": false
       }
     ],
+    "pending": { "moveRequests": ["participantId"], "lateArrivals": ["participantId"] },
+    "fixedTeams": {
+      "id": "uuid",
+      "teams": [{ "id": "uuid", "name": "...", "memberIds": ["uuid"] }]
+    },
     "events": [
       {
         "id": "uuid",
-        "typeKey": "score-round",
+        "typeKey": "practice",
         "title": "Round 1",
         "position": 0,
+        "kind": "team",
         "status": "active",
         "allowLateJoin": true,
-        "teamSetId": "uuid|null",
         "host": {
           "participantId": "uuid|null",
           "displayName": "Steve",
           "pendingOfferTo": "uuid|null"
         },
-        "viewerIsHost": true,
+        "viewerIsHost": false,
         "wakeAt": "...|null",
-        "version": 7,
-        "players": [{ "participantId": "uuid", "teamId": "uuid|null", "joinedLate": false }],
+        "players": [
+          { "participantId": "uuid", "teamId": "uuid|null", "joinedLate": false, "left": false }
+        ],
         "teams": [{ "id": "uuid", "name": "Nebula Foxes" }],
+        "teamSet": null,
+        "attention": { "message": "...", "participantIds": ["uuid"], "deadline": "..." },
         "view": {},
         "results": null
       }
     ],
     "eventTypes": [
       {
-        "key": "score-round",
-        "name": "Score round",
+        "key": "practice",
+        "name": "...",
+        "kind": "team",
         "minPlayers": 2,
         "maxPlayers": 64,
-        "kind": "team",
         "minTeams": 2,
         "maxTeams": 8,
-        "hostCanPlay": true,
-        "defaultAllowLateJoin": true
+        "hostCanPlay": false,
+        "needsPhones": true,
+        "defaultAllowLateJoin": true,
+        "hasSetup": true
       }
     ],
     "winners": []
@@ -85,110 +105,150 @@ Errors keep the existing shape `{ "error": { "code": "...", "message": "..." } }
 }
 ```
 
-`results` is `null` until the event is finished, then `{ "players": { "<participantId>": 10 }, "teams": { "<teamId>": 30 } }` (`teams` only for team events) and is returned to every viewer, as are the teams and members of finished events. `view` is produced by the event type for this viewer and is present only for the `active` event. `config` is returned to the admin for `pending` events. Raw event state is never returned.
+`pending` is returned to the admin only (and `lateArrivals` to the current host). `view` is present for the forming or active event and is produced for this caller's role in that event. `results` is `{ "players": { "<id>": { "points": 10, "possible": 20 } }, "teams": { "<id>": 30 }, "host": "..." }` once finished and is public. `config` and `setup` are returned only to the event's host. For a pending event the host also receives `roster`: every tournament player with `playing: true|false` and a `reason` (`excluded`, `away`, `removed`, `no_phone`, `barred`, `admin_sitting_out`).
 
-## Check-in
+`GET /game-nights/{code}/events/{eventId}/view` returns just `{ status, version, wakeAt, attention, teamSet, view }` for the caller; clients use it when a realtime hint names that event.
 
-- `GET /{code}/profiles?q=mi` (viewer). `q` must be at least 2 characters. Returns up to 10 matches:
-  `{ "profiles": [{ "id": "uuid", "displayName": "Mike", "tournamentsAttended": 4, "wins": 2, "checkedIn": false }] }`.
-  The client waits for typing to pause before searching.
-- `POST /{code}/check-in` (viewer) with `{ "profileId": "uuid", "tokenHash": "<sha-256 hex>" }` or `{ "displayName": "Mike", "tokenHash": "..." }`.
-  The device generates its own 256-bit player token, keeps it, and sends only the hash; the token itself never travels in a response. Repeating the same request with the same `tokenHash` returns the same `201` result, so a lost reply is recovered by retrying.
-  Response `201`: `{ "participant": { ... } }`.
-  Errors: `409 PROFILE_ALREADY_CHECKED_IN` (claimed with a different token), `404 NOT_FOUND` (unknown profile), `400 VALIDATION_ERROR`, `409 NIGHT_COMPLETED`, `429 RATE_LIMITED`.
-- Rate limits for both are counted per tournament and per device, never per IP address alone, because every guest at a party shares one address. Each request carries a random `X-Device-Id` kept in the browser. Limits: 30 searches and 6 check-ins per device per 5 minutes; 1,500 searches and 150 check-ins per tournament per 15 minutes. The per-tournament ceiling is the real bound, since a device id can be changed; the existing per-IP throttle on invalid join codes is unchanged.
-- `POST /{code}/participants` (admin) with `{ "profileId": "uuid" }` or `{ "displayName": "Mike" }` adds a player who has no device. No token is issued; the profile can later be claimed from a device through check-in.
-- `POST /{code}/participants/{participantId}/release` (admin) clears the device token. Scores and event membership are kept.
-- `POST /{code}/participants/{participantId}/remove` (admin) marks the player removed and clears the token. `409 PLAYER_IN_ACTIVE_EVENT` if they are in the running event.
+## Check-in and roster
+
+- `GET /game-nights/{code}/profiles?q=mi` (viewer): `q` at least 2 characters, at most 10 results: `{ id, displayName, tournamentsAttended, wins, status: "available|checked_in|removed" }`. Anonymised profiles are never returned. The client waits for a pause in typing.
+- `POST /game-nights/{code}/check-in` (viewer) with `{ "profileId" | "displayName", "tokenHash" }` → `201 { participant }`. Repeating with the same `tokenHash` returns the same result. `409 PROFILE_ALREADY_CHECKED_IN`, `409 PROFILE_REMOVED`, `409 NIGHT_COMPLETED`, `404 NOT_FOUND`, `400 VALIDATION_ERROR`, `429 RATE_LIMITED`. In an active individual event with late join on, the player is added to it in the same transaction.
+- `POST /game-nights/{code}/check-in/move` (viewer) with `{ "profileId", "tokenHash" }` records a move request. `POST …/participants/{id}/move` (admin) with `{ "approve": true|false }`.
+- `POST /game-nights/{code}/check-in/undo` (player): allowed until the player has been on a started event's roster. `409 ALREADY_PLAYED`.
+- `POST /game-nights/{code}/participants` (admin) with `{ "profileId" | "displayName" }` adds a player without a device.
+- `POST …/participants/{id}/away` (admin, or that player) with `{ "away": true|false }`. If they are in the running event they leave it (`removePlayer`).
+- `POST …/participants/{id}/release` (admin) clears the device.
+- `POST …/participants/{id}/remove` and `…/restore` (admin).
+- `POST …/participants/{id}/profile` (admin) with `{ "profileId" }` switches the player to another profile. `409 PROFILE_ALREADY_CHECKED_IN` if that profile is in this tournament.
+
+Rate limits are counted per device and per tournament, never per IP alone: 30 searches and 6 check-ins per device per 5 minutes; 1,500 searches and 150 check-ins per tournament per 15 minutes. The per-IP throttle on invalid join codes is unchanged.
 
 ## Events
 
-Creating, configuring, reordering, and deleting events are admin only. The remaining event endpoints require the event's **current host**: the admin by default, or the player who accepted the host role. While a player hosts, the admin must take the role back before acting on that event, which keeps host-only information on one device.
+Creating, configuring, reordering, duplicating, and deleting events are admin only. All other event endpoints require the event's **current host**. While a player hosts, the admin must take the role back before acting on that event.
 
-- `POST /{code}/events` with `{ "typeKey": "score-round", "title": "Round 1", "allowLateJoin": true, "config": {} }` → `201` with the event. Errors: `400 UNKNOWN_EVENT_TYPE`, `400 VALIDATION_ERROR`.
-- `POST /{code}/events/{eventId}` updates title, late-join flag, config, position, excluded player ids, and admin opt-in while `pending`. `409 INVALID_STATE_TRANSITION` otherwise.
-- `POST /{code}/events/{eventId}/delete` removes a `pending` event.
-- `POST /{code}/events/{eventId}/start` fixes the roster and either begins play or enters `forming`. For a team event that must form teams (random mode, or the first team event in fixed mode) the body is `{ "teamCount": 3, "placement": "random" }` or `{ "teamCount": 2, "placement": "assigned", "assignments": { "<participantId>": 0 } }` (team index per player; every roster player required). For a fixed-mode event with existing teams the body is `{ "assignments": { "<participantId>": "<teamId>" } }` covering exactly the roster players not yet on a team, and may be empty. Errors: `409 EVENT_ACTIVE` (another event is forming or running), `409 PLAYER_LIMIT` or `409 TEAM_LIMIT` with the unmet limit in the message, `400 VALIDATION_ERROR` (incomplete or unknown assignments), `409 ADMIN_CANNOT_PLAY`, `409 INVALID_STATE_TRANSITION` (tournament not active).
-- `POST /{code}/events/{eventId}/teams/move` (host) with `{ "participantId": "uuid", "teamId": "uuid" }` adjusts a draft. Allowed only while the event is `forming` and its team set is at stage `draft`; `409 TEAMS_LOCKED` otherwise. Players do not see draft teams.
-- `POST /{code}/events/{eventId}/teams/confirm` (host) locks membership. With manual names the team set moves to stage `naming` and the vote deadline starts now; with random names every team is named and the event begins. `409 EMPTY_TEAM` if any team has no members.
-- `POST /{code}/events/{eventId}/begin` (host) ends the naming stage early: counts the vote, assigns generated names where needed, runs the event type's `init`, and sets `active`. The same happens without the host when every eligible member has voted or when the deadline passes (see `tick`).
-- `POST /{code}/events/{eventId}/tick` (viewer; no body) asks the server to apply anything that is due for this event: a passed naming deadline or a passed plugin `wakeAt`. The server decides using its own clock; calling early or repeatedly changes nothing. Every connected client calls it once when the snapshot's `wakeAt` passes, so the first to arrive does the work.
-- `POST /{code}/events/{eventId}/host/offer` (admin) with `{ "participantId": "uuid" }` offers the host role to a checked-in player with a device; replaces any earlier offer. `{ "participantId": null }` withdraws it.
-- `POST /{code}/events/{eventId}/host/respond` (player token of the offered player) with `{ "accept": true }` makes them host; `false` clears the offer. If the event type has `hostCanPlay: false` and they are on its roster, accepting removes them as a player (the plugin's `removePlayer` is called) and they receive no score entry for the event. `409 OFFER_WITHDRAWN` if the offer no longer stands.
-- `POST /{code}/events/{eventId}/host/reclaim` (admin) returns the host role to the admin immediately. If `hostCanPlay` is false and the admin is on the roster, the request must include `{ "confirmStopPlaying": true }`, otherwise `409 HOST_CANNOT_PLAY`; a player who has been host of such an event does not rejoin it.
-- `POST /{code}/events/{eventId}/players` with `{ "participantId": "uuid", "teamId": "uuid" }` adds a late player (`teamId` required for team events; with fixed teams this also adds them to the tournament's teams). `409 LATE_JOIN_DISABLED`, `409 PLAYER_LIMIT`.
-- `POST /{code}/events/{eventId}/actions` (admin or player) with `{ "type": "...", "payload": {}, "idempotencyKey": "..." }`.
-  The engine takes the event's lock, authorizes the actor through the event type, applies the rule to the latest state, and saves, so actions are applied one at a time in arrival order. Response `200`: `{ "version": 8, "view": {} }` projected for the caller.
-  Errors: `403 ACTION_NOT_ALLOWED`, `400 INVALID_ACTION`, `409 EVENT_NOT_ACTIVE`.
-- `POST /{code}/events/{eventId}/finish` asks the event type for results, writes one score entry per event player, and sets `finished`. Response includes the per-player results and, for team events, the per-team results, which are stored on the event. `409 EVENT_NOT_READY` when the event type reports it cannot finish yet.
-- `POST /{code}/events/{eventId}/cancel` sets `cancelled`; writes no score entries. If the event was `forming` a new team set that has not reached stage `ready`, that team set is deleted.
+- `POST /game-nights/{code}/events` with `{ "typeKey", "title", "allowLateJoin", "config" }` → `201`. `400 UNKNOWN_EVENT_TYPE`.
+- `POST …/events/{eventId}` updates title, late join, config, position while `pending`.
+- `POST …/events/{eventId}/duplicate` creates a pending copy with the same type, config, and setup.
+- `POST …/events/{eventId}/delete` removes a pending event.
+- `POST …/events/{eventId}/excluded` (host) with `{ "participantIds": [] }` while `pending`.
+- `POST …/events/{eventId}/setup` (host) with `{ "setup": {} }` saves setup while `pending`; validated by the event type. `GET …/events/{eventId}/library` (host) lists that event type's library with usage; `POST …/events/{eventId}/library` (host) adds an item.
+- `POST …/events/{eventId}/start` (host). Individual events, and fixed-team events whose teams exist, become `active`. A team event that must form teams takes `{ "teamCount", "placement": "random" }` or `{ "teamCount", "placement": "assigned", "assignments": { "<participantId>": 0 } }` and becomes `forming` at stage `draft`. Errors: `409 EVENT_ACTIVE`, `409 PLAYER_LIMIT`, `409 TEAM_LIMIT`, `409 SETUP_INCOMPLETE` (with the event's reason), `409 UNPLACED_PLAYERS` (fixed teams: roster players not on a team), `400 VALIDATION_ERROR`, `409 INVALID_STATE_TRANSITION`.
+- `POST …/events/{eventId}/teams/move` (host) with `{ "participantId", "teamId" }` at stage `draft`. `409 TEAMS_LOCKED` otherwise.
+- `POST …/events/{eventId}/teams/confirm` (host): locks membership. Manual names → stage `naming`, deadline starts. Random names → teams named, stage `reveal`. `409 EMPTY_TEAM`.
+- `POST …/events/{eventId}/naming/extend` (host) adds 30 seconds. `POST …/events/{eventId}/naming/close` (host) ends the vote now. Either way, and when all eligible members have locked in or the deadline passes, names are decided and the stage becomes `reveal`.
+- `POST …/events/{eventId}/begin` (host) at stage `reveal`: runs the event type's `init` and sets `active`.
+- `POST …/events/{eventId}/players` (host) with `{ "participantId", "teamId" }` places a late arrival in a team event. `409 LATE_JOIN_DISABLED`, `409 PLAYER_LIMIT`.
+- `POST …/events/{eventId}/actions` (host or player) with `{ "type", "payload", "idempotencyKey" }` → `{ version, view }` for the caller. Applied under the event's lock in arrival order. `403 ACTION_NOT_ALLOWED`, `400 INVALID_ACTION`, `409 EVENT_NOT_ACTIVE`.
+- `POST …/events/{eventId}/tick` (viewer; no body) applies anything due: a passed naming deadline or plugin `wakeAt`. The server decides by its own clock; early or repeated calls change nothing.
+- `POST …/events/{eventId}/finish` (host): writes one score entry per event player with points and possible, stores team results and library usage, sets `finished`. `409 EVENT_NOT_READY`.
+- `POST …/events/{eventId}/cancel` (host): no scores; a team set that has not reached `ready` is deleted.
+- `POST …/events/{eventId}/corrections` (admin) on a finished event while the tournament is active, with `{ "participantId" | "teamId", "delta", "reason"? }`. A team correction adds `delta` to each member who played and to the team's result.
 
-## Team names
+### Hosts
 
-Available while the event's team set is at stage `naming`. Player token required; the player must be a member of `{teamId}`.
+- `POST …/events/{eventId}/host/offer` (admin) with `{ "participantId" }` (a checked-in player with a device) or `null` to withdraw.
+- `POST …/events/{eventId}/host/respond` (the offered player) with `{ "accept" }`. Where `hostCanPlay` is false and they are on the roster, accepting requires `{ "confirmStopPlaying": true }`, removes them as a player, and bars them. `409 OFFER_WITHDRAWN`, `409 HOST_CANNOT_PLAY`.
+- `POST …/events/{eventId}/host/reclaim` (admin): immediate. The same `confirmStopPlaying` rule applies to the admin's own player.
 
-- `POST /{code}/teams/{teamId}/names` with `{ "name": "Quiz Pro Quo" }` or `{ "generate": true }` adds an option. Errors: `409 DUPLICATE_TEAM_NAME`, `409 NAME_OPTION_LIMIT` (8 per team), `409 NAMING_CLOSED`, `403 NOT_ON_TEAM`.
-- `POST /{code}/teams/{teamId}/ballot` with `{ "ranking": ["optionId", "optionId"], "lockIn": false }` saves or replaces the caller's ranked ballot; `lockIn: true` makes it final. Errors: `400 VALIDATION_ERROR` (empty, repeated, or foreign option ids), `409 BALLOT_LOCKED`, `409 NAMING_CLOSED`, `403 NOT_ON_TEAM`.
+### Fixed teams between events
 
-In the snapshot, an event in `forming` carries:
+- `POST /game-nights/{code}/teams/move` (admin) with `{ "participantId", "teamId" }`, fixed mode only, when no event is `forming` or `active`. Also places new arrivals. `409 TEAMS_LOCKED`.
+
+### Team names
+
+At stage `naming`, with the player token of a member of `{teamId}`:
+
+- `POST /game-nights/{code}/teams/{teamId}/names` with `{ "name" }` or `{ "generate": true }`. `409 DUPLICATE_TEAM_NAME`, `409 NAME_OPTION_LIMIT`, `409 NAMING_CLOSED`, `403 NOT_ON_TEAM`.
+- `POST /game-nights/{code}/teams/{teamId}/ballot` with `{ "ranking": ["optionId"], "lockIn": false }`. `409 BALLOT_LOCKED`.
+
+A forming event carries:
 
 ```json
 "teamSet": {
-  "id": "uuid", "stage": "draft|naming|ready", "namingDeadline": "...",
-  "teams": [{ "id": "uuid", "name": null, "placeholder": "Team 1", "memberIds": ["uuid"], "votesIn": 2, "votersTotal": 3 }],
-  "myTeam": { "teamId": "uuid", "options": [{ "id": "uuid", "name": "Quiz Pro Quo", "mine": true }], "myRanking": ["uuid"], "lockedIn": false,
-    "standing": { "leaderOptionId": "uuid", "rounds": [{ "counts": { "<optionId>": 2 }, "eliminated": "uuid|null" }] },
-    "members": [{ "participantId": "uuid", "hasRanked": true, "lockedIn": false }] }
+  "id": "uuid", "stage": "draft|naming|reveal|ready", "namingDeadline": "...",
+  "teams": [{ "id": "uuid", "name": null, "placeholder": "Team 1", "memberIds": ["uuid"], "lockedIn": ["uuid"], "eligible": ["uuid"] }],
+  "myTeam": { "teamId": "uuid", "options": [{ "id": "uuid", "name": "Quiz Pro Quo", "mine": true }],
+    "myRanking": ["uuid"], "lockedIn": false,
+    "standing": { "leaderOptionId": "uuid", "rounds": [{ "counts": { "<optionId>": 2 }, "eliminated": "uuid|null" }] } }
 }
 ```
 
-While the stage is `draft`, only the host receives `teams`. `standing` is the ranked-choice count of the rankings submitted so far and changes as teammates rank. The vote closes when every eligible member has locked in or the deadline passes; all submitted rankings count. `myTeam` is present only for a player on a team; the host receives `options` for every team. Viewers and the display receive team membership and vote progress but no options.
+At stage `draft` only the host receives `teams`. `myTeam` goes only to members; the host receives options for every team. Everyone else sees membership and who has locked in.
 
 ## Scores
 
-- `GET /{code}/scores` (viewer) → `{ "entries": [{ "id": "uuid", "participantId": "uuid", "source": "event|admin|legacy", "eventId": "uuid|null", "delta": 10, "reason": null, "createdAt": "..." }] }`.
-- `POST /{code}/scores/adjustments` (admin) with `{ "participantId": "uuid", "delta": -5, "reason": "Spilled the drinks", "idempotencyKey": "..." }` → `201` with the entry. `delta` is a non-zero integer between -10,000 and 10,000; `reason` is 1-120 characters. Tournament must be `active`.
+- `GET /game-nights/{code}/scores` (viewer) → entries `{ id, participantId, source: "event|correction|admin|legacy", eventId, delta, possible, reason, createdAt }`.
+- `POST /game-nights/{code}/scores/adjustments` (admin) with `{ "participantId", "delta", "reason", "idempotencyKey" }`; `delta` non-zero, between -10,000 and 10,000; `reason` 1-120 characters; tournament `active`.
+
+## Library area
+
+- `POST /library/session` with `{ "pin", "tokenHash" }` → `{ scope: "*" | "<typeKey>", expiresAt }`. The organiser PIN gives `*`; an event type's PIN gives that type. Attempt-limited like the admin PIN.
+- `GET /library/types` (library) lists event types in scope, including withdrawn ones that still have items.
+- `GET /library/{typeKey}/items` (library) → items with `{ id, data, label, archived, usage: [{ gameNightId, date }] }`.
+- `POST /library/{typeKey}/items`, `POST /library/{typeKey}/items/{id}`, `POST …/items/{id}/archive` (library). Items are validated by the event type; an item that has been used is archived, not deleted.
+- `POST /library/{typeKey}/pin` with `{ "organiserPin", "pin" | null }` sets or clears that type's PIN.
+
+## Profiles
+
+- `POST /profiles/{id}/rename` (any tournament admin) with `{ "code", "displayName" }`.
+- `POST /profiles/{id}/delete` (any tournament admin): only when the profile has no participation. `409 PROFILE_HAS_HISTORY`.
+- `POST /profiles/{id}/anonymise` with `{ "organiserPin" }`.
 
 ## Hall of Fame
 
-`GET /functions/v1/leaderboard` → existing `entries` (unchanged shape, plus `profileId` on each participant) and:
+`GET /leaderboard` →
 
 ```json
 {
+  "entries": [
+    {
+      "gameNightId": "uuid",
+      "date": "...",
+      "participants": [{ "profileId": "uuid", "displayName": "Mike", "score": 30 }],
+      "winners": []
+    }
+  ],
   "allTime": [
     {
       "profileId": "uuid",
       "displayName": "Mike",
-      "tournamentsAttended": 4,
       "wins": 2,
-      "totalPoints": 310
+      "tournamentsAttended": 4,
+      "pointsEarned": 310,
+      "pointsPossible": 420
     }
   ],
   "eventRecords": [
     {
-      "typeKey": "score-round",
-      "name": "Score round",
-      "top": [{ "profileId": "uuid", "displayName": "Mike", "eventsPlayed": 6, "totalPoints": 120 }]
+      "typeKey": "...",
+      "name": "...",
+      "top": [
+        {
+          "profileId": "uuid",
+          "displayName": "Mike",
+          "eventsPlayed": 6,
+          "pointsEarned": 120,
+          "pointsPossible": 180
+        }
+      ]
     }
   ]
 }
 ```
 
-## Wi-Fi details
-
-- `POST /{code}/wifi` (admin) with `{ "ssid": "HomeNet", "password": "...", "security": "WPA|WEP|nopass" }` saves the details; `{ "ssid": null }` clears them.
-- The snapshot returns `"wifi": { "ssid": "...", "password": "...", "security": "WPA" }` or `null` to every viewer. This relies on the site being reachable only from that network.
+`allTime` is ordered by `wins`, then `pointsEarned / pointsPossible`. `winners` is empty when the top score is zero. `pointsPossible` sums `possible` over `event` entries only; corrections and adjustments change only `pointsEarned`; legacy results contribute to `wins` and `tournamentsAttended` only.
 
 ## Removed endpoints
 
-| Endpoint                                                        | Replacement                                   |
-| --------------------------------------------------------------- | --------------------------------------------- |
-| `POST /{code}/participants/{id}/score`                          | Event results and admin adjustments           |
-| `POST /{code}/teams…`, `…/participants/{id}/team`               | Teams formed at event start (fixed or random) |
-| `POST /{code}/challenge-draws`, `…/challenge-rounds/{id}/timer` | Timed-challenge event actions                 |
+| Endpoint                                                                                                   | Replacement                                       |
+| ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `POST /game-nights/{code}/participants/{id}/score`                                                         | Event results, corrections, and admin adjustments |
+| `POST /game-nights/{code}/teams` (create, rename, delete, randomize, generate), `…/participants/{id}/team` | Teams formed at event start                       |
+| `POST /game-nights/{code}/challenge-draws`, `…/challenge-rounds/{id}/timer`                                | A future event type                               |
 
-Removed endpoints return `404`. The bundled frontend is the only consumer and is updated in the same release.
+They return `404`. The bundled frontend is the only consumer and changes in the same release.
 
 ## Realtime
 
-Unchanged: payload-free `state_changed` on `game-night:{shareCodeHash}` after any committed change to participants, events, event players, teams, name options, ballots, or score entries. Clients refetch their own snapshot.
+Channel `game-night:{shareCodeHash}`, event `state_changed`, sent only by the server. Payload is `{ "scope": "all" }` or `{ "scope": "event", "eventId": "uuid" }` and never contains state. Clients refetch the snapshot or that event's view accordingly, and refetch the snapshot on reconnect.

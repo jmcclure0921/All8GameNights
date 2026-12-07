@@ -1,39 +1,43 @@
-# Quickstart: Modular Tournament System
+# Quickstart: Modular Tournament Platform
 
 ## Prerequisites
 
 - Node.js/npm, Docker Desktop, and the Supabase CLI
 - Dependencies installed with `npm install`
-- A phone on the same network, or a second browser profile, to act as a player
+- The organiser PIN set in the local configuration (see `.env.example`)
+- A phone on the same network, plus a second browser window to act as the shared screen
 
 ## Start local services
-
-From the project root:
 
 ```text
 npm run start:local
 ```
 
-Open the Vite URL printed in the terminal. To scan the QR code from a phone, open the app on the admin device using the machine's network address rather than `localhost`, so the encoded link is reachable.
+Open the app on the admin device using the machine's network address, not `localhost`, so the join code works for phones. Start with the test flag (documented in the README) so the practice event is available; without it no event types are offered, which is expected for this feature.
 
 ## Validate the feature
 
-1. Create a tournament with **Random teams** and **Random team names**. Verify the admin screen shows a QR code and the six-digit code. Reload and verify admin controls remain.
-2. Scan the code on a second device. Verify it opens the check-in screen directly. Type a new name, create the profile, and verify the player appears on the admin roster.
-3. Reload the player device and scan again; verify it is still recognized without checking in.
-4. On a third device, try to pick the same profile; verify it is refused. Release the check-in as admin and verify the profile can be claimed again and the earlier device is no longer that player.
-5. Start the tournament. Add a **Score round** event and start it; choose two teams and a random draw, move one player, and confirm. Verify balanced teams with generated names, the admin controls on the admin device, and the read-only team view on the player device.
-6. Check in a new player during the event. With late join enabled, add them, choosing their team. Repeat with late join disabled on another event and verify they are held until the next event.
-7. Award points and finish the event. Verify each player's total changed and the breakdown shows the event as the source.
-8. Add a **Timed challenge** event and leave every player out; verify start is refused and the message names the minimum player limit. Restore the roster, start it, draw challenges for two players, and verify independent timers and that each player device highlights its own challenge.
-9. Check in on the admin device and opt in to a pending event; verify the admin receives a score entry when it finishes.
-10. Apply an admin adjustment with a reason; verify it appears in the breakdown as an admin action. From the player device, confirm there is no score control, and that a direct request to the removed score endpoint is rejected.
-11. On a player device, switch between the active event, the event list, the scoreboard, and the Hall of Fame; verify finished events show their results, the team strip shows the player's team and members, and returning to the active event resumes where it was.
-12. Offer the host role for a pending event to a player; accept on their device, start and run the event from it while the admin device shows only the player view, then take the role back from the admin device and verify the choice to host or reassign. Repeat with an event type whose host may not play and verify the warning and that the new host scores nothing for that event.
-13. Complete the tournament. Verify further check-ins, event changes, and adjustments are rejected.
-14. Open the Hall of Fame. Verify the tournament, the all-time table, and records by event type. Verify tournaments completed before this feature still appear and their names are offered at check-in.
-15. Open the display link from the admin screen in another window. First enter Wi-Fi details on the admin screen. Verify the fixed header shows a join QR and a Wi-Fi QR on every display state, that scanning the Wi-Fi code joins the network, and that a display link opened without Wi-Fi details shows only the join QR. Verify the lobby shows the roster and standings; that it switches to the event's display screen when an event starts and back when it finishes, with no controls; and that it shows final results after completion.
-16. Create a second tournament with **Fixed teams** and **Manual team names**; verify on the first player device the one-tap "welcome back" check-in. Start a team event with assigned placement. On each player device submit names, add a generated option, and rank them; verify other teams and the display cannot see the options, that the vote closes when all have voted, and that the ranked-choice winner becomes the name. Let one team submit nothing and verify it receives a generated name. Start a second team event and verify the same teams and names are used with no vote; check in a new player and verify the admin must place them before starting. Verify team rankings appear only inside each event.
+1. **Create.** Create a tournament with the organiser PIN, an admin PIN, **Fixed teams**, and **Manual team names**. Verify the join code is shown, and that opening the app as `localhost` shows a warning.
+2. **Second admin device.** On another device enter the six-digit code and the admin PIN; verify it has admin control. Enter a wrong PIN repeatedly and verify attempts are refused.
+3. **Check in.** Scan the code on a phone, create a profile, and verify the roster updates. Reload and rescan; verify it is still that player.
+4. **Wrong pick and phone move.** On another phone pick the same profile; verify the "move me to this phone" offer, approve it as admin, and verify the first phone returns to check-in with an explanation. Use "Not me" on a fresh check-in. Choose "Just watching" on another device and then join as a player.
+5. **Roster controls.** Add a player without a phone. Mark a player away from their own phone and from the admin device. Remove a player, verify they cannot check back in, and restore them. Switch a player to a different profile and rename a profile.
+6. **Display.** On the shared screen enter the code and choose TV display. Save Wi-Fi details as admin. Verify the header shows the Wi-Fi code then the join code with text, large in the lobby.
+7. **Library.** Open the library area with the organiser PIN and add practice items. Set a PIN for the practice event type and verify it opens only that library. Verify a player device cannot reach the library.
+8. **Setup.** Add a practice team event. Try to start it and verify it is refused as incomplete. Open setup, pick library items, and verify usage history is shown.
+9. **Hand over the host.** Offer the host role to a player; accept on their phone. Verify the admin device now shows only a player's view, and that the host cannot adjust scores.
+10. **Form teams.** As host, start the event; choose three teams and a random draw, move a player, and verify phones and the display show nothing of the draft. Confirm.
+11. **Name teams.** On two phones in one team submit names, add a generated one, rank, and watch the live result change. Lock in on one. Add thirty seconds as host. Verify the display shows who is still to lock in and no options. Let one team submit nothing.
+12. **Reveal and play.** Verify the reveal waits for the host. Start; answer on phones; verify the phoneless player is not waited on, the display shows the "check your phones" banner with names, and the deadline ends the round by itself.
+13. **Leave and arrive.** Mark a playing player away mid-event and verify the event continues. Check in a new player and verify the host's prompt to place them.
+14. **Finish.** Finish (confirm prompt). Verify points, the breakdown, the event's team ranking in the event list, and that the library items show as used.
+15. **Fixed teams.** Between events move a player between teams. Start a second team event; verify the same teams and names, no vote, and that an unplaced new arrival blocks the start until placed.
+16. **Take back.** During the second event take the host role back; verify the stop-playing warning and that the admin scores nothing for it.
+17. **Scoring.** Apply an adjustment with a reason. Correct the first event's result for a team. From a player device, confirm there is no score control and a direct request is rejected.
+18. **Mistakes.** Duplicate a finished event. Complete the tournament (confirm), verify changes are rejected, reopen it with the admin PIN, and complete it again.
+19. **Hall of Fame.** Verify the tournament, the all-time table ordered by wins then share of possible points, event records, and that earlier results still appear without a points-possible figure.
+20. **Returning guest.** Create a second tournament with **Random teams** and **Random names**; verify one-tap check-in on a remembered phone, automatic late join in an individual practice event, and fresh teams with generated names at each team event.
+21. **Delete.** Delete the second tournament and verify it leaves the Hall of Fame. Anonymise a profile with the organiser PIN.
 
 Run automated checks:
 
