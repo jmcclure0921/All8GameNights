@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import type { ChallengeRound } from '../game-night/types';
+import type { ChallengeRound } from '../tournament/types';
 
 interface ChallengePanelProps {
   playerName: string;

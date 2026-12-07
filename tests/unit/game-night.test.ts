@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { rankParticipants } from '../../src/features/game-night/leaderboard-rank';
-import type { Participant } from '../../src/features/game-night/types';
+import { rankParticipants } from '../../src/features/tournament/leaderboard-rank';
+import type { Participant } from '../../src/features/tournament/types';
 
 const player = (id: string, score: number): Participant => ({
   id,

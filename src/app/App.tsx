@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { GameNightPage } from '../features/game-night/GameNightPage';
-import { HostSetup } from '../features/game-night/HostSetup';
+import { GameNightPage } from '../features/tournament/GameNightPage';
+import { HostSetup } from '../features/tournament/HostSetup';
 import { LeaderboardPage } from '../features/history/LeaderboardPage';
 
 type Page = 'home' | 'leaderboard' | 'game';

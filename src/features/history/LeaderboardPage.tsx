@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { gameNightApi } from '../game-night/game-night-api';
-import type { LeaderboardEntry } from '../game-night/types';
+import { gameNightApi } from '../tournament/game-night-api';
+import type { LeaderboardEntry } from '../tournament/types';
 import { EmptyState, ErrorState, LoadingState } from '../../components/Feedback';
 import { sortLeaderboardEntries } from './leaderboard-utils';
 

@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react';
-import type { ChallengeRound } from '../game-night/types';
+import type { ChallengeRound } from '../tournament/types';
 import { formatTime, isValidTimerDuration, secondsRemaining } from './timer-utils';
 
 interface ChallengeTimerProps {
