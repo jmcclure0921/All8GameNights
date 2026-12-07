@@ -493,3 +493,17 @@ h2 {
   max-width: 1400px;
   font-size: 1.15em;
 }
+
+.team-list {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.team-list > li {
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--panel-soft);
+}

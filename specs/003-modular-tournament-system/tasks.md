@@ -124,14 +124,14 @@
 
 **Independent test**: A team practice event forms three teams, two phones vote a name with a live result and lock-in, the reveal waits for the host, and a second event reuses fixed teams.
 
-- [ ] T048 [US8] Create `supabase/migrations/010_teams.sql` with `team_sets`, `set_teams`, `set_team_members`, `team_name_options`, `team_name_ballots`, and stage constraints.
-- [ ] T049 [US8] Implement team forming (count, random or assigned placement, draft moves, confirm, cancel discarding unready sets) in `supabase/functions/game-nights/teams.ts`.
-- [ ] T050 [P] [US8] Implement instant-runoff counting with tie rules as a pure helper in `supabase/functions/_shared/ranked-choice.ts` with unit tests in `tests/unit/ranked-choice.test.ts`.
-- [ ] T051 [US8] Implement naming (options, generated names, ballots, lock-in, live standing, 90-second deadline, extend, close, random fallback) and the reveal and begin stages in `supabase/functions/game-nights/naming.ts`.
-- [ ] T052 [US8] Implement fixed-team reuse, moves between events, unplaced-arrival blocking, absent-team sit-out, and the late-arrival prompt in `supabase/functions/game-nights/teams.ts`.
-- [ ] T053 [P] [US8] Build the host's forming and placement screens (tap-to-move, no drag-only) in `src/features/teams/Forming.tsx`.
-- [ ] T054 [P] [US8] Build the player naming vote, live standing, and reveal screens in `src/features/teams/Naming.tsx` and `src/features/teams/Reveal.tsx`.
-- [ ] T055 [US8] Add integration tests for draft privacy, vote outcomes, deadline and extension, fixed-team reuse, and late arrivals in `tests/integration/teams.test.ts`, and an end-to-end naming flow in `tests/e2e/teams.spec.ts`.
+- [x] T048 [US8] Create `supabase/migrations/010_teams.sql` with `team_sets`, `set_teams`, `set_team_members`, `team_name_options`, `team_name_ballots`, and stage constraints.
+- [x] T049 [US8] Implement team forming (count, random or assigned placement, draft moves, confirm, cancel discarding unready sets) in `supabase/functions/game-nights/teams.ts`.
+- [x] T050 [P] [US8] Implement instant-runoff counting with tie rules as a pure helper in `supabase/functions/_shared/ranked-choice.ts` with unit tests in `tests/unit/ranked-choice.test.ts`.
+- [x] T051 [US8] Implement naming (options, generated names, ballots, lock-in, live standing, 90-second deadline, extend, close, random fallback) and the reveal and begin stages in `supabase/functions/game-nights/naming.ts`.
+- [x] T052 [US8] Implement fixed-team reuse, moves between events, unplaced-arrival blocking, absent-team sit-out, and the late-arrival prompt in `supabase/functions/game-nights/teams.ts`.
+- [x] T053 [P] [US8] Build the host's forming and placement screens (tap-to-move, no drag-only) in `src/features/teams/Forming.tsx`.
+- [x] T054 [P] [US8] Build the player naming vote, live standing, and reveal screens in `src/features/teams/Naming.tsx` and `src/features/teams/Reveal.tsx`.
+- [x] T055 [US8] Add integration tests for draft privacy, vote outcomes, deadline and extension, fixed-team reuse, and late arrivals in `tests/integration/teams.test.ts`, and an end-to-end naming flow in `tests/e2e/teams.spec.ts`.
 
 ---
 

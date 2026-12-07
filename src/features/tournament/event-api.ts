@@ -2,6 +2,13 @@ import { apiRequest } from '../../lib/api-client';
 import { randomId } from '../../lib/device';
 import type { EventViewResponse } from './types';
 
+export interface TeamStart {
+  teamCount: number;
+  placement: 'random' | 'assigned';
+  /** Participant id to team index, for assigned placement. */
+  assignments?: Record<string, number>;
+}
+
 interface PendingEvent {
   id: string;
   typeKey: string;
@@ -45,11 +52,49 @@ export const eventApi = {
       participantIds,
     }),
 
-  start: (code: string, eventId: string) =>
+  /** A team event without fixed teams takes the number of teams and how to place players. */
+  start: (code: string, eventId: string, teams?: TeamStart) =>
     post<{ status: string; version: number; setupChanges: string[] }>(
       code,
       `events/${eventId}/start`,
+      teams ?? {},
     ),
+
+  moveInDraft: (code: string, eventId: string, participantId: string, teamId: string) =>
+    post<{ version: number }>(code, `events/${eventId}/teams/move`, { participantId, teamId }),
+
+  confirmTeams: (code: string, eventId: string) =>
+    post<{ stage: string; version: number }>(code, `events/${eventId}/teams/confirm`),
+
+  extendNaming: (code: string, eventId: string) =>
+    post<{ namingDeadline: string; version: number }>(code, `events/${eventId}/naming/extend`),
+
+  closeNaming: (code: string, eventId: string) =>
+    post<{ stage: string; version: number }>(code, `events/${eventId}/naming/close`),
+
+  begin: (code: string, eventId: string) =>
+    post<{ status: string; version: number }>(code, `events/${eventId}/begin`),
+
+  /** Puts a late arrival on one of a running team event's teams. */
+  placeLate: (code: string, eventId: string, participantId: string, teamId: string) =>
+    post<{ version: number }>(code, `events/${eventId}/players`, { participantId, teamId }),
+
+  /** Moves a player between the fixed teams, between events (admin). */
+  moveFixed: (code: string, participantId: string, teamId: string) =>
+    post<{ version?: number }>(code, 'teams/move', { participantId, teamId }),
+
+  suggestName: (code: string, teamId: string, name: string | null) =>
+    post<{ option: { id: string; name: string } }>(
+      code,
+      `teams/${teamId}/names`,
+      name === null ? { generate: true } : { name },
+    ),
+
+  saveBallot: (code: string, teamId: string, ranking: string[], lockIn: boolean) =>
+    post<{ lockedIn: boolean; closed: boolean }>(code, `teams/${teamId}/ballot`, {
+      ranking,
+      lockIn,
+    }),
 
   /** `confirm` finishes despite the event type's warning (409 FINISH_WARNING). */
   finish: (code: string, eventId: string, confirm = false) =>

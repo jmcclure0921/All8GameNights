@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { CheckInPanel } from '../check-in/CheckInPanel';
 import { LeaderboardPage } from '../history/LeaderboardPage';
 import { PlayersPanel } from '../roster/PlayersPanel';
+import { FixedTeamsPanel } from '../teams/Forming';
 import { AdjustmentForm } from '../scoring/AdjustmentForm';
 import { Scoreboard } from '../scoring/Scoreboard';
 import { AdminClaim, AdminSettings } from './AdminClaim';
@@ -107,6 +108,7 @@ export function GameNightPage({
       participants={gameNight.participants}
       viewerParticipantId={display ? null : (gameNight.viewer?.participantId ?? null)}
       live={liveFor(liveEvent.id)}
+      lateArrivals={isHost ? gameNight.pending?.lateArrivals : undefined}
       refresh={() => refreshEvent(liveEvent.id)}
       onChanged={refresh}
       onError={setError}
@@ -279,6 +281,16 @@ export function GameNightPage({
                         hostCapability={hostCapability}
                         status="setup"
                         participants={standings}
+                        onChanged={refresh}
+                        onError={setError}
+                      />
+                    )}
+                    {gameNight.status !== 'completed' && gameNight.fixedTeams && (
+                      <FixedTeamsPanel
+                        code={spectatorCode}
+                        fixedTeams={gameNight.fixedTeams}
+                        participants={gameNight.participants}
+                        locked={Boolean(liveEvent)}
                         onChanged={refresh}
                         onError={setError}
                       />

@@ -3,6 +3,7 @@
 // is finished or cancelled from its own screen (EventHost).
 import { useState, type FormEvent } from 'react';
 import { clientEventPlugin } from '../../events/registry';
+import { TeamStartForm } from '../teams/Forming';
 import { EventResults } from './EventHost';
 import { eventApi } from './event-api';
 import type { EventSummary, EventTypeSummary, GameNight, RosterReason } from './types';
@@ -160,6 +161,7 @@ function PendingEvent({
 }: EventListProps & { event: EventSummary; index: number; pending: EventSummary[] }) {
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [formingTeams, setFormingTeams] = useState(false);
   const [title, setTitle] = useState(event.title);
   const [allowLateJoin, setAllowLateJoin] = useState(event.allowLateJoin);
   const [config, setConfig] = useState<unknown>(event.config);
@@ -308,11 +310,33 @@ function PendingEvent({
           </ul>
         </details>
       )}
-      {event.viewerIsHost && (
+      {event.viewerIsHost && formingTeams && type && (
+        <TeamStartForm
+          type={type}
+          players={(event.roster ?? []).filter((row) => row.playing)}
+          busy={busy}
+          onClose={() => setFormingTeams(false)}
+          onStart={(teams) =>
+            void run(async () => {
+              await eventApi.start(code, event.id, teams);
+              setFormingTeams(false);
+            }, 'Could not start the event.')
+          }
+        />
+      )}
+      {event.viewerIsHost && !formingTeams && (
         <button
           className="button"
           disabled={busy || liveEvent || gameNight.status !== 'active'}
           onClick={() => {
+            // A team event forms its teams first, unless fixed teams already exist.
+            if (
+              type?.kind === 'team' &&
+              !(gameNight.teamMode === 'fixed' && gameNight.fixedTeams)
+            ) {
+              setFormingTeams(true);
+              return;
+            }
             if (window.confirm(`Start “${event.title}” with ${playing} players?`)) {
               void run(() => eventApi.start(code, event.id), 'Could not start the event.');
             }

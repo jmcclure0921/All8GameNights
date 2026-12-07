@@ -45,6 +45,53 @@ export interface GameNight {
   winners?: Winner[];
   viewer?: Viewer;
   pending?: PendingRequests;
+  teamMode?: 'fixed' | 'random' | null;
+  teamNameMode?: 'manual' | 'random' | null;
+  /** The fixed teams, once formed (fixed team mode only). */
+  fixedTeams?: FixedTeams | null;
+}
+
+export interface FixedTeams {
+  id: string;
+  teams: { id: string; name: string; memberIds: string[] }[];
+}
+
+export interface NameOption {
+  id: string;
+  name: string;
+  /** Whether this device's player suggested it. */
+  mine: boolean;
+}
+
+export interface NamingStanding {
+  leaderOptionId: string | null;
+  rounds: { counts: Record<string, number>; eliminated: string | null }[];
+}
+
+/** A team event's teams while they are formed, named and revealed. */
+export interface TeamSetView {
+  id: string;
+  stage: 'draft' | 'naming' | 'reveal' | 'ready';
+  namingDeadline: string | null;
+  /** Empty for anyone but the host while the host drafts. */
+  teams: {
+    id: string;
+    name: string | null;
+    placeholder: string;
+    memberIds: string[];
+    lockedIn: string[];
+    eligible: string[];
+    /** Host only, while naming. */
+    options?: NameOption[];
+    standing?: NamingStanding;
+  }[];
+  myTeam?: {
+    teamId: string;
+    options?: NameOption[];
+    myRanking?: string[];
+    lockedIn?: boolean;
+    standing?: NamingStanding;
+  };
 }
 
 export type EventStatus = 'pending' | 'forming' | 'active' | 'finished' | 'cancelled';
@@ -91,7 +138,7 @@ export interface EventSummary {
   wakeAt: string | null;
   players: EventPlayer[];
   teams: { id: string; name: string }[];
-  teamSet: unknown;
+  teamSet: TeamSetView | null;
   attention: EventAttention | null;
   view: unknown;
   results: EventResultsSummary | null;
@@ -128,7 +175,7 @@ export interface EventViewResponse {
   version: number;
   wakeAt: string | null;
   attention: EventAttention | null;
-  teamSet: unknown;
+  teamSet: TeamSetView | null;
   view: unknown;
 }
 

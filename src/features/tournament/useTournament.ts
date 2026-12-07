@@ -203,7 +203,10 @@ export function useTournament(spectatorCode: string, display = false) {
   }, [spectatorCode, display, applySnapshot, refreshEvent]);
 
   // Ask the server to apply a passed wake time for the running event.
-  const liveEvent = gameNight?.events.find((event) => event.status === 'active') ?? null;
+  // A forming event's wake time is its naming deadline.
+  const liveEvent =
+    gameNight?.events.find((event) => event.status === 'active' || event.status === 'forming') ??
+    null;
   const wakeEventId = liveEvent?.id ?? null;
   const wakeAt = liveEvent?.wakeAt ?? null;
   useEffect(() => {

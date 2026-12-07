@@ -7,6 +7,7 @@ import { clientEventPlugin } from '../../events/registry';
 import type { EventViewer } from '../../events/types';
 import { ApiRequestError } from '../../lib/api-client';
 import { serverClock } from '../../lib/server-clock';
+import { Forming, LatePlacement } from '../teams/Forming';
 import { eventApi } from './event-api';
 import type { EventSummary, Participant } from './types';
 
@@ -17,6 +18,8 @@ interface EventHostProps {
   viewerParticipantId: string | null;
   live: unknown | null;
   display?: boolean;
+  /** Admin: players who arrived during a running team event and wait for a team. */
+  lateArrivals?: string[];
   refresh(): Promise<void>;
   onChanged(): Promise<void> | void;
   onError(message: string): void;
@@ -62,6 +65,7 @@ export function EventHost({
   viewerParticipantId,
   live,
   display = false,
+  lateArrivals = [],
   refresh,
   onChanged,
   onError,
@@ -109,6 +113,39 @@ export function EventHost({
     }
   }
 
+  const toolbar = viewer.role === 'host' && !display && (
+    <div className="host-toolbar">
+      {event.status === 'active' && (
+        <button className="button" disabled={busy} onClick={() => void lifecycle('finish')}>
+          Finish event
+        </button>
+      )}
+      <button className="button secondary" disabled={busy} onClick={() => void lifecycle('cancel')}>
+        Cancel event
+      </button>
+    </div>
+  );
+
+  if (event.status === 'forming') {
+    return (
+      <div className="stack" aria-label={`Event: ${event.title}`}>
+        <div className="eyebrow">
+          {event.title} · {event.name}
+          {viewer.role === 'host' ? ' · You are hosting' : ''}
+        </div>
+        <Forming
+          code={code}
+          event={event}
+          participants={participants}
+          isHost={viewer.role === 'host' && !display}
+          onChanged={refresh}
+          onError={onError}
+        />
+        {toolbar}
+      </div>
+    );
+  }
+
   if (!plugin || event.view === null || event.view === undefined) {
     return <FallbackCard event={event} participants={participants} />;
   }
@@ -138,19 +175,16 @@ export function EventHost({
       </div>
       <Screen {...props} />
       {viewer.role === 'host' && !display && (
-        <div className="host-toolbar">
-          <button className="button" disabled={busy} onClick={() => void lifecycle('finish')}>
-            Finish event
-          </button>
-          <button
-            className="button secondary"
-            disabled={busy}
-            onClick={() => void lifecycle('cancel')}
-          >
-            Cancel event
-          </button>
-        </div>
+        <LatePlacement
+          code={code}
+          event={event}
+          arrivals={lateArrivals}
+          participants={participants}
+          onChanged={onChanged}
+          onError={onError}
+        />
       )}
+      {toolbar}
     </div>
   );
 }
