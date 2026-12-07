@@ -152,20 +152,21 @@ After the last round every team secretly stakes some of its points on one last q
 **Acceptance Scenarios**:
 
 1. **Given** the host is setting up and the final question is on, **When** they choose it, **Then** they can pick any unused question not on a board or have one drawn at random from questions marked as final questions.
-2. **Given** the last round is over, **When** the host starts the final question, **Then** they first set the minimum stake (default 0) and whether teams answer on their phones or in person; then everyone sees the category only and each team is asked for a wager.
-3. **Given** wagering is open, **When** any member of a team enters or changes the wager on their phone, **Then** teammates see it, it must be between zero and the larger of the team's score and the minimum stake, and no other team or the shared screen can see it.
-4. **Given** the host closes wagering and answers are on phones, **When** the question is shown, **Then** each team can type and change one shared answer on their phones until the host closes answers.
-5. **Given** the host closes wagering and answers are in person, **When** the question is shown, **Then** phones show the question with no answer box, teams write or say their answers in the room, and the host moves to the reveal when ready.
-6. **Given** answers are in person, **When** the host reveals a team, **Then** the host hears or reads that team's answer, marks it right or wrong, and the wager and new score are shown.
-7. **Given** answers are closed, **When** the host reveals, **Then** teams are revealed one at a time from the lowest score upward: the answer, the host's ruling, then the wager and new score.
-8. **Given** a team is marked right, **When** its wager is revealed, **Then** it gains the wager; marked wrong, it loses the wager.
-9. **Given** a team has fewer points than the minimum stake, **When** it wagers, **Then** it may stake up to the minimum; if wrong it loses the wager but never drops below zero. With a minimum of 0, a team with no points may answer but cannot wager.
-10. **Given** a team has no phone, **When** wagers and answers are collected, **Then** the host can enter them for that team.
-11. **Given** a team entered no wager or no answer before the host closed that step, **When** it is revealed, **Then** the wager counts as zero and a missing answer counts as wrong.
-12. **Given** a team has entered a wager or an answer, **When** any member taps "Lock in", **Then** it is frozen on every teammate's phone and the shared screen shows that team as ready.
-13. **Given** a team is locked in and the host has not closed the step, **When** any member taps "Unlock", **Then** the team can change it again and is no longer shown as ready.
-14. **Given** every team that can take part has locked in, **When** the host looks at their screen, **Then** they are told everyone is ready; the step still closes only when the host closes it.
-15. **Given** the host closes a step, **When** a team had not locked in, **Then** whatever it had entered is used.
+1. **Given** the last round is over, **When** the host starts the final question, **Then** they first set the minimum stake (default 0), whether wagers are entered on phones or in person, and separately whether answers are given on phones or in person; then everyone sees the category only.
+1. **Given** wagering is open, **When** any member of a team enters or changes the wager on their phone, **Then** teammates see it, it must be between zero and the larger of the team's score and the minimum stake, and no other team or the shared screen can see it.
+1. **Given** wagers are in person, **When** the category is shown, **Then** phones show no wager box, teams write their wagers down in the room, and at the reveal the host enters each team's wager, which must be between zero and the larger of that team's score and the minimum stake.
+1. **Given** the host closes wagering and answers are on phones, **When** the question is shown, **Then** each team can type and change one shared answer on their phones until the host closes answers.
+1. **Given** the host closes wagering and answers are in person, **When** the question is shown, **Then** phones show the question with no answer box, teams write or say their answers in the room, and the host moves to the reveal when ready.
+1. **Given** answers are in person, **When** the host reveals a team, **Then** the host hears or reads that team's answer, marks it right or wrong, and the wager and new score are shown.
+1. **Given** answers are closed, **When** the host reveals, **Then** teams are revealed one at a time from the lowest score upward: the answer, the host's ruling, then the wager and new score.
+1. **Given** a team is marked right, **When** its wager is revealed, **Then** it gains the wager; marked wrong, it loses the wager.
+1. **Given** a team has fewer points than the minimum stake, **When** it wagers, **Then** it may stake up to the minimum; if wrong it loses the wager but never drops below zero. With a minimum of 0, a team with no points may answer but cannot wager.
+1. **Given** a team has no phone, **When** wagers and answers are collected, **Then** the host can enter them for that team.
+1. **Given** a team entered no wager or no answer before the host closed that step, **When** it is revealed, **Then** the wager counts as zero and a missing answer counts as wrong.
+1. **Given** a team has entered a wager or an answer, **When** any member taps "Lock in", **Then** it is frozen on every teammate's phone and the shared screen shows that team as ready.
+1. **Given** a team is locked in and the host has not closed the step, **When** any member taps "Unlock", **Then** the team can change it again and is no longer shown as ready.
+1. **Given** every team that can take part has locked in, **When** the host looks at their screen, **Then** they are told everyone is ready; the step still closes only when the host closes it.
+1. **Given** the host closes a step, **When** a team had not locked in, **Then** whatever it had entered is used.
 
 ### Edge Cases
 
@@ -246,8 +247,9 @@ After the last round every team secretly stakes some of its points on one last q
 
 - **FR-036**: The admin MUST be able to turn the final question on or off. When on, the host MUST choose it before play, either by picking any unused question not on a board or by a random draw from unused questions marked as final questions; the event MUST refuse to start without one.
 - **FR-037**: The final question MUST run after the last round in host-controlled steps: host sets the minimum stake and the answer method; category shown and wagers collected; question shown and answers collected; reveal team by team from lowest score upward; done.
-- **FR-037a**: Before the category is shown the host MUST be able to set a minimum stake from 0 to 5,000 in steps of 100 (default 0), and choose whether answers are typed on phones or given in person. Neither can change once wagering opens.
-- **FR-038**: Each team MUST be able to set one wager between zero and the larger of its score and the minimum stake, from any member's phone. When answers are on phones each team MUST be able to type one answer from any member's phone. The host MUST be able to enter a wager or answer for any team.
+- **FR-037a**: Before the category is shown the host MUST be able to set a minimum stake from 0 to 5,000 in steps of 100 (default 0), and choose separately whether wagers are entered on phones or in person and whether answers are given on phones or in person (both default to phones). None of these can change once the category is shown.
+- **FR-037b**: When wagers are in person, phones MUST NOT ask for a wager, and the host MUST enter each team's wager at its reveal, within the same limits. When both are in person the final question needs no phones.
+- **FR-038**: When wagers are on phones each team MUST be able to set one wager between zero and the larger of its score and the minimum stake, from any member's phone. When answers are on phones each team MUST be able to type one answer from any member's phone. The host MUST be able to enter a wager or answer for any team.
 - **FR-039**: A team's wager and answer MUST be visible only to that team and the host until revealed. The shared screen MUST show only which teams have entered something and which have locked in.
 - **FR-039a**: Any member MUST be able to lock in their team's wager, and separately its answer, which stops changes on every teammate's phone; any member MUST be able to unlock it until the host closes that step. An empty answer cannot be locked in. The host MUST be told when every participating team has locked in, and closing a step MUST use each team's current entry whether or not it locked in.
 - **FR-040**: At reveal the host MUST mark each team right or wrong; the team gains its wager or loses it, to no lower than zero. A missing wager is zero. When answers are on phones a missing answer is wrong; when in person the host judges what the team presents.
@@ -272,7 +274,7 @@ After the last round every team secretly stakes some of its points on one last q
 ## Assumptions
 
 - The team that chose a wager square is the one that plays it; the host selects that team because the event does not track whose turn it is.
-- Wagers on wager squares are called out and entered by the host. Final-question wagers are always entered on phones so they stay secret; only the answers can be switched to in person.
+- Wagers on wager squares are called out and entered by the host. In-person final wagers are written down by each team before the question is shown and handed over or held up at the reveal; the room polices that, not the app.
 
 - Answers are spoken aloud; the host judges them. The team first in the buzz order normally answers first, and the host moves down the order by ear.
 - The room decides who picks the next square; a common house rule is the team that last scored.
