@@ -7,6 +7,7 @@
 import type { SupabaseClient } from './client.ts';
 import type { Tx } from './db.ts';
 import { HttpError } from './errors.ts';
+import { fileIdsIn } from './events/helpers.ts';
 
 export const FILE_BUCKET = 'library-files';
 const SIGNED_HOURS = 6;
@@ -51,20 +52,7 @@ export function fileKind(mime: string, size: number): 'image' | 'audio' | 'video
   return kind;
 }
 
-/** Every file id a value refers to with `{ "$file": id }`. */
-export function fileIdsIn(value: unknown, found = new Set<string>()): Set<string> {
-  if (Array.isArray(value)) {
-    for (const entry of value) fileIdsIn(entry, found);
-  } else if (value && typeof value === 'object') {
-    const record = value as Record<string, unknown>;
-    if (typeof record.$file === 'string' && Object.keys(record).length === 1) {
-      found.add(record.$file);
-    } else {
-      for (const entry of Object.values(record)) fileIdsIn(entry, found);
-    }
-  }
-  return found;
-}
+export { fileIdsIn };
 
 /** A copy of `value` with each known `{ "$file": id }` replaced by `{ fileId, url }`. */
 export function replaceFileMarkers(value: unknown, urls: Map<string, string>): unknown {

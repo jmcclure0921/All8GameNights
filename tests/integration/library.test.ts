@@ -204,7 +204,7 @@ describe.skipIf(!functionsConfigured)('libraries', () => {
 
   it('refuses an incomplete start, refreshes setup at start, and records usage', async () => {
     const { token } = await openLibrary(integrationEnvironment.organiserPin);
-    const tournament = await tournamentWithPlayers(2, 'Setup');
+    const tournament = await tournamentWithPlayers(2, 'Setup', { adminPin: '13579' });
     const code = tournament.spectatorCode;
     const [alex, bea] = tournament.players;
     const host = { adminToken: tournament.adminToken };
@@ -266,6 +266,10 @@ describe.skipIf(!functionsConfigured)('libraries', () => {
     const started = await eventRoute<{ setupChanges: string[] }>(code, eventId, 'start', host);
     expect(started.status).toBe(200);
     expect(started.body.setupChanges).toEqual([`“${changedPrompt}” was updated from the library.`]);
+    // Shown to the room at the start, so it is used at once, before the event ends.
+    const shown = (await items(token)).find((item) => item.id === itemId);
+    expect(shown?.used).toBe(true);
+    expect(shown?.usage.map((entry) => entry.gameNightId)).toEqual([tournament.gameNightId]);
 
     for (const player of [alex, bea]) {
       await eventAction(
@@ -311,5 +315,17 @@ describe.skipIf(!functionsConfigured)('libraries', () => {
     expect((await eventRoute(code, second.body.event.id, 'start', host)).status).toBe(200);
     expect((await eventRoute(code, second.body.event.id, 'cancel', host)).status).toBe(200);
     expect((await items(token)).find((item) => item.id === another.body.item.id)?.used).toBe(true);
+
+    // Deleting the tournament frees every item it used, including those marked mid-event.
+    const removed = await invoke(`game-nights/${code}/delete`, {
+      method: 'POST',
+      adminToken: tournament.adminToken,
+      deviceId: newDeviceId(),
+      body: { adminPin: '13579' },
+    });
+    expect(removed.status).toBe(200);
+    const freed = await items(token);
+    expect(freed.find((item) => item.id === another.body.item.id)?.used).toBe(false);
+    expect(freed.find((item) => item.id === itemId)?.used).toBe(false);
   });
 });

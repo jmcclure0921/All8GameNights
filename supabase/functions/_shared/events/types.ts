@@ -163,10 +163,16 @@ export interface EventPlugin<
   ): State;
   /** A reason the host should think twice before finishing; the host can finish anyway. */
   finishWarning?(state: State, roster: Roster): string | null;
+  /** The next time the event needs `@wake`; with several clocks, see `earliestWake` in helpers.ts. */
   wakeAt?(state: State): Date | null;
   attention?(state: State, roster: Roster): Attention | null;
   view(state: State, viewer: Actor, roster: Roster, ctx: EventContext<Config, Setup>): View;
   broadcast?(state: State, roster: Roster): unknown;
+  /**
+   * Library items this state has shown to anyone but the host. Read after every change of
+   * a running event: ids that were not there before are recorded as used at once (and again
+   * at finish and cancel). Only ever grows during an event.
+   */
   usedItemIds?(state: State): string[];
   results(
     state: State,

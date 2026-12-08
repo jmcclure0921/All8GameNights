@@ -517,6 +517,7 @@ export async function commitState(
     }
     return { changed: false, version: event.version, state: event.state };
   }
+  await recordNewlyUsed(tx, event, plugin, event.state, stored);
   // Too soon after the last message: store the change and let a later message (or a
   // flush, see flushLive) carry it. Audiences are compared with what was last sent.
   if (event.status === 'active' && paced && liveWaitMs(event, roster) > 0) {
@@ -564,6 +565,31 @@ export async function commitState(
     });
   }
   return { changed: true, version, state: stored };
+}
+
+/**
+ * Records at once the library items a running event's new state uses and its previous
+ * state did not (the type's `usedItemIds`), so an item counts as used the moment a room has
+ * seen it. They are recorded against the tournament, so deleting it frees them again.
+ */
+async function recordNewlyUsed(
+  tx: Tx,
+  event: LockedEvent,
+  plugin: EventPlugin,
+  previous: unknown,
+  next: unknown,
+) {
+  if (!plugin.usedItemIds || event.status !== 'active') return;
+  let added: string[];
+  try {
+    const before = new Set(previous === null ? [] : plugin.usedItemIds(previous));
+    added = plugin.usedItemIds(next).filter((id) => !before.has(id));
+  } catch (error) {
+    // Finishing or cancelling records them again; a faulty type must not stop play.
+    console.error('usedItemIds failed', error);
+    return;
+  }
+  await recordUsage(tx, event, added);
 }
 
 /**
@@ -716,6 +742,7 @@ export async function activateEvent(
   const stored = asStored(state);
   const wakeAt = plugin.wakeAt?.(stored) ?? null;
   event.status = 'active';
+  await recordNewlyUsed(tx, event, plugin, null, stored);
   // Every device reloads when an event starts; keep what each audience was given.
   const { hashes } = await liveViews(event, plugin, stored, roster);
   const [{ version }] = await tx<{ version: number }[]>`
