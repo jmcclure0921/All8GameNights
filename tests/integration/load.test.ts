@@ -23,10 +23,12 @@ import { functionsConfigured, integrationEnvironment } from './setup';
 
 const DEVICES = 30;
 const BURST = 200;
-/** How long the app waits after a message before it reloads its own view (useTournament). */
+/** How long the app waits before it reloads an event's view (useTournament). */
 const VIEW_DEBOUNCE_MS = 60;
 /** How long after a time limit the app asks the server to apply it (useTournament). */
 const TICK_GRACE_MS = 300;
+/** How long after a held-back action the app asks for its live message (useTournament). */
+const FLUSH_AFTER_MS = 550;
 const ADMIN_PIN = '86420';
 
 const TARGETS = {
@@ -50,8 +52,18 @@ interface Device {
   channel: RealtimeChannel;
   /** When each live message arrived, and the version it carried. */
   messages: Sighting[];
-  /** When each reload of the device's own view came back, and its version. */
+  /**
+   * When the device showed each version: from a message's public view, its own action's
+   * answer, or a reload of its own view (the app's rules in useTournament).
+   */
   views: Sighting[];
+  /** The version the device holds. */
+  held: number;
+  /** How many times it reloaded its view. */
+  reloads: number;
+  /** How many times it asked for a held-back live message. */
+  flushes: number;
+  flushing?: ReturnType<typeof setTimeout>;
   /** When each event was first heard of with its question closed, by event id. */
   closedAt: Map<string, number>;
 }
@@ -59,9 +71,13 @@ interface Device {
 /** An action's version and when it was sent; null version when it was refused. */
 interface Sent {
   sentAt: number;
+  /** When the server's answer came back. */
+  answeredAt: number;
   version: number | null;
   status: number;
   cutOffs: number;
+  /** The server held this change's live message back; the phone asks for it. */
+  deferred: boolean;
 }
 
 const created: { tournaments: TestTournament[]; profileIds: string[] } = {
@@ -123,10 +139,16 @@ async function act(
         },
       );
       status = response.status;
-      const body = (await response.json()) as { version?: number; error?: unknown };
+      const body = (await response.json()) as {
+        version?: number;
+        error?: unknown;
+        deferred?: boolean;
+      };
       if (status >= 500 && !body.error) throw new Error('cut off');
       return {
         sentAt,
+        answeredAt: now(),
+        deferred: body.deferred === true,
         version: status === 200 && typeof body.version === 'number' ? body.version : null,
         status,
         cutOffs,
@@ -134,7 +156,9 @@ async function act(
     } catch (cause) {
       if (status !== 0 && status < 500) throw cause;
       cutOffs += 1;
-      if (cutOffs > 3) return { sentAt, version: null, status, cutOffs };
+      if (cutOffs > 3) {
+        return { sentAt, answeredAt: now(), version: null, status, cutOffs, deferred: false };
+      }
       await sleep(300 * cutOffs);
     }
   }
@@ -167,12 +191,34 @@ async function viewOf(
   );
 }
 
+/** As the app does after a held-back action or tick: ask for the live message, again if told. */
+function flushLater(device: Device, code: string, eventId: string, delay: number) {
+  if (device.flushing) return;
+  device.flushing = setTimeout(() => {
+    device.flushing = undefined;
+    device.flushes += 1;
+    void invoke<{ retryInMs: number | null }>(`game-nights/${code}/events/${eventId}/flush`, {
+      method: 'POST',
+      playerToken: device.player.token,
+    })
+      .then((result) => {
+        if (result.body.retryInMs !== null) {
+          flushLater(device, code, eventId, result.body.retryInMs + 50);
+        }
+      })
+      .catch(() => undefined);
+  }, delay);
+}
+
 async function connect(code: string, eventId: () => string, player: CheckedInPlayer) {
   const device: Device = {
     player,
     channel: undefined as unknown as RealtimeChannel,
     messages: [],
     views: [],
+    held: 0,
+    reloads: 0,
+    flushes: 0,
     closedAt: new Map(),
   };
   let reload: ReturnType<typeof setTimeout> | undefined;
@@ -186,19 +232,36 @@ async function connect(code: string, eventId: () => string, player: CheckedInPla
   device.channel.on('broadcast', { event: 'state_changed' }, ({ payload }) => {
     const at = now();
     if (payload?.scope !== 'event') return;
-    if (payload.live?.closed && !device.closedAt.has(payload.eventId)) {
+    const closed = payload.public?.view?.closed ?? payload.live?.closed;
+    if (closed && !device.closedAt.has(payload.eventId)) {
       device.closedAt.set(payload.eventId, Date.now());
     }
     if (payload.eventId !== eventId()) return;
     device.messages.push({ at, version: payload.version });
+    if (!payload.public) {
+      scheduleReload();
+      return;
+    }
+    if (payload.version <= device.held) return;
+    const missed = device.held < (payload.since ?? payload.version - 1);
+    device.held = payload.version;
+    device.views.push({ at, version: payload.version });
+    if (missed || (payload.changed ?? []).includes(player.participantId.slice(0, 8)))
+      scheduleReload();
+  });
+  function scheduleReload() {
     if (reload) return;
     reload = setTimeout(() => {
       reload = undefined;
+      device.reloads += 1;
       void viewOf(code, eventId(), { playerToken: player.token })
-        .then((result) => device.views.push({ at: now(), version: result.body.version }))
+        .then((result) => {
+          device.held = Math.max(device.held, result.body.version);
+          device.views.push({ at: now(), version: result.body.version });
+        })
         .catch(() => undefined);
     }, VIEW_DEBOUNCE_MS);
-  });
+  }
   await new Promise<void>((resolve, reject) => {
     device.channel.subscribe((state) => {
       if (state === 'SUBSCRIBED') resolve();
@@ -301,7 +364,11 @@ describe.skipIf(!functionsConfigured)('speed with thirty devices', () => {
     }
     // Each device loads the event once, as a phone does when it opens the page.
     await Promise.all(
-      devices.map((device) => viewOf(code, eventId, { playerToken: device.player.token })),
+      devices.map(async (device) => {
+        device.held = (
+          await viewOf(code, eventId, { playerToken: device.player.token })
+        ).body.version;
+      }),
     );
     await sleep(1000);
 
@@ -316,14 +383,19 @@ describe.skipIf(!functionsConfigured)('speed with thirty devices', () => {
     await Promise.all(
       devices.map(async (device, deviceIndex) => {
         for (let index = deviceIndex; index < BURST; index += DEVICES) {
-          burst.push(
-            await act(
-              code,
-              eventId,
-              { playerToken: device.player.token },
-              { type: 'answer', payload: { text: `burst ${index}` } },
-            ),
+          const sent = await act(
+            code,
+            eventId,
+            { playerToken: device.player.token },
+            { type: 'answer', payload: { text: `burst ${index}` } },
           );
+          burst.push(sent);
+          if (sent.deferred) flushLater(device, code, eventId, FLUSH_AFTER_MS);
+          // The phone shows the view its own action returned (the app needs no reload).
+          if (sent.version !== null && sent.version > device.held) {
+            device.held = sent.version;
+            device.views.push({ at: now(), version: sent.version });
+          }
         }
       }),
     );
@@ -348,7 +420,7 @@ describe.skipIf(!functionsConfigured)('speed with thirty devices', () => {
       for (const device of devices) {
         const heard = firstSeen(device.messages, sent.version!);
         const loaded = firstSeen(device.views, sent.version!);
-        if (heard === null || loaded === null) missing += 1;
+        if (loaded === null) missing += 1;
         message = Math.max(message, heard === null ? Infinity : heard - sent.sentAt);
         view = Math.max(view, loaded === null ? Infinity : loaded - sent.sentAt);
       }
@@ -383,6 +455,13 @@ describe.skipIf(!functionsConfigured)('speed with thirty devices', () => {
       `  (live message alone: median ${seconds(percentile(messageDelays, 0.5))}, slowest 5% ${seconds(
         percentile(messageDelays, 0.95),
       )})`,
+      `  (the server took ${seconds(
+        percentile(
+          accepted.map((sent) => sent.answeredAt - sent.sentAt),
+          0.5,
+        ),
+      )} to accept a typical answer)`,
+      `  Phones reloaded their view ${devices.reduce((sum, device) => sum + device.reloads, 0)} times and asked for held-back messages ${devices.reduce((sum, device) => sum + device.flushes, 0)} times in all.`,
       ...(missing ? [`  ${missing} times a phone never caught up with an answer.`] : []),
       '',
     );
@@ -441,10 +520,11 @@ describe.skipIf(!functionsConfigured)('speed with thirty devices', () => {
     await Promise.all(
       devices.map(async (device) => {
         await sleep(Math.max(0, deadline - Date.now()) + TICK_GRACE_MS);
-        await invoke(`game-nights/${code}/events/${eventId}/tick`, {
-          method: 'POST',
-          playerToken: device.player.token,
-        }).catch(() => undefined);
+        const ticked = await invoke<{ deferred?: boolean }>(
+          `game-nights/${code}/events/${eventId}/tick`,
+          { method: 'POST', playerToken: device.player.token },
+        ).catch(() => null);
+        if (ticked?.body.deferred) flushLater(device, code, eventId, FLUSH_AFTER_MS);
       }),
     );
     await sleep(3000);

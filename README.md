@@ -53,18 +53,20 @@ Every refused or failed request is recorded in the `rejected_actions` table: whe
 
 ### Speed
 
-`supabase/config.toml` sets `[edge_runtime] policy = "oneshot"`: every request to the Edge Functions gets a fresh worker. The local runtime limits each worker to about 1 second of CPU time, and under the default policy (`per_worker`) that time adds up across requests, so busy workers are retired and requests in flight on them fail. With `oneshot` that does not happen, but each request takes roughly 80-150 ms instead of about 20 ms, because the worker starts each time. The app retries reads and safe-to-repeat actions when a worker is retired, so it works either way.
+Live updates work like this. After each change the server sends one message on the tournament's live channel carrying the event's public view (what the TV display and spectators show; never anything private) and a short list of the phones whose own view changed. Phones show the public view straight away and reload only when they are on that list or missed a message. The local live-update service counts every message delivered to every device, and its bytes, against a budget per second (100 messages and 100,000 bytes on the local stack) and stops delivering once the budget is used up. So the server paces each event's messages to fit the number of players and the message size; a change made sooner is carried by the next message. If you raise the live-update service's limits, set `LIVE_BUDGET_MESSAGES` and `LIVE_BUDGET_BYTES` in `supabase/functions/.env` to match.
 
-Which policy is right depends on the machine that hosts your game nights, so measure it there with the speed test. It plays thirty phones on one throwaway tournament and checks the speed targets: 95% of changes on every phone within one second, thirty players answering at once each recorded exactly once, and a time limit applied within two seconds. It takes a few minutes and deletes everything it made, including its players' profiles. Run it when no game night is on.
+`supabase/config.toml` sets `[edge_runtime] policy = "per_worker"`: workers are reused across requests. The alternative, `oneshot`, starts a fresh worker for every request (roughly 80-150 ms of CPU each), and with thirty phones acting at once the requests queue for seconds. The local runtime limits each worker to about 1 second of CPU time, and under `per_worker` that time adds up across requests, so a busy worker is occasionally retired and requests in flight on it fail. The app repeats reads and safe-to-repeat actions when that happens.
+
+Which policy is right depends on the machine that hosts your game nights, so measure it there with the speed test. It plays thirty phones on one throwaway tournament and checks the speed targets: 95% of changes on every phone within one second, thirty players answering at once each recorded exactly once, and a time limit applied within two seconds. It takes a minute or two and deletes everything it made, including its players' profiles. Run it when no game night is on.
 
 1. In `supabase/functions/.env`, set `ENABLE_TEST_EVENTS=1` (the speed test plays the test-only practice event).
 2. Start the app as usual with `npm run start:local` and leave it running.
-3. In a second terminal, in the project folder, run `npm run speedtest`. It reads your organiser PIN from `supabase/functions/.env`. At the end it prints a "Speed test" block: the typical (median) and slowest-5% time from an answer being sent to every phone showing it, whether answers were recorded exactly once, and how quickly a time limit closed, each marked `MET` or `NOT MET`. Note the numbers, and any line saying answers "had to be sent again after the server cut them off".
-4. Stop the app with `Ctrl+C`. In `supabase/config.toml` change `policy = "oneshot"` to `policy = "per_worker"`, start the app again, and run `npm run speedtest` a second time.
+3. In a second terminal, in the project folder, run `npm run speedtest`. It reads your organiser PIN from `supabase/functions/.env`. At the end it prints a "Speed test" block: the typical (median) and slowest-5% time from an answer being sent to every phone showing it, whether answers were recorded exactly once, and how quickly a time limit closed, each marked `MET` or `NOT MET`. Note the numbers, and any line saying sends "were cut off by the server and sent again".
+4. Stop the app with `Ctrl+C`. In `supabase/config.toml` change `policy = "per_worker"` to `policy = "oneshot"`, start the app again, and run `npm run speedtest` a second time.
 5. Choose the policy:
-   - If `oneshot` meets every target, keep it (change the line back to `policy = "oneshot"`).
-   - If only `per_worker` meets the targets and its run reported no cut-off answers, keep `per_worker`.
-   - If neither meets them, keep `oneshot` (it never cuts requests off) and pass both printed blocks to whoever maintains the app: they decide whether the design needs to change.
+   - If `per_worker` meets every target, or does better than `oneshot`, keep it (change the line back to `policy = "per_worker"`).
+   - If only `oneshot` meets the targets, keep `oneshot`.
+   - If neither meets them, keep whichever was faster and pass both printed blocks to whoever maintains the app: they decide whether the design needs to change.
 
    Either way, keep both printed blocks with the project's notes (they are the hosting-machine measurements the design asked for).
 

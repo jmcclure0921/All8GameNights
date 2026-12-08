@@ -28,10 +28,12 @@ port = 54323
 # project set them with `supabase secrets set`.
 
 [edge_runtime]
-# Each request gets its own worker, so the CPU limits the local runtime sets (fixed by the
-# CLI) apply per request. With "per_worker" a worker's CPU time adds up across requests, and
-# requests still in flight fail when the worker reaches the limit and retires.
-policy = "oneshot"
+# Workers are reused across requests. Starting a worker for every request ("oneshot") costs
+# so much CPU that thirty phones acting at once queue for seconds (see the README, "Speed").
+# A reused worker's CPU time adds up, and requests in flight fail when it reaches the
+# runtime's limit and retires; the app repeats reads and safe-to-repeat actions when that
+# happens.
+policy = "per_worker"
 
 [functions.game-nights]
 verify_jwt = false
