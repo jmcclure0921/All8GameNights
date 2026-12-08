@@ -69,7 +69,21 @@ export interface SetupContext<Item> {
   library: {
     list(): Promise<LibraryEntry<Item>[]>;
     get(ids: string[]): Promise<LibraryEntry<Item>[]>;
+    /** The type's name lists (see `library.lists`), by list key, sorted by name. */
+    lists(): Promise<Record<string, string[]>>;
   };
+}
+
+/**
+ * A list of plain names kept beside a library's items, such as equipment. Items refer to
+ * names by spelling (see `listNames`); names are compared ignoring case and spacing.
+ */
+export interface LibraryList {
+  key: string;
+  /** What the library area calls the list, e.g. "Equipment". */
+  name: string;
+  /** Longest name allowed; default 40. */
+  maxLength?: number;
 }
 
 export interface EventResults {
@@ -128,10 +142,25 @@ export interface EventPlugin<
   library?: {
     validateItem(
       input: unknown,
-      ctx: { existing: LibraryEntry<Item>[]; previous?: LibraryEntry<Item> },
+      ctx: {
+        existing: LibraryEntry<Item>[];
+        previous?: LibraryEntry<Item>;
+        /** The current names of each of the type's lists, by list key. */
+        lists?: Record<string, string[]>;
+      },
     ): Item;
     importColumns?: string[];
     describeItem(item: Item): string;
+    /** Name lists kept beside the items. Each can be added to, renamed, merged and pruned. */
+    lists?: LibraryList[];
+    /**
+     * The list names an item uses, by list key. A saved item's names join their lists, a
+     * name in use by any item (archived ones too) cannot be removed, and the library area
+     * shows how many items use each name.
+     */
+    listNames?(item: Item): Record<string, string[]>;
+    /** The item with one list name replaced, for a rename or merge. */
+    renameListName?(item: Item, list: string, from: string, to: string): Item;
   };
 
   init(roster: Roster, ctx: EventContext<Config, Setup>): State | Promise<State>;

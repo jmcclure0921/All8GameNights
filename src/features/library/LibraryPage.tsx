@@ -8,7 +8,9 @@ import { ApiRequestError } from '../../lib/api-client';
 import {
   asEntry,
   libraryApi,
+  listNamesByKey,
   type LibraryItemRecord,
+  type LibraryListRecord,
   type ImportLineResult,
   type LibraryTypeSummary,
   usageText,
@@ -154,11 +156,13 @@ const IMPORT_STATUS: Record<ImportLineResult['status'], string> = {
 function ImportLines({
   typeKey,
   columns,
+  lists,
   onSaved,
   onError,
 }: {
   typeKey: string;
   columns: string[];
+  lists: { key: string; name: string }[];
   onSaved(): Promise<void>;
   onError(text: string): void;
 }) {
@@ -229,6 +233,13 @@ function ImportLines({
               <li key={index}>
                 <strong>{IMPORT_STATUS[entry.result.status]}</strong>: {entry.line}
                 {entry.result.reason && <span className="muted"> ({entry.result.reason})</span>}
+                {Object.entries(entry.result.newNames ?? {}).map(([listKey, names]) => (
+                  <span key={listKey} className="muted">
+                    {' '}
+                    (adds to {lists.find((list) => list.key === listKey)?.name ?? listKey}:{' '}
+                    {names.join(', ')})
+                  </span>
+                ))}
               </li>
             ))}
           </ul>
@@ -246,6 +257,150 @@ function ImportLines({
   );
 }
 
+/** One name in a list: rename (or merge into another name) and remove when unused. */
+function ListName({
+  entry,
+  list,
+  change,
+}: {
+  entry: { name: string; usedBy: number };
+  list: LibraryListRecord;
+  change(body: { rename: string; to: string } | { remove: string }): Promise<boolean>;
+}) {
+  const [renaming, setRenaming] = useState(false);
+  const [to, setTo] = useState(entry.name);
+  const merging = list.names.some(
+    (other) =>
+      other.name !== entry.name &&
+      other.name.toLowerCase().replace(/\s+/g, '') === to.toLowerCase().replace(/\s+/g, ''),
+  );
+  return (
+    <li aria-label={entry.name}>
+      <strong>{entry.name}</strong>{' '}
+      <span className="muted small-text">
+        {entry.usedBy === 0
+          ? 'Not needed by any item'
+          : `Needed by ${entry.usedBy} item${entry.usedBy === 1 ? '' : 's'}`}
+      </span>
+      {renaming ? (
+        <form
+          className="actions"
+          onSubmit={async (submitted) => {
+            submitted.preventDefault();
+            if (await change({ rename: entry.name, to: to.trim() })) setRenaming(false);
+          }}
+        >
+          <label>
+            New name for {entry.name}
+            <input
+              value={to}
+              maxLength={list.maxLength}
+              onChange={(next) => setTo(next.target.value)}
+            />
+          </label>
+          {merging && (
+            <p className="muted small-text">
+              This merges {entry.name} into the name already in the list.
+            </p>
+          )}
+          <button className="button secondary small" type="submit" disabled={!to.trim()}>
+            {merging ? 'Merge' : 'Rename'}
+          </button>
+          <button
+            className="button secondary small"
+            type="button"
+            onClick={() => setRenaming(false)}
+          >
+            Cancel
+          </button>
+        </form>
+      ) : (
+        <div className="actions">
+          <button
+            className="button secondary small"
+            onClick={() => {
+              setTo(entry.name);
+              setRenaming(true);
+            }}
+          >
+            Rename {entry.name}
+          </button>
+          {entry.usedBy === 0 && (
+            <button
+              className="button secondary small"
+              onClick={() => void change({ remove: entry.name })}
+            >
+              Remove {entry.name}
+            </button>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** A type's name list (such as equipment): add, rename or merge, and remove unused names. */
+function NameList({
+  typeKey,
+  list,
+  onChanged,
+  onError,
+}: {
+  typeKey: string;
+  list: LibraryListRecord;
+  onChanged(): Promise<void>;
+  onError(text: string): void;
+}) {
+  const [name, setName] = useState('');
+  async function change(
+    body: { add: string } | { rename: string; to: string } | { remove: string },
+  ): Promise<boolean> {
+    try {
+      await libraryApi.changeList(typeKey, list.key, body);
+      await onChanged();
+      return true;
+    } catch (cause) {
+      onError(message(cause, 'Could not change the list.'));
+      return false;
+    }
+  }
+  return (
+    <details className="stack">
+      <summary>
+        {list.name} ({list.names.length})
+      </summary>
+      {list.names.length === 0 ? (
+        <p className="muted">Nothing in this list yet.</p>
+      ) : (
+        <ul className="team-list" aria-label={list.name}>
+          {list.names.map((entry) => (
+            <ListName key={entry.name} entry={entry} list={list} change={change} />
+          ))}
+        </ul>
+      )}
+      <form
+        className="actions"
+        onSubmit={async (submitted) => {
+          submitted.preventDefault();
+          if (await change({ add: name.trim() })) setName('');
+        }}
+      >
+        <label>
+          Add to {list.name}
+          <input
+            value={name}
+            maxLength={list.maxLength}
+            onChange={(next) => setName(next.target.value)}
+          />
+        </label>
+        <button className="button secondary small" type="submit" disabled={!name.trim()}>
+          Add
+        </button>
+      </form>
+    </details>
+  );
+}
+
 function TypeLibrary({
   type,
   organiser,
@@ -257,11 +412,14 @@ function TypeLibrary({
 }) {
   const plugin = clientEventPlugin(type.key);
   const [items, setItems] = useState<LibraryItemRecord[] | null>(null);
+  const [lists, setLists] = useState<LibraryListRecord[]>([]);
   const [editing, setEditing] = useState<string | 'new' | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const load = useCallback(async () => {
     try {
-      setItems((await libraryApi.items(type.key)).items);
+      const library = await libraryApi.items(type.key);
+      setLists(library.lists ?? []);
+      setItems(library.items);
     } catch (cause) {
       onError(message(cause, 'Could not load the library.'));
     }
@@ -283,6 +441,7 @@ function TypeLibrary({
   const ListTools = type.available ? plugin?.LibraryView : undefined;
   const entries = (items ?? []).map((record) => asEntry(record));
   const shown = (items ?? []).filter((record) => showArchived || !record.archived);
+  const listNames = listNamesByKey(lists);
   return (
     <section className="panel stack" aria-label={`${type.name} library`}>
       <h2>{type.name}</h2>
@@ -294,6 +453,7 @@ function TypeLibrary({
         <Form
           value={null}
           existing={entries}
+          lists={listNames}
           uploadFile={(file) => libraryApi.uploadFile(type.key, file)}
           onSave={async (item) => {
             await libraryApi.create(type.key, item);
@@ -311,10 +471,21 @@ function TypeLibrary({
         <ImportLines
           typeKey={type.key}
           columns={type.importColumns}
+          lists={lists}
           onSaved={load}
           onError={onError}
         />
       )}
+      {type.available &&
+        lists.map((list) => (
+          <NameList
+            key={list.key}
+            typeKey={type.key}
+            list={list}
+            onChanged={load}
+            onError={onError}
+          />
+        ))}
       {ListTools && items && (
         <ListTools
           items={entries}
@@ -350,6 +521,7 @@ function TypeLibrary({
                 <Form
                   value={record.data}
                   existing={entries}
+                  lists={listNames}
                   uploadFile={(file) => libraryApi.uploadFile(type.key, file)}
                   onSave={async (item) => {
                     await libraryApi.update(type.key, record.id, item);

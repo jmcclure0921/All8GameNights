@@ -71,9 +71,10 @@ export const eventApi = {
 
   /** The event type's library with usage, for the event's host. */
   library: (code: string, eventId: string) =>
-    apiRequest<{ items: LibraryItemRecord[] }>(`game-nights/${code}/events/${eventId}/library`, {
-      tournamentCode: code,
-    }),
+    apiRequest<{ items: LibraryItemRecord[]; lists?: Record<string, string[]> }>(
+      `game-nights/${code}/events/${eventId}/library`,
+      { tournamentCode: code },
+    ),
 
   addLibraryItem: (code: string, eventId: string, data: unknown) =>
     post<{ item: LibraryItemRecord }>(code, `events/${eventId}/library`, { data }),

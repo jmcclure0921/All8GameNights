@@ -55,11 +55,83 @@ export async function loadEntries(
   }));
 }
 
-/** The library a plugin's setup may read: its own type's items only. */
+/** A list name's key: lower-cased with all spacing removed. */
+export function listNameKey(name: string): string {
+  return name.toLowerCase().replace(/\s+/g, '');
+}
+
+/** One name tidied: trimmed, inner spacing collapsed. */
+export function tidyListName(name: string): string {
+  return name.trim().replace(/\s+/g, ' ');
+}
+
+/** The type's name lists by list key, each sorted by name; declared lists always present. */
+export async function loadLists(
+  tx: Tx,
+  typeKey: string,
+  plugin?: EventPlugin | null,
+): Promise<Record<string, string[]>> {
+  const rows = await tx<{ list_key: string; name: string }[]>`
+    select list_key, name from public.library_list_names
+    where type_key = ${typeKey}
+    order by list_key, lower(name), name`;
+  const lists: Record<string, string[]> = {};
+  for (const list of plugin?.library?.lists ?? []) lists[list.key] = [];
+  for (const row of rows) (lists[row.list_key] ??= []).push(row.name);
+  return lists;
+}
+
+/** The names an item uses, by declared list, tidied; unknown lists and bad names dropped. */
+export function itemListNames(plugin: EventPlugin, item: unknown): Record<string, string[]> {
+  const declared = plugin.library?.lists ?? [];
+  if (declared.length === 0 || !plugin.library?.listNames) return {};
+  let names: Record<string, string[]>;
+  try {
+    names = plugin.library.listNames(item) ?? {};
+  } catch {
+    return {};
+  }
+  const out: Record<string, string[]> = {};
+  for (const list of declared) {
+    const max = list.maxLength ?? 40;
+    out[list.key] = (Array.isArray(names[list.key]) ? names[list.key] : [])
+      .filter((name): name is string => typeof name === 'string')
+      .map(tidyListName)
+      .filter((name) => name.length >= 1 && name.length <= max);
+  }
+  return out;
+}
+
+/**
+ * Adds the names a saved item uses to their lists, keeping any spelling already there.
+ * `lists`, when given, is updated in place so later checks in the same request see them.
+ */
+export async function syncListNames(
+  tx: Tx,
+  plugin: EventPlugin,
+  item: unknown,
+  lists?: Record<string, string[]>,
+) {
+  for (const [listKey, names] of Object.entries(itemListNames(plugin, item))) {
+    for (const name of names) {
+      await tx`
+        insert into public.library_list_names (type_key, list_key, name, name_key)
+        values (${plugin.key}, ${listKey}, ${name}, ${listNameKey(name)})
+        on conflict do nothing`;
+      if (lists) {
+        const current = (lists[listKey] ??= []);
+        if (!current.some((entry) => listNameKey(entry) === listNameKey(name))) current.push(name);
+      }
+    }
+  }
+}
+
+/** The library a plugin's setup may read: its own type's items and lists only. */
 export function setupLibrary(tx: Tx, typeKey: string): SetupContext<unknown>['library'] {
   return {
     list: () => loadEntries(tx, typeKey),
     get: (ids: string[]) => loadEntries(tx, typeKey, ids),
+    lists: () => loadLists(tx, typeKey),
   };
 }
 
@@ -93,13 +165,14 @@ export function checkItem(
   input: unknown,
   existing: LibraryEntry<unknown>[],
   previous?: LibraryEntry<unknown>,
+  lists: Record<string, string[]> = {},
 ): unknown {
   if (!plugin.library) {
     throw new HttpError(400, 'VALIDATION_ERROR', 'This event type has no library.');
   }
   let item: unknown;
   try {
-    item = plugin.library.validateItem(input, { existing, previous });
+    item = plugin.library.validateItem(input, { existing, previous, lists });
   } catch (error) {
     if (error instanceof EventError && error.code === 'ITEM_REFUSED') {
       throw new HttpError(409, 'ITEM_REFUSED', error.message);
@@ -138,11 +211,18 @@ export function describeEntry(plugin: EventPlugin | null, entry: LibraryEntry<un
 export async function addItem(tx: Tx, plugin: EventPlugin, input: unknown) {
   await lockLibrary(tx, plugin.key);
   const existing = await loadEntries(tx, plugin.key);
-  const data = checkItem(plugin, input, existing);
+  const data = checkItem(
+    plugin,
+    input,
+    existing,
+    undefined,
+    await loadLists(tx, plugin.key, plugin),
+  );
   await checkFileReferences(tx, plugin.key, data);
   const [row] = await tx<{ id: string }[]>`
     insert into public.library_items (type_key, data)
     values (${plugin.key}, ${tx.json(data as never)})
     returning id`;
+  await syncListNames(tx, plugin, data);
   return describeEntry(plugin, { id: row.id, item: data, used: false, archived: false, usage: [] });
 }

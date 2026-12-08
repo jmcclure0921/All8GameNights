@@ -22,10 +22,13 @@ export function EventSetup({
 }) {
   const plugin = clientEventPlugin(event.typeKey);
   const [items, setItems] = useState<LibraryItemRecord[] | null>(null);
+  const [lists, setLists] = useState<Record<string, string[]>>({});
   const [changes, setChanges] = useState<string[]>([]);
   const load = useCallback(async () => {
     try {
-      setItems((await eventApi.library(code, event.id)).items);
+      const library = await eventApi.library(code, event.id);
+      setLists(library.lists ?? {});
+      setItems(library.items);
     } catch (cause) {
       onError(cause instanceof Error ? cause.message : 'Could not load the library.');
     }
@@ -64,6 +67,7 @@ export function EventSetup({
         }}
         library={{
           items: items.map((record) => asEntry(record)),
+          lists,
           add: async (item) => {
             await eventApi.addLibraryItem(code, event.id, item);
             await load();

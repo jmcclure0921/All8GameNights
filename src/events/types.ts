@@ -36,7 +36,12 @@ export interface LibraryEntry<Item> {
 export interface SetupViewProps<Setup, Item> {
   setup: Setup;
   save(next: Setup): Promise<void>;
-  library: { items: LibraryEntry<Item>[]; add(item: Item): Promise<void> };
+  library: {
+    items: LibraryEntry<Item>[];
+    /** The type's name lists (such as equipment) by list key. */
+    lists: Record<string, string[]>;
+    add(item: Item): Promise<void>;
+  };
   incomplete: string | null;
   /** Players currently checked in to the tournament. */
   checkedIn: number;
@@ -60,6 +65,8 @@ export interface ClientEventPlugin<
   LibraryItemForm?: ComponentType<{
     value: Item | null;
     existing: LibraryEntry<Item>[];
+    /** The type's name lists (such as equipment) by list key. */
+    lists: Record<string, string[]>;
     uploadFile(file: File): Promise<{ fileId: string }>;
     onSave(item: Item): Promise<void>;
   }>;

@@ -28,7 +28,18 @@ import {
   registerUpload,
   removeStoredFiles,
 } from '../_shared/files.ts';
-import { addItem, checkItem, describeEntry, loadEntries, lockLibrary } from '../_shared/library.ts';
+import {
+  addItem,
+  checkItem,
+  describeEntry,
+  itemListNames,
+  listNameKey,
+  loadEntries,
+  loadLists,
+  lockLibrary,
+  syncListNames,
+  tidyListName,
+} from '../_shared/library.ts';
 import { assertAttemptsLeft, recordFailedAttempt } from '../_shared/rate-limit.ts';
 
 const SESSION_HOURS = 12;
@@ -130,6 +141,7 @@ async function listTypes(request: Request) {
       available: true,
       items: counts.get(plugin.key) ?? 0,
       importColumns: plugin.library?.importColumns ?? null,
+      lists: plugin.library?.lists ?? [],
     })),
     ...stored
       .filter((row) => !offered.some((plugin) => plugin.key === row.type_key))
@@ -139,6 +151,7 @@ async function listTypes(request: Request) {
         available: false,
         items: row.items,
         importColumns: null,
+        lists: [],
       })),
   ].filter((type) => libraryScopeAllows(session, type.key));
   return jsonResponse({ scope: session.scope, types });
@@ -151,9 +164,13 @@ async function listItems(request: Request, typeKey: string) {
     throw new HttpError(403, 'LIBRARY_SCOPE', 'This PIN does not open that library.');
   }
   const plugin = eventPlugin(typeKey);
-  const entries = await transaction((tx) => loadEntries(tx, typeKey));
+  const { entries, lists } = await transaction(async (tx) => ({
+    entries: await loadEntries(tx, typeKey),
+    lists: await loadLists(tx, typeKey, plugin),
+  }));
   return jsonResponse({
     items: entries.map((entry) => describeEntry(plugin, entry)),
+    lists: listsWithUse(plugin, entries, lists),
     // Signed addresses for the files the items refer to, by file id.
     files: await fileAddressesFor(
       serviceClient(),
@@ -178,11 +195,13 @@ async function updateItem(request: Request, typeKey: string, itemId: string) {
     const existing = await loadEntries(tx, typeKey);
     const previous = existing.find((entry) => entry.id === itemId);
     if (!previous) throw new HttpError(404, 'NOT_FOUND', 'That item could not be found.');
-    const data = checkItem(plugin, body.data, existing, previous);
+    const lists = await loadLists(tx, typeKey, plugin);
+    const data = checkItem(plugin, body.data, existing, previous, lists);
     await checkFileReferences(tx, typeKey, data);
     await tx`
       update public.library_items set data = ${tx.json(data as never)}, updated_at = now()
       where id = ${itemId}`;
+    await syncListNames(tx, plugin, data);
     return describeEntry(plugin, { ...previous, item: data });
   });
   return jsonResponse({ item });
@@ -214,16 +233,18 @@ async function updateBatch(request: Request, typeKey: string) {
   const items = await transaction(async (tx) => {
     await lockLibrary(tx, typeKey);
     const existing = await loadEntries(tx, typeKey);
+    const lists = await loadLists(tx, typeKey, plugin);
     const saved = [];
     for (const change of changes as { id: string; data: unknown }[]) {
       const index = existing.findIndex((entry) => entry.id === change.id);
       if (index === -1) throw new HttpError(404, 'NOT_FOUND', 'An item could not be found.');
-      const data = checkItem(plugin, change.data, existing, existing[index]);
+      const data = checkItem(plugin, change.data, existing, existing[index], lists);
       await checkFileReferences(tx, typeKey, data);
       existing[index] = { ...existing[index], item: data };
       await tx`
         update public.library_items set data = ${tx.json(data as never)}, updated_at = now()
         where id = ${change.id}`;
+      await syncListNames(tx, plugin, data, lists);
       saved.push(describeEntry(plugin, existing[index]));
     }
     return saved;
@@ -258,8 +279,14 @@ async function importItems(request: Request, typeKey: string) {
   const results = await transaction(async (tx) => {
     await lockLibrary(tx, typeKey);
     const existing = await loadEntries(tx, typeKey);
-    const outcome: { status: 'new' | 'refused' | 'invalid'; reason?: string; item?: unknown }[] =
-      [];
+    const lists = await loadLists(tx, typeKey, plugin);
+    const outcome: {
+      status: 'new' | 'refused' | 'invalid';
+      reason?: string;
+      item?: unknown;
+      /** Names the line adds to the type's lists, by list key. */
+      newNames?: Record<string, string[]>;
+    }[] = [];
     for (const line of lines as string[]) {
       const parts = line.split('|');
       const input: Record<string, string> = {};
@@ -273,13 +300,24 @@ async function importItems(request: Request, typeKey: string) {
         continue;
       }
       try {
-        const data = checkItem(plugin, input, existing);
+        const data = checkItem(plugin, input, existing, undefined, lists);
         await checkFileReferences(tx, typeKey, data);
+        // Later lines see the names this one adds, saved or not.
+        const newNames: Record<string, string[]> = {};
+        for (const [listKey, names] of Object.entries(itemListNames(plugin, data))) {
+          const current = (lists[listKey] ??= []);
+          for (const name of names) {
+            if (current.some((entry) => listNameKey(entry) === listNameKey(name))) continue;
+            current.push(name);
+            (newNames[listKey] ??= []).push(name);
+          }
+        }
         if (!dryRun) {
           const [row] = await tx<{ id: string }[]>`
             insert into public.library_items (type_key, data)
             values (${typeKey}, ${tx.json(data as never)}) returning id`;
           existing.push({ id: row.id, item: data, used: false, archived: false, usage: [] });
+          await syncListNames(tx, plugin, data);
         } else {
           // Later lines are checked against this one too.
           existing.push({
@@ -290,7 +328,11 @@ async function importItems(request: Request, typeKey: string) {
             usage: [],
           });
         }
-        outcome.push({ status: 'new', item: data });
+        outcome.push({
+          status: 'new',
+          item: data,
+          ...(Object.keys(newNames).length > 0 ? { newNames } : {}),
+        });
       } catch (error) {
         if (!(error instanceof HttpError)) throw error;
         outcome.push({
@@ -392,6 +434,119 @@ async function deleteItem(request: Request, typeKey: string, itemId: string) {
   return jsonResponse(outcome);
 }
 
+/** Each declared list with its names and how many items (archived ones too) use each. */
+function listsWithUse(
+  plugin: EventPlugin | null,
+  entries: { item: unknown }[],
+  lists: Record<string, string[]>,
+) {
+  if (!plugin?.library?.lists) return [];
+  const uses = entries.map((entry) => itemListNames(plugin, entry.item));
+  return plugin.library.lists.map((list) => ({
+    key: list.key,
+    name: list.name,
+    maxLength: list.maxLength ?? 40,
+    names: (lists[list.key] ?? []).map((name) => ({
+      name,
+      usedBy: uses.filter((names) =>
+        (names[list.key] ?? []).some((used) => listNameKey(used) === listNameKey(name)),
+      ).length,
+    })),
+  }));
+}
+
+function readListName(value: unknown, max: number): string {
+  const name = typeof value === 'string' ? tidyListName(value) : '';
+  if (name.length < 1 || name.length > max) invalid(`A name is 1 to ${max} characters.`);
+  return name;
+}
+
+/**
+ * POST /library/{typeKey}/lists/{listKey} with one of `{ add: name }` (adds a name),
+ * `{ rename: from, to }` (renames a name, or merges it into one already in the list,
+ * rewriting every item that uses it, all or none) or `{ remove: name }` (removes a name no
+ * item uses, archived ones included). Returns the type's lists with their use.
+ */
+async function changeList(request: Request, typeKey: string, listKey: string) {
+  const plugin = requireType(await requireSession(request), typeKey);
+  const list = plugin.library?.lists?.find((entry) => entry.key === listKey);
+  if (!list) throw new HttpError(404, 'NOT_FOUND', 'That list could not be found.');
+  const max = list.maxLength ?? 40;
+  const body = await readJson<{ add?: unknown; rename?: unknown; to?: unknown; remove?: unknown }>(
+    request,
+  );
+  const lists = await transaction(async (tx) => {
+    await lockLibrary(tx, typeKey);
+    const existing = await loadEntries(tx, typeKey);
+    const names = (await loadLists(tx, typeKey, plugin))[listKey] ?? [];
+    const find = (name: string) => names.find((entry) => listNameKey(entry) === listNameKey(name));
+    const usersOf = (name: string) =>
+      existing.filter((entry) =>
+        (itemListNames(plugin, entry.item)[listKey] ?? []).some(
+          (used) => listNameKey(used) === listNameKey(name),
+        ),
+      );
+    if (body.add !== undefined) {
+      const name = readListName(body.add, max);
+      const already = find(name);
+      if (already) throw new HttpError(409, 'ITEM_REFUSED', `“${already}” is already in the list.`);
+      await tx`
+        insert into public.library_list_names (type_key, list_key, name, name_key)
+        values (${typeKey}, ${listKey}, ${name}, ${listNameKey(name)})`;
+    } else if (body.rename !== undefined) {
+      const from = find(readListName(body.rename, max));
+      if (!from) throw new HttpError(404, 'NOT_FOUND', 'That name is not in the list.');
+      const wanted = readListName(body.to, max);
+      const other = find(wanted);
+      // Into another name already in the list: a merge, keeping that name's spelling.
+      const to = other && listNameKey(other) !== listNameKey(from) ? other : wanted;
+      const users = usersOf(from);
+      const rename = plugin.library?.renameListName;
+      if (users.length > 0 && !rename) invalid('This library cannot rename names its items use.');
+      const lists = await loadLists(tx, typeKey, plugin);
+      lists[listKey] = [...names.filter((entry) => entry !== from), ...(other ? [] : [to])];
+      for (const entry of users) {
+        const data = checkItem(
+          plugin,
+          rename!(entry.item, listKey, from, to),
+          existing,
+          entry,
+          lists,
+        );
+        await tx`
+          update public.library_items set data = ${tx.json(data as never)}, updated_at = now()
+          where id = ${entry.id}`;
+        entry.item = data;
+      }
+      await tx`
+        delete from public.library_list_names
+        where type_key = ${typeKey} and list_key = ${listKey} and name_key = ${listNameKey(from)}`;
+      await tx`
+        insert into public.library_list_names (type_key, list_key, name, name_key)
+        values (${typeKey}, ${listKey}, ${to}, ${listNameKey(to)})
+        on conflict (type_key, list_key, name_key) do update set name = excluded.name`;
+    } else if (body.remove !== undefined) {
+      const name = find(readListName(body.remove, max));
+      if (!name) throw new HttpError(404, 'NOT_FOUND', 'That name is not in the list.');
+      const users = usersOf(name).length;
+      if (users > 0) {
+        throw new HttpError(
+          409,
+          'ITEM_REFUSED',
+          `“${name}” stays while ${users} item${users === 1 ? ' uses' : 's use'} it.`,
+        );
+      }
+      await tx`
+        delete from public.library_list_names
+        where type_key = ${typeKey} and list_key = ${listKey} and name_key = ${listNameKey(name)}`;
+    } else {
+      invalid('Add, rename, or remove a name.');
+    }
+    return listsWithUse(plugin, existing, await loadLists(tx, typeKey, plugin));
+  });
+  return jsonResponse({ lists });
+}
+
 /** POST /library/{typeKey}/pin with `{ organiserPin, pin | null }`. */
 async function setTypePin(request: Request, typeKey: string) {
   if (!TYPE_KEY.test(typeKey)) invalid('Choose an event type.');
@@ -442,6 +597,7 @@ async function handle(request: Request): Promise<Response> {
   if (first && second === 'pin' && !third) return setTypePin(request, first);
   if (first && second === 'import' && !third) return importItems(request, first);
   if (first && second === 'files' && !third) return uploadFile(request, first);
+  if (first && second === 'lists' && third && !fourth) return changeList(request, first, third);
   if (first && second === 'items') {
     if (!third) return createItem(request, first);
     if (third === 'batch' && !fourth) return updateBatch(request, first);

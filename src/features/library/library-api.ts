@@ -21,6 +21,21 @@ export interface LibraryTypeSummary {
   items: number;
   /** Column names for pasted lines, or null when the type takes none. */
   importColumns?: string[] | null;
+  /** The type's name lists, such as equipment. */
+  lists?: { key: string; name: string; maxLength?: number }[];
+}
+
+/** One of a type's name lists, each name with how many items (archived ones too) use it. */
+export interface LibraryListRecord {
+  key: string;
+  name: string;
+  maxLength: number;
+  names: { name: string; usedBy: number }[];
+}
+
+/** The names of each list by list key, as plugins receive them. */
+export function listNamesByKey(lists: LibraryListRecord[] | undefined): Record<string, string[]> {
+  return Object.fromEntries((lists ?? []).map((list) => [list.key, list.names.map((n) => n.name)]));
 }
 
 /** One pasted line as the server judged it. */
@@ -28,6 +43,8 @@ export interface ImportLineResult {
   status: 'new' | 'refused' | 'invalid';
   reason?: string;
   item?: unknown;
+  /** Names the line would add to the type's lists, by list key. */
+  newNames?: Record<string, string[]>;
 }
 
 /** The plugin-facing shape of an item. */
@@ -84,10 +101,21 @@ export const libraryApi = {
 
   /** Items with signed addresses for the files they refer to, by file id. */
   items: (typeKey: string) =>
-    apiRequest<{ items: LibraryItemRecord[]; files?: Record<string, string> }>(
-      `library/${typeKey}/items`,
-      { library: true },
-    ),
+    apiRequest<{
+      items: LibraryItemRecord[];
+      lists?: LibraryListRecord[];
+      files?: Record<string, string>;
+    }>(`library/${typeKey}/items`, { library: true }),
+
+  /**
+   * Adds a name to a list, renames one (merging it into a name already there, and
+   * rewriting the items that use it), or removes one no item uses.
+   */
+  changeList: (
+    typeKey: string,
+    listKey: string,
+    change: { add: string } | { rename: string; to: string } | { remove: string },
+  ) => post<{ lists: LibraryListRecord[] }>(`${typeKey}/lists/${listKey}`, change),
 
   /** Checks pasted lines (`dryRun`) or saves them. */
   importLines: (typeKey: string, lines: string[], dryRun: boolean) =>

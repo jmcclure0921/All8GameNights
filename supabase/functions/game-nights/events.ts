@@ -26,7 +26,13 @@ import { backFromTie, breakTie } from '../_shared/events/ties.ts';
 import { fileAddressesFor, withFileAddresses } from '../_shared/files.ts';
 import { EventError } from '../_shared/events/types.ts';
 import { HttpError, jsonResponse, readJson } from '../_shared/http.ts';
-import { addItem, describeEntry, loadEntries, setupLibrary } from '../_shared/library.ts';
+import {
+  addItem,
+  describeEntry,
+  loadEntries,
+  loadLists,
+  setupLibrary,
+} from '../_shared/library.ts';
 import { requireTournamentAdmin, resolveNightViewer } from './shared.ts';
 import { tickNaming } from './naming.ts';
 import {
@@ -314,13 +320,17 @@ export async function saveSetup(request: Request, spectatorCode: string, eventId
 export async function eventLibrary(request: Request, spectatorCode: string, eventId: string) {
   requireEventId(eventId);
   const { night, viewer } = await resolveForEvent(request, spectatorCode);
-  const items = await transaction(async (tx) => {
+  const { items, lists } = await transaction(async (tx) => {
     const { event, plugin } = await lockSetupForHost(tx, night.id, eventId, viewer);
-    if (!plugin.library) return [];
-    return (await loadEntries(tx, event.type_key)).map((entry) => describeEntry(plugin, entry));
+    if (!plugin.library) return { items: [], lists: {} };
+    return {
+      items: (await loadEntries(tx, event.type_key)).map((entry) => describeEntry(plugin, entry)),
+      lists: await loadLists(tx, event.type_key, plugin),
+    };
   });
   return jsonResponse({
     items,
+    lists,
     files: await fileAddressesFor(
       serviceClient(),
       items.map((item) => item.data),
