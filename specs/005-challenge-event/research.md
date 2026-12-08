@@ -56,3 +56,13 @@ The event is designed within `contracts/event-plugin.md` as written. Where the c
 ## Platform contract update
 
 After this plan was written the platform contract gained `finishWarning`, `returnPlayer`, `leftReason` on roster players, `teamLabels` in results, `participants` on `ResultsView`, `checkedIn` on `SetupViewProps`, a defined paste format, and the rule that a player missing from results gets no entry. Where this plan works around their absence (the `allowFinish` action, treating away and removed alike, names copied into `recap`, "3 of 5" carried only in `recap`), the build should use the platform feature instead; task C056 covers the check.
+
+## As built: differences from this plan
+
+- Equipment is a platform name list beside the challenge library, not a second item type.
+- The platform's finish warning replaces the planned `allowFinish` action; "Finish anyway" is the platform's confirmation.
+- A player who is away has their challenge frozen; a player removed has a waiting challenge withdrawn. A returning player is dealt nothing new.
+- The data migration is `020`, not `016`.
+- There is no client merge step: live messages carry the public view.
+- The paste format is the platform's `|` columns. Up to 200 players are allowed.
+- Known limit: when many results land within a few seconds, updates queue behind the live-message budget (a median of about 3 seconds in a 30-phone rush test); at an ordinary pace every phone updates in well under a second.
