@@ -39,11 +39,38 @@ By default the Edge Functions allow the calling page's origin (no cookies are us
 
 Each tournament has an admin PIN chosen at creation. The creating device keeps admin control in its browser storage, including after a reload. The join code alone gives read-only access. Completed game results are retained in the database; completed results are not editable in this initial version.
 
+### The library area
+
+**Library** in the top bar opens the library area, which needs no tournament. The organiser PIN opens every event type's library and lets you set a PIN per event type; a type's own PIN opens only that library, so a helper can prepare questions without the organiser PIN. Items can be added one at a time, pasted in bulk (**Paste many items**, checked before anything is saved), or given a picture, sound, or video where the event type allows it. Files are kept in the local database's private storage; only people in a tournament that uses them get time-limited links. Event setup picks items from the library and shows when each was last used.
+
+### The test flag
+
+`ENABLE_TEST_EVENTS=1` in `supabase/functions/.env` registers the test-only practice event. The end-to-end tests and the speed test need it; a real night does not. With it unset the practice event is not offered; this version has no other event types yet, so no event can be added until they arrive.
+
+### Rejected and failed actions
+
+Every refused or failed request is recorded in the `rejected_actions` table: when, which tournament, a route template (join codes and identifiers replaced), a stable error code, and the caller's role. It holds no names, tokens, PINs, join codes, or request contents. To read it, open Supabase Studio (`http://127.0.0.1:54323`, the Table Editor, `rejected_actions`), or run `select * from rejected_actions order by at desc limit 50;` in its SQL editor.
+
 ### Speed
 
-`supabase/config.toml` sets `[edge_runtime] policy = "oneshot"`: every request to the Edge Functions gets a fresh worker. The local runtime limits each worker to about 1 second of CPU time, and under the default policy (`per_worker`) that time adds up across requests, so busy workers are retired and requests in flight on them fail. With `oneshot` that does not happen, but each request takes roughly 80-150 ms instead of about 20 ms, because the worker starts each time.
+`supabase/config.toml` sets `[edge_runtime] policy = "oneshot"`: every request to the Edge Functions gets a fresh worker. The local runtime limits each worker to about 1 second of CPU time, and under the default policy (`per_worker`) that time adds up across requests, so busy workers are retired and requests in flight on them fail. With `oneshot` that does not happen, but each request takes roughly 80-150 ms instead of about 20 ms, because the worker starts each time. The app retries reads and safe-to-repeat actions when a worker is retired, so it works either way.
 
-To measure the other way, change that line to `policy = "per_worker"` and restart the function server. The app retries reads and safe-to-repeat actions when a worker is retired, so it still works, with occasional extra delay.
+Which policy is right depends on the machine that hosts your game nights, so measure it there with the speed test. It plays thirty phones on one throwaway tournament and checks the speed targets: 95% of changes on every phone within one second, thirty players answering at once each recorded exactly once, and a time limit applied within two seconds. It takes a few minutes and deletes everything it made, including its players' profiles. Run it when no game night is on.
+
+1. In `supabase/functions/.env`, set `ENABLE_TEST_EVENTS=1` (the speed test plays the test-only practice event).
+2. Start the app as usual with `npm run start:local` and leave it running.
+3. In a second terminal, in the project folder, run `npm run speedtest`. It reads your organiser PIN from `supabase/functions/.env`. At the end it prints a "Speed test" block: the typical (median) and slowest-5% time from an answer being sent to every phone showing it, whether answers were recorded exactly once, and how quickly a time limit closed, each marked `MET` or `NOT MET`. Note the numbers, and any line saying answers "had to be sent again after the server cut them off".
+4. Stop the app with `Ctrl+C`. In `supabase/config.toml` change `policy = "oneshot"` to `policy = "per_worker"`, start the app again, and run `npm run speedtest` a second time.
+5. Choose the policy:
+   - If `oneshot` meets every target, keep it (change the line back to `policy = "oneshot"`).
+   - If only `per_worker` meets the targets and its run reported no cut-off answers, keep `per_worker`.
+   - If neither meets them, keep `oneshot` (it never cuts requests off) and pass both printed blocks to whoever maintains the app: they decide whether the design needs to change.
+
+   Either way, keep both printed blocks with the project's notes (they are the hosting-machine measurements the design asked for).
+
+6. Set `ENABLE_TEST_EVENTS=` back to empty in `supabase/functions/.env` and restart the app before guests arrive.
+
+The speed test exits with a failure when a target is not met, so its exit status gives the same answer as the printed block.
 
 ## Validation
 

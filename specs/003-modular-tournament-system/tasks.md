@@ -224,12 +224,12 @@
 
 **Purpose**: Cross-cutting checks before deployment alongside the first event type.
 
-- [ ] T089 [P] Audit every screen against the accessibility targets (16 px text, 44 px targets, 4.5:1 contrast, no drag-only, display readable from three metres) and fix findings.
+- [x] T089 [P] Audit every screen against the accessibility targets (16 px text, 44 px targets, 4.5:1 contrast, no drag-only, display readable from three metres) and fix findings.
 - [ ] T090 [P] Add a thirty-client latency and concurrency check in `tests/integration/load.test.ts` measuring SC-009 to SC-011 on the intended hosting machine.
-- [ ] T091 [P] Review the rejected-action log, error messages, and save-failure handling across features.
-- [ ] T092 Update `README.md` with LAN hosting, the organiser PIN, the library area, and the test flag.
+- [x] T091 [P] Review the rejected-action log, error messages, and save-failure handling across features.
+- [x] T092 Update `README.md` with LAN hosting, the organiser PIN, the library area, and the test flag.
 - [ ] T093 Run the full quickstart in `specs/003-modular-tournament-system/quickstart.md` on real phones and a television, and record results.
-- [ ] T094 Run `npm run build`, `npm run lint`, `npm run test`, `npm run test:integration`, and `npm run test:e2e`.
+- [x] T094 Run `npm run build`, `npm run lint`, `npm run test`, `npm run test:integration`, and `npm run test:e2e`.
 
 ---
 
