@@ -23,7 +23,9 @@ body {
   background: radial-gradient(ellipse at 50% -25%, #29365d 0, #11172a 48%, #0d1223 100%);
 }
 button,
-input {
+input,
+select,
+textarea {
   font: inherit;
 }
 button {
@@ -48,6 +50,7 @@ input:focus-visible {
 }
 .brand {
   display: flex;
+  min-height: 44px;
   gap: 11px;
   align-items: center;
   border: 0;
@@ -94,9 +97,9 @@ main {
 }
 .eyebrow {
   color: var(--mint);
-  font-size: 12px;
+  font-size: 16px;
   font-weight: 700;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 h1,
@@ -176,6 +179,11 @@ h2 {
 .button.small {
   padding: 8px 12px;
 }
+/* Every control is at least 44 px tall, so it is easy to tap on a phone. */
+.button,
+.tab {
+  min-height: 44px;
+}
 .alert {
   color: #ffd2d2;
   background: rgba(201, 63, 95, 0.16);
@@ -217,14 +225,14 @@ h2 {
 }
 .score-name .muted {
   display: block;
-  font-size: 0.8rem;
+  font-size: 1rem;
   font-weight: 400;
 }
 .team-members {
   display: block;
   margin-top: 3px;
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: 1rem;
   font-weight: 400;
 }
 .score-disclosure {
@@ -292,6 +300,7 @@ h2 {
   background: #10172b;
   border-radius: 8px;
   font-family: monospace;
+  font-size: 1rem;
 }
 .history-list {
   display: grid;
@@ -330,7 +339,7 @@ h2 {
 }
 
 .small-text {
-  font-size: 0.85rem;
+  font-size: 1rem;
 }
 .join-panel {
   display: grid;
@@ -476,6 +485,7 @@ h2 {
 }
 .check-row {
   display: flex;
+  min-height: 44px;
   align-items: center;
   gap: 10px;
 }
@@ -512,7 +522,7 @@ h2 {
 .display-shell {
   max-width: 1600px;
   margin: 0 auto;
-  font-size: 1.35rem;
+  font-size: 1.6rem;
 }
 .display-header {
   display: flex;
@@ -650,3 +660,30 @@ h2 {
   max-height: 50vh;
   border-radius: 12px;
 }
+
+/* Controls without their own styling: readable, at least 44 px tall, and on the dark
+   theme. Zero specificity, so any class above still wins. */
+:where(input:not([type='checkbox'], [type='radio'], [type='file']), select, textarea) {
+  min-height: 44px;
+  padding: 8px 12px;
+  color: white;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 10px;
+  background: #10172b;
+}
+:where(input, select, textarea):focus-visible {
+  outline: 3px solid var(--mint);
+  outline-offset: 3px;
+}
+:where(input[type='checkbox'], input[type='radio']) {
+  width: 24px;
+  height: 24px;
+  accent-color: var(--mint);
+}
+.checkbox {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 44px;
+}
+
