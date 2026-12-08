@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { CheckInPanel } from '../check-in/CheckInPanel';
+import { DisplayShell } from '../display/DisplayShell';
 import { LeaderboardPage } from '../history/LeaderboardPage';
 import { PlayersPanel } from '../roster/PlayersPanel';
 import { FixedTeamsPanel } from '../teams/Forming';
@@ -13,6 +14,7 @@ import { gameNightApi } from './game-night-api';
 import { HostControls } from './HostControls';
 import { JoinPanel } from './JoinPanel';
 import { PlayerHome } from './PlayerHome';
+import { DisplayLink, WifiSettings } from './Settings';
 import { SpectatorHome } from './SpectatorHome';
 import { defaultTab, TAB_LABELS, tabsFor, type ScreenRole, type TournamentTab } from './tabs';
 import { useTournament } from './useTournament';
@@ -109,12 +111,25 @@ export function GameNightPage({
       participants={gameNight.participants}
       viewerParticipantId={display ? null : (gameNight.viewer?.participantId ?? null)}
       live={liveFor(liveEvent.id)}
+      display={display}
       lateArrivals={display ? undefined : gameNight.pending?.lateArrivals}
       refresh={() => refreshEvent(liveEvent.id)}
       onChanged={refresh}
       onError={setError}
     />
   );
+
+  if (display) {
+    return (
+      <DisplayShell
+        code={spectatorCode}
+        gameNight={gameNight}
+        liveEvent={liveEvent}
+        liveEventPanel={liveEventPanel}
+        connected={realtimeConnected}
+      />
+    );
+  }
 
   // Something needs this screen's attention on another tab.
   const myId = self?.id ?? adminPlayer?.id ?? null;
@@ -321,6 +336,16 @@ export function GameNightPage({
                 {tab === 'settings' && (
                   <>
                     {gameNight.status !== 'completed' && <JoinPanel code={spectatorCode} />}
+                    {gameNight.status !== 'completed' && (
+                      <>
+                        <WifiSettings
+                          code={spectatorCode}
+                          wifi={gameNight.wifi ?? null}
+                          onChanged={refresh}
+                        />
+                        <DisplayLink code={spectatorCode} />
+                      </>
+                    )}
                     <AdminSettings
                       code={spectatorCode}
                       hasPlayer={Boolean(adminPlayer)}

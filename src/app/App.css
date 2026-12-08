@@ -507,3 +507,107 @@ h2 {
   border-radius: 0.5rem;
   background: var(--panel-soft);
 }
+
+/* The shared display: legible from across the room, no controls. */
+.display-shell {
+  max-width: 1600px;
+  margin: 0 auto;
+  font-size: 1.35rem;
+}
+.display-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  justify-content: center;
+  margin-bottom: 20px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--panel);
+}
+.display-code {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.display-code .join-qr {
+  width: min(32vh, 320px);
+  flex: none;
+}
+.display-code-text {
+  display: grid;
+  gap: 6px;
+  font-size: 1.6rem;
+}
+.display-join-code {
+  font-family: monospace;
+  font-size: 3.5rem;
+  letter-spacing: 0.12em;
+  color: var(--mint);
+}
+.display-secret {
+  font-family: monospace;
+  overflow-wrap: anywhere;
+}
+.display-header.slim {
+  gap: 16px;
+  padding: 8px 16px;
+  margin-bottom: 12px;
+}
+.display-header.slim .join-qr {
+  width: 84px;
+}
+.display-header.slim .display-code-text {
+  font-size: 1.1rem;
+  gap: 2px;
+}
+.display-header.slim .display-join-code {
+  font-size: 1.6rem;
+}
+.display-banner {
+  margin-bottom: 16px;
+  padding: 16px 24px;
+  border: 3px solid var(--pink);
+  border-radius: 18px;
+  background: #2a1730;
+  font-size: 1.6rem;
+}
+.display-banner h2 {
+  margin: 0 0 6px;
+  font-size: 2.2rem;
+}
+.display-banner p {
+  margin: 4px 0;
+}
+.display-countdown {
+  font-size: 2.4rem;
+  font-weight: 700;
+  color: var(--mint);
+}
+.display-warning {
+  margin-bottom: 16px;
+  padding: 12px 20px;
+  border: 2px solid #ffcf5c;
+  border-radius: 14px;
+  color: #ffe6a6;
+  background: #2e2612;
+}
+.display-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+  gap: 18px;
+}
+.display-names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.display-winners {
+  font-size: 3rem;
+}
+.display-event {
+  font-size: 1.5rem;
+}

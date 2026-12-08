@@ -1,4 +1,5 @@
 import { apiRequest } from '../../lib/api-client';
+import type { WifiDetails } from '../../lib/wifi-code';
 import type { GameNight, LeaderboardEntry } from './types';
 import type { CreatedGameNightResponse, CreateTournamentRequest } from '../../lib/api-types';
 
@@ -49,6 +50,14 @@ export const gameNightApi = {
       method: 'POST',
       tournamentCode: spectatorCode,
       body: { sitOut },
+    }),
+
+  /** Saves the Wi-Fi details shown on the display, or clears them with `null`. */
+  setWifi: (spectatorCode: string, wifi: WifiDetails | null) =>
+    apiRequest<{ wifi: WifiDetails | null }>(`game-nights/${spectatorCode}/wifi`, {
+      method: 'POST',
+      tournamentCode: spectatorCode,
+      body: wifi ?? { ssid: null },
     }),
 
   /** Also says whether the organiser PIN is still the default (never the PIN itself). */

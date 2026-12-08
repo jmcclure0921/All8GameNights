@@ -66,7 +66,8 @@ test('a device takes admin control by PIN, the admin plays by default, and each 
 
   // The shared display shows the board read-only, with no tabs and no check-in.
   const display = await openDisplay(browser, tournament);
-  await expect(display.page.getByText('Display', { exact: true })).toBeVisible();
+  await expect(display.page.getByRole('region', { name: 'Shared display' })).toBeVisible();
+  await expect(display.page.getByRole('button')).toHaveCount(0);
   await expect(display.page.getByRole('list', { name: /current standings/i })).toContainText(
     playerName,
   );

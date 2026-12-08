@@ -1,3 +1,5 @@
+import type { WifiDetails } from '../../lib/wifi-code';
+
 export type GameNightStatus = 'setup' | 'active' | 'completed';
 
 export interface Participant {
@@ -35,6 +37,8 @@ export interface GameNight {
   startedAt: string | null;
   completedAt: string | null;
   serverNow?: string;
+  /** Shown to everyone who can open the tournament; the site is reachable only at home. */
+  wifi?: WifiDetails | null;
   participants: Participant[];
   /** The admin's own player, once checked in from an admin device. */
   adminParticipantId?: string | null;

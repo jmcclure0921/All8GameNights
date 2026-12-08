@@ -169,11 +169,11 @@
 
 **Independent test**: A TV browser shows the lobby with both codes, the running event's display view, the phone banner with names, and a connection warning when offline.
 
-- [ ] T066 [US7] Implement the Wi-Fi settings endpoint in `supabase/functions/game-nights/` and the admin form in `src/features/tournament/Settings.tsx`.
-- [ ] T067 [US7] Build the display shell (lobby, forming and naming progress, event `DisplayView`, results, scoreboard) in `src/features/display/`.
-- [ ] T068 [P] [US7] Build the header with Wi-Fi code first then join code, large in the lobby and a slim strip during events, in `src/features/display/Header.tsx`.
-- [ ] T069 [P] [US7] Build the "check your phones" banner with names and deadline, and the connection warning, in `src/features/display/`.
-- [ ] T070 [US7] Add an end-to-end display flow checking that nothing host-only or private is shown in `tests/e2e/display.spec.ts`.
+- [x] T066 [US7] Implement the Wi-Fi settings endpoint in `supabase/functions/game-nights/` and the admin form in `src/features/tournament/Settings.tsx`.
+- [x] T067 [US7] Build the display shell (lobby, forming and naming progress, event `DisplayView`, results, scoreboard) in `src/features/display/`.
+- [x] T068 [P] [US7] Build the header with Wi-Fi code first then join code, large in the lobby and a slim strip during events, in `src/features/display/Header.tsx`.
+- [x] T069 [P] [US7] Build the "check your phones" banner with names and deadline, and the connection warning, in `src/features/display/`.
+- [x] T070 [US7] Add an end-to-end display flow checking that nothing host-only or private is shown in `tests/e2e/display.spec.ts`.
 
 ---
 

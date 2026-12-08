@@ -191,6 +191,8 @@ export function useTournament(spectatorCode: string, display = false) {
       if (document.visibilityState === 'visible') refetchSnapshot();
     };
     document.addEventListener('visibilitychange', onVisibility);
+    // Back on the network: catch up at once rather than at the next poll.
+    window.addEventListener('online', refetchSnapshot);
 
     return () => {
       active = false;
@@ -198,6 +200,7 @@ export function useTournament(spectatorCode: string, display = false) {
       for (const timer of eventTimers.values()) clearTimeout(timer);
       window.clearInterval(poll);
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('online', refetchSnapshot);
       if (channel) void supabase.removeChannel(channel);
     };
   }, [spectatorCode, display, applySnapshot, refreshEvent]);

@@ -5,6 +5,11 @@ export function joinAddress(code: string, location: Pick<Location, 'origin' | 'p
   return `${location.origin}${location.pathname}?code=${encodeURIComponent(code)}`;
 }
 
+/** The address of the shared display for this tournament. */
+export function displayAddress(code: string, location: Pick<Location, 'origin' | 'pathname'>) {
+  return `${joinAddress(code, location)}&display=1`;
+}
+
 /** The join code in an address's query (`?code=123456`), if it is a valid six-digit code. */
 export function codeFromAddress(search: string): string | null {
   const code = new URLSearchParams(search).get('code')?.trim() ?? '';

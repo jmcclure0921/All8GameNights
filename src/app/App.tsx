@@ -43,38 +43,39 @@ export function App() {
 
   return (
     <div className="site-shell">
-      <header className="topbar">
-        <button className="brand" onClick={() => setPage(spectatorCode ? 'game' : 'home')}>
-          <span className="brand-mark" aria-hidden="true">
-            ★
-          </span>
-          <span>
-            Game Night <strong>Showdown</strong>
-          </span>
-        </button>
-        <nav aria-label="Main navigation">
-          <button
-            className={page === 'home' || page === 'game' ? 'nav-link active' : 'nav-link'}
-            onClick={() => setPage(spectatorCode ? 'game' : 'home')}
-          >
-            Play
+      {/* The shared display has no controls: its own header replaces this bar. */}
+      {!display && (
+        <header className="topbar">
+          <button className="brand" onClick={() => setPage(spectatorCode ? 'game' : 'home')}>
+            <span className="brand-mark" aria-hidden="true">
+              ★
+            </span>
+            <span>
+              Game Night <strong>Showdown</strong>
+            </span>
           </button>
-          <button
-            className={page === 'leaderboard' ? 'nav-link active' : 'nav-link'}
-            onClick={() => setPage('leaderboard')}
-          >
-            Hall of Fame
-          </button>
-          {!display && (
+          <nav aria-label="Main navigation">
+            <button
+              className={page === 'home' || page === 'game' ? 'nav-link active' : 'nav-link'}
+              onClick={() => setPage(spectatorCode ? 'game' : 'home')}
+            >
+              Play
+            </button>
+            <button
+              className={page === 'leaderboard' ? 'nav-link active' : 'nav-link'}
+              onClick={() => setPage('leaderboard')}
+            >
+              Hall of Fame
+            </button>
             <button
               className={page === 'library' ? 'nav-link active' : 'nav-link'}
               onClick={() => setPage('library')}
             >
               Libraries
             </button>
-          )}
-        </nav>
-      </header>
+          </nav>
+        </header>
+      )}
 
       <main>
         {page === 'home' && !spectatorCode && (

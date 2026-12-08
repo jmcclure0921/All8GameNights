@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { CreateTournament } from './CreateTournament';
+import { displayAddress } from '../../lib/join-link';
 
 interface HostSetupProps {
   onCreated: (spectatorCode: string, adminToken: string) => void;
@@ -51,6 +52,17 @@ export function HostSetup({ onCreated, onJoin }: HostSetupProps) {
               Join
             </button>
           </form>
+          <button
+            className="button secondary"
+            type="button"
+            disabled={!/^\d{6}$/.test(normalizedJoinCode)}
+            onClick={() =>
+              // The display reads the tournament anonymously; it opens from its own address.
+              window.location.assign(displayAddress(normalizedJoinCode, window.location))
+            }
+          >
+            Open as TV display
+          </button>
         </section>
       </div>
     </>
