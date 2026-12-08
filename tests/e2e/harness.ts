@@ -5,7 +5,13 @@ import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import type { Browser, BrowserContext, Page } from '@playwright/test';
+import {
+  expect,
+  type Browser,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from '@playwright/test';
 
 const projectRoot = path.resolve(process.cwd());
 
@@ -257,4 +263,76 @@ export async function seedQuizLibrary(): Promise<SeededQuiz> {
   }
   await add({ ...final, level: 'final' });
   return { categories, question, answer, final };
+}
+
+// ---- Challenges ----------------------------------------------------------------------
+
+/** Opens a library session with the organiser PIN. */
+export async function libraryToken(): Promise<string> {
+  const token = newToken();
+  const opened = await api('library/session', {
+    method: 'POST',
+    body: { pin: stackEnvironment().organiserPin, tokenHash: hashToken(token) },
+  });
+  if (opened.status !== 201) throw new Error(`Could not open the libraries: ${opened.status}`);
+  return token;
+}
+
+/** Calls the Challenges library as the library page does. */
+export async function challengesLibrary<T>(token: string, route: string, body?: unknown) {
+  const response = await fetch(
+    `${stackEnvironment().url}/functions/v1/library/challenges/${route}`,
+    {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: {
+        apikey: stackEnvironment().publishableKey,
+        'Content-Type': 'application/json',
+        'X-Library-Token': token,
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    },
+  );
+  return { status: response.status, body: (await response.json()) as T };
+}
+
+/** Five solo challenges unique to this run, archived again by `archive`. */
+export async function seedChallenges() {
+  const token = await libraryToken();
+  const tag = newToken().slice(0, 6);
+  const names = [
+    'Hop Ten Times',
+    'Spin A Coin',
+    'Hum A Scale',
+    'Stack Four Cups',
+    'Fold A Plane',
+  ].map((name) => `${name} ${tag}`);
+  const ids: string[] = [];
+  for (const name of names) {
+    const added = await challengesLibrary<{ item: { id: string } }>(token, 'items', {
+      data: { name, instructions: `Sample instructions: ${name.toLowerCase()}.`, form: 'solo' },
+    });
+    if (added.status !== 201) throw new Error(`Could not add a challenge: ${added.status}`);
+    ids.push(added.body.item.id);
+  }
+  const archive = async () => {
+    for (const id of ids) await challengesLibrary(token, `items/${id}/archive`, {});
+  };
+  return { tag, names, archive };
+}
+
+/** In a Challenges setup, leaves out every challenge whose name lacks `tag`. */
+export async function leaveOutAllBut(setup: Locator, tag: string): Promise<void> {
+  await setup.getByText(/^Leave challenges out/).click();
+  const boxes = setup.getByRole('checkbox', { name: /^Leave out / });
+  await expect(boxes.first()).toBeVisible();
+  const labels = await boxes.evaluateAll((inputs) =>
+    inputs.map((input) => input.parentElement?.textContent?.trim() ?? ''),
+  );
+  for (const label of labels) {
+    if (label.includes(tag)) continue;
+    const box = setup.getByRole('checkbox', { name: label, exact: true });
+    // The box follows the saved setup, so it ticks once the save is back.
+    await box.click();
+    await expect(box).toBeChecked();
+  }
 }

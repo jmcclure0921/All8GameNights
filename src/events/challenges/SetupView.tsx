@@ -77,7 +77,7 @@ export function SetupView({
   const setEquipment = (key: string, value: { available: boolean; count: number }) =>
     void send({ ...current, equipment: { ...current.equipment, [key]: value } });
   return (
-    <div className="stack ch-setup">
+    <section className="stack ch-setup" aria-label="Challenges setup">
       <p className="muted">
         Nothing here is needed: with no setup every challenge can be dealt and all equipment counts
         as on hand, one of each.
@@ -162,6 +162,6 @@ export function SetupView({
         </ul>
       </details>
       {error && <p role="alert">{error}</p>}
-    </div>
+    </section>
   );
 }

@@ -83,7 +83,7 @@ export function PlayerControls({
             {challenge.readyAt === null ? 'Ready' : 'Not ready yet'}
           </button>
         )}
-        {can.start && (
+        {can.start && view.open && (
           <button
             className="button ch-big"
             disabled={busy || blocked}

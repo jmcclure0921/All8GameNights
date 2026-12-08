@@ -128,11 +128,12 @@ async function addChallenges(token: string, items: ChallengeData[]) {
 }
 
 afterAll(async () => {
-  if (!madeHere.token) return;
-  for (const id of madeHere.ids) {
-    await library(`items/${id}/archive`, madeHere.token, {}).catch(() => undefined);
-  }
-});
+  const token = madeHere.token;
+  if (!token) return;
+  await Promise.all(
+    madeHere.ids.map((id) => library(`items/${id}/archive`, token, {}).catch(() => undefined)),
+  );
+}, 60_000);
 
 /**
  * Creates and starts a Challenges event dealing only `keep` (every other challenge in the

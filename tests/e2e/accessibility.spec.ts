@@ -6,9 +6,11 @@ import { expect, test, type Page } from '@playwright/test';
 import {
   checkInPhone,
   createTournamentViaApi,
+  leaveOutAllBut,
   openAdmin,
   openDisplay,
   openPlayer,
+  seedChallenges,
   seedQuizLibrary,
   stackEnvironment,
   uniqueName,
@@ -242,4 +244,84 @@ test('Quiz Board screens meet the targets, and every state has words', async ({ 
   const problems = Object.entries(findings).filter(([, found]) => found.length > 0);
   expect(problems, JSON.stringify(problems, null, 1)).toEqual([]);
   for (const device of [admin, alex, bea, display, watcher]) await device.context.close();
+});
+
+test('Challenges screens meet the targets, and every state has words', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const seeded = await seedChallenges();
+  const tournament = await createTournamentViaApi({ teamMode: 'fixed', teamNameMode: 'random' });
+  const admin = await openAdmin(browser, tournament);
+  admin.page.on('dialog', (dialog) => void dialog.accept());
+  const names = [uniqueName('Ada'), uniqueName('Bo')];
+  const [ada, bo] = await Promise.all(names.map((name) => checkInPhone(browser, tournament, name)));
+  for (const device of [admin, ada, bo])
+    await device.page.setViewportSize({ width: 390, height: 844 });
+  const display = await openDisplay(browser, tournament);
+  await display.page.setViewportSize({ width: 1280, height: 720 });
+
+  const findings: Record<string, Finding[]> = {};
+  await admin.page.getByRole('button', { name: /start game night/i }).click();
+  const add = admin.page.getByRole('form', { name: 'Add an event' });
+  await add.getByLabel('Event type').selectOption({ label: 'Challenges' });
+  await add.getByLabel('Title').fill('Feats');
+  findings['add challenges event'] = await audit(admin.page);
+  await add.getByRole('button', { name: 'Add event' }).click();
+  const item = admin.page.getByRole('listitem', { name: 'Feats' });
+  await item.getByRole('button', { name: 'Setup' }).click();
+  const setup = item.getByRole('region', { name: 'Challenges setup' });
+  await leaveOutAllBut(setup, seeded.tag);
+  findings['challenges setup'] = await audit(admin.page);
+
+  await item.getByRole('button', { name: 'Start Feats' }).click();
+  const form = admin.page.getByRole('form', { name: 'Form teams' });
+  await form.getByLabel('Number of teams').fill('2');
+  await form.getByLabel('Choose the teams myself').check();
+  await form.getByRole('combobox', { name: names[0] }).selectOption({ label: 'Team 1' });
+  await form.getByRole('combobox', { name: names[1] }).selectOption({ label: 'Team 2' });
+  await form.getByRole('button', { name: 'Form teams' }).click();
+  await admin.page
+    .getByRole('region', { name: 'Draft teams' })
+    .getByRole('button', { name: 'Confirm teams' })
+    .click();
+  await admin.page.getByRole('button', { name: 'Begin Feats' }).click();
+
+  const next = (phone: typeof ada) => phone.page.locator('.ch-next');
+  await expect(next(ada)).toHaveText('Read your challenge. Play opens soon.');
+  findings['phone before play'] = await audit(ada.page);
+  findings['host before play'] = await audit(admin.page);
+  findings['display before play'] = await audit(display.page);
+  await admin.page.getByRole('button', { name: 'Open play' }).click();
+  await ada.page.getByRole('button', { name: 'Start', exact: true }).click();
+  const own = ada.page.getByRole('article', { name: new RegExp(`^${names[0]}: `) });
+  // A state is a word and a symbol beside its colour.
+  await expect(own.locator('.ch-badge')).toHaveText(/Running/);
+  findings['phone running'] = await audit(ada.page);
+  findings['other phone, a clock running'] = await audit(bo.page);
+  await expect(display.page.getByRole('timer').first()).toBeVisible();
+  findings['display running'] = await audit(display.page);
+  findings['host running'] = await audit(admin.page);
+  await ada.page.getByRole('button', { name: 'Done' }).click();
+  await ada.page.getByRole('button', { name: '✓ I passed' }).click();
+  await expect(own.locator('.ch-badge')).toHaveText(/Passed/);
+  await bo.page.getByRole('button', { name: 'Start', exact: true }).click();
+  await bo.page.getByRole('button', { name: 'Done' }).click();
+  await bo.page.getByRole('button', { name: '✗ I failed' }).click();
+  await expect(
+    bo.page.getByRole('article', { name: new RegExp(`^${names[1]}: `) }).locator('.ch-badge'),
+  ).toHaveText(/Failed/);
+  findings['phone results in'] = await audit(ada.page);
+  findings['host results in'] = await audit(admin.page);
+  findings['display results in'] = await audit(display.page);
+  const watcher = await openPlayer(browser, tournament);
+  await watcher.page.setViewportSize({ width: 390, height: 844 });
+  await expect(watcher.page.locator('.ch-badge').first()).toBeVisible();
+  findings['spectator'] = await audit(watcher.page);
+  await admin.page.getByRole('button', { name: 'Finish event' }).click();
+  await expect(admin.page.getByRole('button', { name: 'Finish event' })).toHaveCount(0);
+  findings['display results'] = await audit(display.page);
+
+  const problems = Object.entries(findings).filter(([, found]) => found.length > 0);
+  expect(problems, JSON.stringify(problems, null, 1)).toEqual([]);
+  await seeded.archive();
+  for (const device of [admin, ada, bo, display, watcher]) await device.context.close();
 });
