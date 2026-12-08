@@ -13,7 +13,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:integration": "vitest run --config vitest.integration.config.ts",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "speedtest": "vitest run --config vitest.speed.config.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.57.0",
