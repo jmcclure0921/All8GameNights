@@ -146,7 +146,7 @@
 - [ ] Q041 [P] Measure SC-002 and SC-007 on the intended hosting machine with real phones and record results.
 - [x] Q042 [P] Audit the four screens against the platform's accessibility targets, including colour-independent states.
 - [ ] Q043 Run the quickstart with real players and adjust the length estimate constants.
-- [ ] Q044 Run `npm run build`, `npm run lint`, `npm run test`, `npm run test:integration`, and `npm run test:e2e`.
+- [x] Q044 Run `npm run build`, `npm run lint`, `npm run test`, `npm run test:integration`, and `npm run test:e2e`.
 
 ---
 
