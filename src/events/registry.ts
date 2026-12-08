@@ -2,12 +2,14 @@
 // line here; nothing else may refer to a specific type. The practice event is a test
 // fixture: it is loaded only when the app is built with VITE_ENABLE_TEST_EVENTS=1, and is
 // left out of other builds entirely.
+import { challenges } from './challenges';
 import { hostDecides } from './host-decides';
 import { quizBoard } from './quiz-board';
 import type { ClientEventPlugin } from './types';
 
 const builtIn: ClientEventPlugin[] = [
   quizBoard as ClientEventPlugin,
+  challenges as ClientEventPlugin,
   hostDecides as ClientEventPlugin,
 ];
 
