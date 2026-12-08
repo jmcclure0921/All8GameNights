@@ -3,8 +3,9 @@
 // fixture, registered only when ENABLE_TEST_EVENTS=1.
 import type { EventPlugin } from './types.ts';
 import { practice, practiceTeam } from './_practice/index.ts';
+import { hostDecides } from './host-decides/index.ts';
 
-const builtIn: EventPlugin[] = [];
+const builtIn: EventPlugin[] = [hostDecides as EventPlugin];
 
 function testEventsEnabled(): boolean {
   return Deno.env.get('ENABLE_TEST_EVENTS') === '1';
@@ -23,4 +24,9 @@ export function eventPlugin(key: string): EventPlugin | null {
 /** Event types an admin may add to a tournament (tie-breakers are offered only for ties). */
 export function addableEventPlugins(): EventPlugin[] {
   return eventPlugins().filter((plugin) => (plugin.role ?? 'event') === 'event');
+}
+
+/** Tie-breaker event types, offered when an event or the tournament ends in a tie. */
+export function tiebreakerPlugins(): EventPlugin[] {
+  return eventPlugins().filter((plugin) => plugin.role === 'tiebreaker');
 }

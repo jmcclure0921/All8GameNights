@@ -226,3 +226,37 @@ export function Housekeeping({
     </section>
   );
 }
+
+/**
+ * Ending a tournament with players level on the top score: they share the win, or the
+ * admin hosts a tie-breaker among them and the tournament ends when it reports.
+ */
+export function TieChoice({
+  question,
+  busy,
+  onChoose,
+  onCancel,
+}: {
+  question: string;
+  busy: boolean;
+  onChoose(ties: 'joint' | 'tiebreak'): void;
+  onCancel(): void;
+}) {
+  return (
+    <section className="panel stack" aria-label="Tie for the win">
+      <h2>Tie for the win</h2>
+      <p>{question}</p>
+      <div className="actions">
+        <button className="button" disabled={busy} onClick={() => onChoose('joint')}>
+          Joint winners
+        </button>
+        <button className="button" disabled={busy} onClick={() => onChoose('tiebreak')}>
+          Play a tie-breaker
+        </button>
+        <button className="button secondary" disabled={busy} onClick={onCancel}>
+          Not yet
+        </button>
+      </div>
+    </section>
+  );
+}

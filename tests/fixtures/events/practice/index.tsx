@@ -7,12 +7,15 @@ import type {
   LibraryEntry,
   SetupViewProps,
 } from '../../../../src/events/types';
+import { fileAddress, isFileRef } from '../../../../src/lib/files';
 
 interface PracticeView {
   role: 'host' | 'player' | 'viewer';
   index: number;
   total: number;
   prompt: string;
+  /** The current question's picture, with a signed address. */
+  image: { fileId: string; url: string | null } | null;
   deadline: string;
   closed: boolean;
   done: boolean;
@@ -33,12 +36,14 @@ interface PracticeLive {
 interface PracticeQuestion {
   prompt: string;
   answer: string;
+  image?: { $file: string };
 }
 
 interface PracticeConfig {
   questions: PracticeQuestion[];
   secondsPerQuestion: number;
   fromLibrary?: boolean;
+  breakTies?: boolean;
 }
 
 interface PracticeSetup {
@@ -77,6 +82,14 @@ function Question({ view, serverNow, live }: Pick<Props, 'view' | 'serverNow' | 
         Question {view.index + 1} of {view.total}
       </div>
       <h2>{view.prompt}</h2>
+      {isFileRef(view.image) && view.image.url && (
+        <img
+          key={view.image.fileId}
+          className="question-image"
+          src={fileAddress(view.image.url)}
+          alt="Picture for this question"
+        />
+      )}
       {open ? (
         <p role="timer" aria-label="Time left">
           {seconds} s left · {answeredIds(view, live).length} answered
@@ -206,6 +219,14 @@ function ConfigForm({
         />
         Take questions from the library
       </label>
+      <label className="checkbox">
+        <input
+          type="checkbox"
+          checked={value.breakTies === true}
+          onChange={(event) => onChange({ ...value, breakTies: event.target.checked })}
+        />
+        Break a tie for first place
+      </label>
       <label>
         Seconds per question
         <input
@@ -232,13 +253,29 @@ function QuestionForm({
   value,
   label,
   onSave,
+  uploadFile,
 }: {
   value: PracticeQuestion | null;
   label: string;
   onSave(item: PracticeQuestion): Promise<void>;
+  uploadFile?(file: File): Promise<{ fileId: string }>;
 }) {
   const [prompt, setPrompt] = useState(value?.prompt ?? '');
   const [answer, setAnswer] = useState(value?.answer ?? '');
+  const [image, setImage] = useState<{ $file: string } | undefined>(value?.image);
+  const [uploading, setUploading] = useState(false);
+  async function attach(file: File | undefined) {
+    if (!file || !uploadFile) return;
+    setUploading(true);
+    setError('');
+    try {
+      setImage({ $file: (await uploadFile(file)).fileId });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not upload the picture.');
+    } finally {
+      setUploading(false);
+    }
+  }
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   async function submit(event: FormEvent) {
@@ -246,10 +283,11 @@ function QuestionForm({
     setSaving(true);
     setError('');
     try {
-      await onSave({ prompt: prompt.trim(), answer: answer.trim() });
+      await onSave({ prompt: prompt.trim(), answer: answer.trim(), ...(image ? { image } : {}) });
       if (!value) {
         setPrompt('');
         setAnswer('');
+        setImage(undefined);
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not save the question.');
@@ -267,7 +305,29 @@ function QuestionForm({
         Answer
         <input value={answer} maxLength={100} onChange={(event) => setAnswer(event.target.value)} />
       </label>
-      <button className="button" disabled={saving || !prompt.trim() || !answer.trim()}>
+      {uploadFile && (
+        <label>
+          Picture (optional)
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/gif,image/webp"
+            onChange={(event) => void attach(event.target.files?.[0])}
+          />
+        </label>
+      )}
+      {image && (
+        <p>
+          A picture is attached.{' '}
+          <button
+            type="button"
+            className="button secondary small"
+            onClick={() => setImage(undefined)}
+          >
+            Remove picture
+          </button>
+        </p>
+      )}
+      <button className="button" disabled={saving || uploading || !prompt.trim() || !answer.trim()}>
         Save question
       </button>
       {error && <p role="alert">{error}</p>}
@@ -278,6 +338,7 @@ function QuestionForm({
 function LibraryItemForm({
   value,
   onSave,
+  uploadFile,
 }: {
   value: PracticeQuestion | null;
   existing: LibraryEntry<PracticeQuestion>[];
@@ -285,7 +346,12 @@ function LibraryItemForm({
   onSave(item: PracticeQuestion): Promise<void>;
 }) {
   return (
-    <QuestionForm value={value} label={value ? 'Edit question' : 'New question'} onSave={onSave} />
+    <QuestionForm
+      value={value}
+      label={value ? 'Edit question' : 'New question'}
+      onSave={onSave}
+      uploadFile={uploadFile}
+    />
   );
 }
 

@@ -4,6 +4,7 @@ const STATUS_LABELS: Record<EventSummary['status'], string> = {
   pending: 'Not started',
   forming: 'Forming teams',
   active: 'In progress',
+  tiebreak: 'Breaking a tie',
   finished: 'Finished',
   cancelled: 'Cancelled',
 };

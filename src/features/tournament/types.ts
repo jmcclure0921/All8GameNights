@@ -36,6 +36,8 @@ export interface GameNight {
   createdAt: string;
   startedAt: string | null;
   completedAt: string | null;
+  /** The tie for the win was let stand: the winners share it. */
+  jointWinners?: boolean;
   serverNow?: string;
   /** Shown to everyone who can open the tournament; the site is reachable only at home. */
   wifi?: WifiDetails | null;
@@ -98,7 +100,15 @@ export interface TeamSetView {
   };
 }
 
-export type EventStatus = 'pending' | 'forming' | 'active' | 'finished' | 'cancelled';
+export type EventStatus = 'pending' | 'forming' | 'active' | 'tiebreak' | 'finished' | 'cancelled';
+
+/** An event waiting on tie-breakers: the tied groups and the tie-breakers on offer. */
+export interface EventTie {
+  groups: { place: number; ids: string[]; settled: boolean; order: string[][] | null }[];
+  available: { key: string; name: string }[];
+  /** The running tie-breaker event, if any. */
+  running: string | null;
+}
 
 export type RosterReason =
   'excluded' | 'away' | 'removed' | 'no_phone' | 'barred' | 'admin_sitting_out';
@@ -134,7 +144,12 @@ export interface EventSummary {
   title: string;
   position: number;
   kind: 'individual' | 'team' | null;
+  /** Tie-breakers settle a tie; they score nothing. */
+  role?: 'event' | 'tiebreaker';
+  /** For a tie-breaker: the event whose tie it settles (none for a tournament tie). */
+  parentEventId?: string | null;
   status: EventStatus;
+  tie?: EventTie | null;
   allowLateJoin: boolean;
   version: number;
   host: { participantId: string | null; displayName: string | null; pendingOfferTo: string | null };

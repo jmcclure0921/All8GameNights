@@ -22,13 +22,20 @@ export const gameNightApi = {
       body: {},
     }),
 
-  complete: (spectatorCode: string, hostCapability: string) =>
-    apiRequest<{ gameNight: GameNight }>(`game-nights/${spectatorCode}/complete`, {
-      method: 'POST',
-      tournamentCode: spectatorCode,
-      adminToken: hostCapability,
-      body: {},
-    }),
+  /**
+   * Ends the tournament. Players level on the top score need `ties` (409 TIE_UNDECIDED
+   * otherwise): joint winners, or a tie-breaker the admin hosts.
+   */
+  complete: (spectatorCode: string, hostCapability: string, ties?: 'joint' | 'tiebreak') =>
+    apiRequest<{ gameNight: GameNight; tiebreakEventId?: string }>(
+      `game-nights/${spectatorCode}/complete`,
+      {
+        method: 'POST',
+        tournamentCode: spectatorCode,
+        adminToken: hostCapability,
+        body: ties ? { ties } : {},
+      },
+    ),
 
   /** Claims admin control on this device; nothing is stored unless the PIN is right. */
   claimAdmin: (spectatorCode: string, adminPin: string, adminTokenHash: string) =>

@@ -626,3 +626,27 @@ h2 {
   border-bottom: 1px solid var(--line);
   text-align: left;
 }
+
+/* The shared screen's reminder to tap once so events can play sound. */
+.display-sound-prompt {
+  margin: 0 0 16px;
+  padding: 12px 20px;
+  border: 2px solid var(--mint);
+  border-radius: 14px;
+  color: #d9fff0;
+  background: #12302a;
+}
+.display-title {
+  font-size: 2.4rem;
+}
+.display-lead {
+  font-size: 2rem;
+}
+
+/* A picture attached to a question: never wider than the screen. */
+.question-image {
+  display: block;
+  max-width: 100%;
+  max-height: 50vh;
+  border-radius: 12px;
+}

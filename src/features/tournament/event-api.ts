@@ -146,6 +146,18 @@ export const eventApi = {
   cancel: (code: string, eventId: string) =>
     post<{ status: string; version: number }>(code, `events/${eventId}/cancel`),
 
+  /** Starts a tie-breaker for one tied group, or (`typeKey` null) lets the tie stand. */
+  breakTie: (code: string, eventId: string, group: number, typeKey: string | null) =>
+    post<{ status: string; version: number; tiebreakEventId: string | null }>(
+      code,
+      `events/${eventId}/tiebreak`,
+      typeKey === null ? { group, stand: true } : { group, typeKey },
+    ),
+
+  /** Back to the event exactly as it was, while no tie has been settled. */
+  backFromTie: (code: string, eventId: string) =>
+    post<{ status: string; version: number }>(code, `events/${eventId}/tiebreak/back`),
+
   action: (code: string, eventId: string, type: string, payload: unknown = null) =>
     // The idempotency key makes a repeat after a cut-off answer harmless: one key, one action.
     post<{ version: number; view: unknown }>(

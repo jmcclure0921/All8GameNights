@@ -2,9 +2,10 @@
 // line here; nothing else may refer to a specific type. The practice event is a test
 // fixture: it is loaded only when the app is built with VITE_ENABLE_TEST_EVENTS=1, and is
 // left out of other builds entirely.
+import { hostDecides } from './host-decides';
 import type { ClientEventPlugin } from './types';
 
-const builtIn: ClientEventPlugin[] = [];
+const builtIn: ClientEventPlugin[] = [hostDecides as ClientEventPlugin];
 
 const plugins = new Map<string, ClientEventPlugin>(builtIn.map((plugin) => [plugin.key, plugin]));
 

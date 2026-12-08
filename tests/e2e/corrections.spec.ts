@@ -48,6 +48,10 @@ test('the admin corrects a result, ends the night, reopens it with the PIN, and 
   // Ended as a joint win, reopened with the PIN, then deleted.
   await admin.page.getByRole('tab', { name: 'Events' }).click();
   await admin.page.getByRole('button', { name: /end tournament/i }).click();
+  await admin.page
+    .getByRole('region', { name: 'Tie for the win' })
+    .getByRole('button', { name: 'Joint winners' })
+    .click();
   await expect(admin.page.getByRole('heading', { name: /final standings/i })).toBeVisible();
   await admin.page.getByRole('tab', { name: 'Settings' }).click();
   const housekeeping = admin.page.getByRole('region', { name: 'Fix or remove this tournament' });
@@ -65,7 +69,12 @@ test('the admin corrects a result, ends the night, reopens it with the PIN, and 
     admin.page.getByRole('heading', { name: 'Make game night legendary.' }),
   ).toBeVisible();
   await alex.page.reload();
-  await expect(alex.page.getByText(/could not be found/i)).toBeVisible();
+  // Not found, or (when other tests on this machine have also asked for missing codes)
+  // refused by the per-address limit on invalid codes: either way it is gone for Alex.
+  await expect(alex.page.getByRole('heading', { name: 'Tournament unavailable' })).toBeVisible();
+  await expect(alex.page.getByRole('alert')).toContainText(
+    /could not be found|too many invalid join-code attempts/i,
+  );
 
   for (const device of [admin, alex, bea]) await device.context.close();
 });

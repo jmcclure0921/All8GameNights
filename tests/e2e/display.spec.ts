@@ -26,6 +26,12 @@ test('the shared display follows the night with its codes, and shows nothing pri
   await expect(header.getByRole('img', { name: /Wi-Fi code/ })).toHaveCount(0);
   await expect(screen.getByRole('button')).toHaveCount(0);
 
+  // One tap anywhere allows sound; the reminder stays until then.
+  const soundPrompt = screen.getByText('Tap anywhere on this screen to turn on sound.');
+  await expect(soundPrompt).toBeVisible();
+  await screen.mouse.click(20, 20);
+  await expect(soundPrompt).toHaveCount(0);
+
   // The admin saves Wi-Fi details; the display puts the Wi-Fi code first.
   await admin.page.getByRole('tab', { name: 'Settings' }).click();
   const wifi = admin.page.getByRole('form', { name: 'Wi-Fi details' });

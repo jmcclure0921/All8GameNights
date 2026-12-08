@@ -9,6 +9,7 @@ import { TeamStartForm } from '../teams/Forming';
 import { EventResults } from './EventHost';
 import { EventSetup } from './EventSetup';
 import { eventApi } from './event-api';
+import { listedEvents, liveEventOf } from './live-event';
 import type { EventSummary, EventTypeSummary, GameNight, RosterReason } from './types';
 
 const REASONS: Record<RosterReason, string> = {
@@ -24,6 +25,7 @@ const STATUS: Record<EventSummary['status'], string> = {
   pending: 'Not started',
   forming: 'Forming teams',
   active: 'Running',
+  tiebreak: 'Breaking a tie',
   finished: 'Finished',
   cancelled: 'Cancelled',
 };
@@ -180,9 +182,7 @@ export function PendingEvent({
   const [allowLateJoin, setAllowLateJoin] = useState(event.allowLateJoin);
   const [config, setConfig] = useState<unknown>(event.config);
   const type = gameNight.eventTypes.find((entry) => entry.key === event.typeKey);
-  const liveEvent = gameNight.events.some(
-    (entry) => entry.status === 'forming' || entry.status === 'active',
-  );
+  const liveEvent = liveEventOf(gameNight.events) !== null;
 
   async function run(work: () => Promise<unknown>, failure: string) {
     setBusy(true);
@@ -416,7 +416,7 @@ export function PendingEvent({
 export function EventList(props: EventListProps) {
   const { gameNight } = props;
   const pending = gameNight.events.filter((event) => event.status === 'pending');
-  const done = gameNight.events.filter(
+  const done = listedEvents(gameNight.events).filter(
     (event) => event.status === 'finished' || event.status === 'cancelled',
   );
   return (

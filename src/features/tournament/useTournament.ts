@@ -13,6 +13,7 @@ import { serverClock } from '../../lib/server-clock';
 import { sha256Hex } from '../../lib/sha256';
 import { eventApi } from './event-api';
 import { gameNightApi } from './game-night-api';
+import { liveEventOf, runningTiebreaker } from './live-event';
 import type { GameNight } from './types';
 
 const POLL_CONNECTED_MS = 60_000;
@@ -207,9 +208,9 @@ export function useTournament(spectatorCode: string, display = false) {
 
   // Ask the server to apply a passed wake time for the running event.
   // A forming event's wake time is its naming deadline.
-  const liveEvent =
-    gameNight?.events.find((event) => event.status === 'active' || event.status === 'forming') ??
-    null;
+  // While an event waits on a tie, its running tie-breaker is the one that may wake.
+  const topLevel = liveEventOf(gameNight?.events);
+  const liveEvent = runningTiebreaker(topLevel, gameNight?.events ?? []) ?? topLevel;
   const wakeEventId = liveEvent?.id ?? null;
   const wakeAt = liveEvent?.wakeAt ?? null;
   useEffect(() => {

@@ -349,7 +349,7 @@ export async function namesInUse(tx: Tx, gameNightId: string, exceptSetId: strin
       and (team.team_set_id = ${exceptSetId}
         or teamSet.id in (
           select team_set_id from public.events
-          where game_night_id = ${gameNightId} and status in ('forming', 'active')
+          where game_night_id = ${gameNightId} and status in ('forming', 'active', 'tiebreak')
             and team_set_id is not null)
         or (teamSet.stage = 'ready' and (
           select team_mode from public.game_nights where id = ${gameNightId}) = 'fixed'))`;
@@ -381,7 +381,7 @@ export async function moveFixedTeams(request: Request, spectatorCode: string) {
     }
     const [live] = await tx`
       select 1 from public.events
-      where game_night_id = ${night.id} and status in ('forming', 'active')`;
+      where game_night_id = ${night.id} and status in ('forming', 'active', 'tiebreak')`;
     if (live) {
       throw new HttpError(409, 'TEAMS_LOCKED', 'Teams can change only between events.');
     }

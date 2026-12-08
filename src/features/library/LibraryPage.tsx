@@ -1,6 +1,7 @@
 // The library area: no tournament needed. The organiser PIN opens every event type's
 // library and manages per-type PINs; a type's own PIN opens only that library. Each item
 // shows when and in which tournaments it was used; used items are archived, not deleted.
+// Types with import columns also take pasted lines, checked first and then saved.
 import { useCallback, useEffect, useState } from 'react';
 import { clientEventPlugin } from '../../events/registry';
 import { ApiRequestError } from '../../lib/api-client';
@@ -8,8 +9,8 @@ import {
   asEntry,
   libraryApi,
   type LibraryItemRecord,
+  type ImportLineResult,
   type LibraryTypeSummary,
-  uploadFileNotAvailable,
   usageText,
 } from './library-api';
 
@@ -143,6 +144,108 @@ function TypePin({ typeKey, onError }: { typeKey: string; onError(text: string):
   );
 }
 
+const IMPORT_STATUS: Record<ImportLineResult['status'], string> = {
+  new: 'New',
+  refused: 'Refused',
+  invalid: 'Not valid',
+};
+
+/** Paste lines, see what each would do, then save the new ones. */
+function ImportLines({
+  typeKey,
+  columns,
+  onSaved,
+  onError,
+}: {
+  typeKey: string;
+  columns: string[];
+  onSaved(): Promise<void>;
+  onError(text: string): void;
+}) {
+  const [text, setText] = useState('');
+  const [checked, setChecked] = useState<{ line: string; result: ImportLineResult }[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('');
+  const lines = text.split('\n').filter((line) => line.trim());
+  const fresh = (checked ?? []).filter((entry) => entry.result.status === 'new');
+
+  async function check() {
+    setBusy(true);
+    setStatus('');
+    try {
+      const outcome = await libraryApi.importLines(typeKey, lines, true);
+      setChecked(lines.map((line, index) => ({ line, result: outcome.results[index] })));
+    } catch (cause) {
+      onError(message(cause, 'Could not check those lines.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function save() {
+    setBusy(true);
+    try {
+      const outcome = await libraryApi.importLines(
+        typeKey,
+        fresh.map((entry) => entry.line),
+        false,
+      );
+      setStatus(`Saved ${outcome.saved} new item${outcome.saved === 1 ? '' : 's'}.`);
+      setChecked(null);
+      setText('');
+      await onSaved();
+    } catch (cause) {
+      onError(message(cause, 'Could not save those lines.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <details className="stack">
+      <summary>Paste many items</summary>
+      <label>
+        One item per line, as {columns.join(' | ')}
+        <textarea
+          rows={5}
+          value={text}
+          onChange={(change) => {
+            setText(change.target.value);
+            setChecked(null);
+          }}
+        />
+      </label>
+      <button
+        className="button secondary"
+        disabled={busy || lines.length === 0}
+        onClick={() => void check()}
+      >
+        Check lines
+      </button>
+      {checked && (
+        <>
+          <ul aria-label="Checked lines">
+            {checked.map((entry, index) => (
+              <li key={index}>
+                <strong>{IMPORT_STATUS[entry.result.status]}</strong>: {entry.line}
+                {entry.result.reason && <span className="muted"> ({entry.result.reason})</span>}
+              </li>
+            ))}
+          </ul>
+          <button
+            className="button"
+            disabled={busy || fresh.length === 0}
+            onClick={() => void save()}
+          >
+            Save {fresh.length} new item{fresh.length === 1 ? '' : 's'}
+          </button>
+        </>
+      )}
+      {status && <p role="status">{status}</p>}
+    </details>
+  );
+}
+
 function TypeLibrary({
   type,
   organiser,
@@ -191,7 +294,7 @@ function TypeLibrary({
         <Form
           value={null}
           existing={entries}
-          uploadFile={uploadFileNotAvailable}
+          uploadFile={(file) => libraryApi.uploadFile(type.key, file)}
           onSave={async (item) => {
             await libraryApi.create(type.key, item);
             setEditing(null);
@@ -203,6 +306,14 @@ function TypeLibrary({
         <button className="button" onClick={() => setEditing('new')}>
           Add an item
         </button>
+      )}
+      {type.available && type.importColumns && type.importColumns.length > 0 && (
+        <ImportLines
+          typeKey={type.key}
+          columns={type.importColumns}
+          onSaved={load}
+          onError={onError}
+        />
       )}
       {ListTools && items && (
         <ListTools
@@ -239,7 +350,7 @@ function TypeLibrary({
                 <Form
                   value={record.data}
                   existing={entries}
-                  uploadFile={uploadFileNotAvailable}
+                  uploadFile={(file) => libraryApi.uploadFile(type.key, file)}
                   onSave={async (item) => {
                     await libraryApi.update(type.key, record.id, item);
                     setEditing(null);

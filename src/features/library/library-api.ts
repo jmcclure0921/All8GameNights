@@ -1,4 +1,6 @@
 import { apiRequest } from '../../lib/api-client';
+import { fileAddress } from '../../lib/files';
+import { sha256Hex } from '../../lib/sha256';
 import { createToken, credentials, tokenHash } from '../../lib/device';
 import type { LibraryEntry } from '../../events/types';
 
@@ -17,6 +19,15 @@ export interface LibraryTypeSummary {
   name: string;
   available: boolean;
   items: number;
+  /** Column names for pasted lines, or null when the type takes none. */
+  importColumns?: string[] | null;
+}
+
+/** One pasted line as the server judged it. */
+export interface ImportLineResult {
+  status: 'new' | 'refused' | 'invalid';
+  reason?: string;
+  item?: unknown;
 }
 
 /** The plugin-facing shape of an item. */
@@ -71,8 +82,40 @@ export const libraryApi = {
   types: () =>
     apiRequest<{ scope: string; types: LibraryTypeSummary[] }>('library/types', { library: true }),
 
+  /** Items with signed addresses for the files they refer to, by file id. */
   items: (typeKey: string) =>
-    apiRequest<{ items: LibraryItemRecord[] }>(`library/${typeKey}/items`, { library: true }),
+    apiRequest<{ items: LibraryItemRecord[]; files?: Record<string, string> }>(
+      `library/${typeKey}/items`,
+      { library: true },
+    ),
+
+  /** Checks pasted lines (`dryRun`) or saves them. */
+  importLines: (typeKey: string, lines: string[], dryRun: boolean) =>
+    post<{ dryRun: boolean; results: ImportLineResult[]; saved: number }>(`${typeKey}/import`, {
+      lines,
+      dryRun,
+    }),
+
+  /**
+   * Uploads a file for this type's items and returns its id; an identical file already
+   * stored returns the same id without uploading again.
+   */
+  async uploadFile(typeKey: string, file: File): Promise<{ fileId: string }> {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const registered = await post<{ fileId: string; uploadUrl: string | null }>(
+      `${typeKey}/files`,
+      { name: file.name, size: file.size, mime: file.type, sha256: sha256Hex(bytes) },
+    );
+    if (registered.uploadUrl) {
+      const response = await fetch(fileAddress(registered.uploadUrl), {
+        method: 'PUT',
+        headers: { 'content-type': file.type, 'x-upsert': 'true' },
+        body: file,
+      });
+      if (!response.ok) throw new Error('The file could not be uploaded. Try again.');
+    }
+    return { fileId: registered.fileId };
+  },
 
   create: (typeKey: string, data: unknown) =>
     post<{ item: LibraryItemRecord }>(`${typeKey}/items`, { data }),
@@ -97,13 +140,3 @@ export const libraryApi = {
       body: { organiserPin, pin },
     }),
 };
-
-/**
- * Files cannot be attached to library items yet: uploading arrives with file storage.
- * Item forms receive this so they can offer the control and explain the refusal.
- */
-export function uploadFileNotAvailable(): Promise<{ fileId: string }> {
-  return Promise.reject(
-    new Error('Attaching files to library items is not available yet. Save the item without it.'),
-  );
-}

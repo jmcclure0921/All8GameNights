@@ -10,6 +10,7 @@ import { resolveEventActor, type Viewer } from '../auth.ts';
 import { lockTournament, sendLiveUpdate, type Tx } from '../db.ts';
 import { HttpError } from '../errors.ts';
 import { eventPlugin } from './registry.ts';
+import { cancelTiebreakers, enterTiebreak, finishTiebreaker } from './ties.ts';
 import {
   type Actor,
   type EventContext,
@@ -20,7 +21,7 @@ import {
   type RosterPlayer,
 } from './types.ts';
 
-export type EventStatus = 'pending' | 'forming' | 'active' | 'finished' | 'cancelled';
+export type EventStatus = 'pending' | 'forming' | 'active' | 'tiebreak' | 'finished' | 'cancelled';
 
 /** An event row as stored, from either database client. */
 export interface EventRow {
@@ -44,6 +45,11 @@ export interface EventRow {
   wake_at: string | Date | null;
   started_at: string | Date | null;
   finished_at: string | Date | null;
+  /** Tie-breakers: the event whose tie this settles; null for a tournament tie. */
+  parent_event_id?: string | null;
+  role?: 'event' | 'tiebreaker';
+  /** While waiting on tie-breakers: the tied groups and how each was settled. */
+  tie?: unknown;
 }
 
 /** An event_players row joined with the player's name and device. */
@@ -262,11 +268,11 @@ function sameValue(left: unknown, right: unknown): boolean {
 }
 
 /** JSON round trip: what would be stored, so comparisons ignore undefined fields. */
-function asStored<T>(value: T): T {
+export function asStored<T>(value: T): T {
   return value === undefined ? (null as T) : JSON.parse(JSON.stringify(value));
 }
 
-function pluginFailure(error: unknown): never {
+export function pluginFailure(error: unknown): never {
   if (error instanceof EventError) {
     const status =
       error.code === 'ACTION_NOT_ALLOWED'
@@ -423,7 +429,7 @@ export async function prepareStart(
   const plugin = requirePlugin(event.type_key);
   const [running] = await tx`
     select id from public.events
-    where game_night_id = ${gameNightId} and status in ('forming', 'active')`;
+    where game_night_id = ${gameNightId} and status in ('forming', 'active', 'tiebreak')`;
   if (running) throw new HttpError(409, 'EVENT_ACTIVE', 'Another event is still running.');
 
   const participants = await tx<ParticipantRow[]>`
@@ -475,15 +481,17 @@ export async function activateEvent(
   event: LockedEvent,
   plugin: EventPlugin,
   setup: unknown,
-  members: { participantId: string; teamId: string | null }[],
+  members: { participantId: string; teamId: string | null; leftAt?: string | Date | null }[],
   teamSetId: string | null,
 ): Promise<number> {
   const ids = members.map((member) => member.participantId);
   const teamIds = members.map((member) => member.teamId);
+  const leftAts = members.map((member) => toIso(member.leftAt));
   await tx`
-    insert into public.event_players (event_id, game_night_id, participant_id, team_id)
-    select ${event.id}, ${event.game_night_id}, member.participant_id, member.team_id
-    from unnest(${ids}::uuid[], ${teamIds}::uuid[]) as member(participant_id, team_id)`;
+    insert into public.event_players (event_id, game_night_id, participant_id, team_id, left_at)
+    select ${event.id}, ${event.game_night_id}, member.participant_id, member.team_id, member.left_at
+    from unnest(${ids}::uuid[], ${teamIds}::uuid[], ${leftAts}::timestamptz[])
+      as member(participant_id, team_id, left_at)`;
   await tx`update public.participants set has_played = true where id = any(${ids}::uuid[])`;
   const roster = await loadRoster(tx, event.id);
   event.setup = setup;
@@ -622,7 +630,10 @@ export async function tickEvent(
   return { applied: outcome.changed, version: outcome.version };
 }
 
-function hostDisplayName(event: LockedEvent, participants: { id: string; display_name: string }[]) {
+export function hostDisplayName(
+  event: LockedEvent,
+  participants: { id: string; display_name: string }[],
+) {
   const hostId = event.host_participant_id ?? event.admin_participant_id;
   const host = participants.find((row) => row.id === hostId);
   return host?.display_name ?? null;
@@ -635,7 +646,7 @@ export async function finishEvent(
   eventId: string,
   viewer: Viewer,
   confirm = false,
-) {
+): Promise<{ status: 'finished' | 'tiebreak'; version: number; results?: unknown; tie?: unknown }> {
   await lockTournament(tx, gameNightId);
   const event = await lockEvent(tx, gameNightId, eventId);
   const playerRows = await loadEventPlayers(tx, eventId);
@@ -660,14 +671,31 @@ export async function finishEvent(
   } catch (error) {
     pluginFailure(error);
   }
-  if (results.unresolved?.length) {
-    // The tie-breaker step arrives with the first tie-breaker event type.
-    throw new HttpError(
-      409,
-      'EVENT_NOT_READY',
-      'This event ended in a tie that needs a tie-breaker.',
-    );
+  if (event.role === 'tiebreaker') {
+    return { status: 'finished', ...(await finishTiebreaker(tx, event, roster, results)) };
   }
+  if (results.unresolved?.length) {
+    if (plugin.ties !== 'tiebreaker') {
+      throw new Error(`Event type ${plugin.key} reported a tie without using tie-breakers.`);
+    }
+    return { status: 'tiebreak', ...(await enterTiebreak(tx, event, plugin, roster, results)) };
+  }
+  return { status: 'finished', ...(await recordResults(tx, event, plugin, playerRows, results)) };
+}
+
+/**
+ * Writes final results: each scored player's points and possible points to the ledger, the
+ * stored results with the host's name, and the library items used. `extra` is stored with
+ * the results (the tie-breaks that settled the event).
+ */
+export async function recordResults(
+  tx: Tx,
+  event: LockedEvent,
+  plugin: EventPlugin,
+  playerRows: EventPlayerRow[],
+  results: EventResults,
+  extra: Record<string, unknown> = {},
+) {
   // A player the results leave out gets no entry, and barred hosts get nothing.
   const scored = playerRows.filter(
     (row) => !row.barred && Object.hasOwn(results.players, row.participant_id),
@@ -688,13 +716,14 @@ export async function finishEvent(
     };
   }
   const names = await tx<{ id: string; display_name: string }[]>`
-    select id, display_name from public.participants where game_night_id = ${gameNightId}`;
+    select id, display_name from public.participants where game_night_id = ${event.game_night_id}`;
   const stored = asStored({
     players,
     ...(results.teams ? { teams: results.teams } : {}),
     ...(results.teamLabels ? { teamLabels: results.teamLabels } : {}),
     host: hostDisplayName(event, names),
     ...(results.recap !== undefined ? { recap: results.recap } : {}),
+    ...extra,
   });
   const entries = Object.entries(players).map(([participantId, value]) => ({
     participantId,
@@ -703,24 +732,28 @@ export async function finishEvent(
   }));
   await recordUsage(tx, event, results.usedItemIds);
   const [finished] = await tx<{ version: number }[]>`
-    select version from public.finish_event(${eventId}, ${tx.json(stored as never)}, ${tx.json(entries)})`;
+    select version from public.finish_event(${event.id}, ${tx.json(stored as never)}, ${tx.json(entries)})`;
   await sendLiveUpdate(tx, event.share_code_hash, {
     scope: 'event',
-    eventId,
+    eventId: event.id,
     version: finished.version,
   });
   return { version: finished.version, results: stored };
 }
 
-/** Cancels a pending, forming, or active event: no scores. */
+/**
+ * Cancels a pending, forming, or active event, or one waiting on tie-breakers: no scores.
+ * Cancelling a running tie-breaker returns its event to the tie screen.
+ */
 export async function cancelEvent(tx: Tx, gameNightId: string, eventId: string, viewer: Viewer) {
   await lockTournament(tx, gameNightId);
   const event = await lockEvent(tx, gameNightId, eventId);
   const roster = await loadRoster(tx, eventId);
-  if (!['pending', 'forming', 'active'].includes(event.status)) {
+  if (!['pending', 'forming', 'active', 'tiebreak'].includes(event.status)) {
     throw new HttpError(409, 'INVALID_STATE_TRANSITION', 'This event has already ended.');
   }
   requireHost(eventActor(viewer, event, roster));
+  await cancelTiebreakers(tx, event);
   // Items the event used so far are recorded as used even though nobody scores.
   const plugin = eventPlugin(event.type_key);
   if (plugin?.usedItemIds && event.state !== null && event.status === 'active') {
@@ -753,7 +786,7 @@ export async function cancelEvent(tx: Tx, gameNightId: string, eventId: string, 
 async function lockLiveEvent(tx: Tx, gameNightId: string): Promise<LockedEvent | null> {
   const [live] = await tx<{ id: string }[]>`
     select id from public.events
-    where game_night_id = ${gameNightId} and status = 'active'`;
+    where game_night_id = ${gameNightId} and status = 'active' and role = 'event'`;
   return live ? await lockEvent(tx, gameNightId, live.id) : null;
 }
 

@@ -15,12 +15,19 @@ describe.skipIf(!functionsConfigured)('historical leaderboard functions', () => 
         reason: 'Tied finish',
       });
     }
+    // Players level on the top score need a choice; joint winners share the win.
+    const undecided = await invoke<{ error: { code: string } }>(
+      `game-nights/${spectatorCode}/complete`,
+      { method: 'POST', hostCapability, body: {} },
+    );
+    expect(undecided.status).toBe(409);
+    expect(undecided.body.error.code).toBe('TIE_UNDECIDED');
     expect(
       (
         await invoke(`game-nights/${spectatorCode}/complete`, {
           method: 'POST',
           hostCapability,
-          body: {},
+          body: { ties: 'joint' },
         })
       ).status,
     ).toBe(200);

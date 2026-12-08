@@ -21,6 +21,8 @@ import {
   type EventRow,
 } from '../_shared/events/engine.ts';
 import { addableEventPlugins, eventPlugin } from '../_shared/events/registry.ts';
+import { backFromTie, breakTie } from '../_shared/events/ties.ts';
+import { fileAddressesFor, withFileAddresses } from '../_shared/files.ts';
 import { EventError } from '../_shared/events/types.ts';
 import { HttpError, jsonResponse, readJson } from '../_shared/http.ts';
 import { addItem, describeEntry, loadEntries, setupLibrary } from '../_shared/library.ts';
@@ -316,7 +318,13 @@ export async function eventLibrary(request: Request, spectatorCode: string, even
     if (!plugin.library) return [];
     return (await loadEntries(tx, event.type_key)).map((entry) => describeEntry(plugin, entry));
   });
-  return jsonResponse({ items });
+  return jsonResponse({
+    items,
+    files: await fileAddressesFor(
+      serviceClient(),
+      items.map((item) => item.data),
+    ),
+  });
 }
 
 /** POST …/events/{eventId}/library (host) with `{ data }`: adds an item to the library. */
@@ -418,7 +426,10 @@ export async function eventAction(request: Request, spectatorCode: string, event
       idempotencyKey: body.idempotencyKey as string,
     }),
   );
-  return jsonResponse(outcome);
+  return jsonResponse({
+    ...outcome,
+    view: await withFileAddresses(serviceClient(), outcome.view),
+  });
 }
 
 /** POST …/events/{eventId}/tick (anyone viewing; no body) */
@@ -463,7 +474,42 @@ export async function finishEventRoute(request: Request, spectatorCode: string, 
     confirm = (body as { confirm?: unknown } | null)?.confirm === true;
   }
   const outcome = await transaction((tx) => finishEvent(tx, night.id, eventId, viewer, confirm));
-  return jsonResponse({ status: 'finished', ...outcome });
+  return jsonResponse(outcome);
+}
+
+/**
+ * POST …/events/{eventId}/tiebreak (host) with `{ group, typeKey }` to start a tie-breaker
+ * for that tied group, or `{ group, stand: true }` to let the tie stand.
+ */
+export async function tiebreakRoute(request: Request, spectatorCode: string, eventId: string) {
+  requireEventId(eventId);
+  const { night, viewer } = await resolveForEvent(request, spectatorCode);
+  const body = await readJson<{ group?: unknown; typeKey?: unknown; stand?: unknown }>(request);
+  if (typeof body.group !== 'number' || !Number.isInteger(body.group) || body.group < 0) {
+    invalid('Choose a tied group.');
+  }
+  const stand = body.stand === true;
+  if (!stand && typeof body.typeKey !== 'string') invalid('Choose a tie-breaker or let it stand.');
+  const outcome = await transaction((tx) =>
+    breakTie(tx, night.id, eventId, viewer, {
+      group: body.group as number,
+      typeKey: body.typeKey,
+      stand,
+    }),
+  );
+  return jsonResponse({
+    status: outcome.finished ? 'finished' : 'tiebreak',
+    version: outcome.version,
+    tiebreakEventId: outcome.eventId,
+  });
+}
+
+/** POST …/events/{eventId}/tiebreak/back (host): back to the event while nothing is settled. */
+export async function tiebreakBackRoute(request: Request, spectatorCode: string, eventId: string) {
+  requireEventId(eventId);
+  const { night, viewer } = await resolveForEvent(request, spectatorCode);
+  const outcome = await transaction((tx) => backFromTie(tx, night.id, eventId, viewer));
+  return jsonResponse({ status: 'active', ...outcome });
 }
 
 /** POST …/events/{eventId}/cancel (host) */
@@ -523,6 +569,6 @@ export async function eventView(request: Request, spectatorCode: string, eventId
       event.status === 'forming'
         ? teamSetFor(teamData, projection.actor.role === 'host', viewer.participantId, present)
         : null,
-    view: projection.view,
+    view: await withFileAddresses(client, projection.view),
   });
 }

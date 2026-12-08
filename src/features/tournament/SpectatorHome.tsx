@@ -5,12 +5,14 @@ import type { ReactNode } from 'react';
 import { Scoreboard } from '../scoring/Scoreboard';
 import { EventResults } from './EventHost';
 import type { EventSummary, GameNight } from './types';
+import { listedEvents } from './live-event';
 import type { TournamentTab } from './tabs';
 
 const STATUS_LABEL: Record<EventSummary['status'], string> = {
   pending: 'Coming up',
   forming: 'Forming teams',
   active: 'Playing now',
+  tiebreak: 'Breaking a tie',
   finished: 'Finished',
   cancelled: 'Cancelled',
 };
@@ -24,10 +26,10 @@ export function EventsOverview({
   /** The viewing player, to say which upcoming events they are in. */
   participantId?: string | null;
 }) {
-  const upcoming = gameNight.events.filter(
+  const upcoming = listedEvents(gameNight.events).filter(
     (event) => event.status !== 'finished' && event.status !== 'cancelled',
   );
-  const finished = gameNight.events.filter((event) => event.status === 'finished');
+  const finished = listedEvents(gameNight.events).filter((event) => event.status === 'finished');
   return (
     <>
       <section className="panel stack" aria-labelledby="upcoming-events-heading">

@@ -11,12 +11,14 @@ import {
   toIso,
 } from '../_shared/events/engine.ts';
 import { addableEventPlugins, eventPlugin } from '../_shared/events/registry.ts';
+import { publicTie } from '../_shared/events/ties.ts';
+import { fileIdsIn, replaceFileMarkers, signFiles } from '../_shared/files.ts';
 import { describeEventType, type EventPlugin } from '../_shared/events/types.ts';
 import { noteTournament } from '../_shared/errors.ts';
 import { HttpError } from '../_shared/http.ts';
 
 const NIGHT_COLUMNS =
-  'id, status, created_at, started_at, completed_at, team_mode, team_name_mode, host_token_hash, admin_participant_id, admin_sits_out, wifi_ssid, wifi_password, wifi_security';
+  'id, status, created_at, started_at, completed_at, team_mode, team_name_mode, host_token_hash, admin_participant_id, admin_sits_out, wifi_ssid, wifi_password, wifi_security, winner_tiebreak';
 
 /** The setup the host works on: as saved, or the event type's initial setup before that. */
 function hostSetup(plugin: EventPlugin | null, event: EventRow): unknown {
@@ -234,9 +236,13 @@ export async function getSnapshot(
     const teamData = event.team_set_id ? teamSets.get(event.team_set_id) : undefined;
     const projection = projectEvent(event, rows, caller, teamNames(teamData));
     const isHost = projection.actor.role === 'host';
-    if (event.status === 'forming' || event.status === 'active') {
+    // The live event is the one top-level event forming, running, or waiting on a tie; a
+    // running tie-breaker belongs to it.
+    if (['forming', 'active', 'tiebreak'].includes(event.status) && !event.parent_event_id) {
       liveEvent = event;
-      viewerHostsLiveEvent = isHost;
+    }
+    if (['forming', 'active', 'tiebreak'].includes(event.status) && isHost) {
+      viewerHostsLiveEvent = true;
     }
     const hostId = event.host_participant_id ?? nightFlags.admin_participant_id;
     return {
@@ -246,6 +252,8 @@ export async function getSnapshot(
       title: event.title,
       position: event.position,
       kind: plugin?.kind ?? null,
+      role: event.role ?? 'event',
+      parentEventId: event.parent_event_id ?? null,
       status: event.status,
       allowLateJoin: event.allow_late_join,
       version: event.version,
@@ -270,6 +278,7 @@ export async function getSnapshot(
       attention: projection.attention,
       view: projection.view,
       results: event.status === 'finished' ? event.results : null,
+      tie: event.status === 'tiebreak' ? publicTie(event.tie) : null,
       ...(isHost ? { config: event.config, setup: hostSetup(plugin, event) } : {}),
       ...(isHost && event.status === 'pending' && plugin?.setup
         ? { setupIncomplete: setupIncomplete(plugin, event) }
@@ -279,6 +288,11 @@ export async function getSnapshot(
         : {}),
     };
   });
+  // Files an event view refers to get signed addresses for this caller only.
+  const viewFiles = await signFiles(client, fileIdsIn(mappedEvents.map((event) => event.view)));
+  for (const event of mappedEvents) {
+    if (event.view !== null) event.view = replaceFileMarkers(event.view, viewFiles) as never;
+  }
   const live = liveEvent as EventRow | null;
   const arrivals = lateArrivals(
     live,
@@ -293,6 +307,9 @@ export async function getSnapshot(
       .filter((participant) => !participant.removed)
       .map((participant) => participant.score),
   );
+  // A tie for the win settled by a tie-breaker: only its first place wins.
+  const tiebreak = night.winner_tiebreak as { order?: string[][]; joint?: boolean } | null;
+  const firstPlace = Array.isArray(tiebreak?.order?.[0]) ? tiebreak.order[0] : null;
   return {
     gameNight: {
       id: night.id,
@@ -308,6 +325,7 @@ export async function getSnapshot(
       createdAt: night.created_at,
       startedAt: night.started_at,
       completedAt: night.completed_at,
+      jointWinners: Boolean(tiebreak?.joint),
       adminParticipantId: nightFlags.admin_participant_id,
       ...(viewer?.isAdmin ? { adminSitsOut: nightFlags.admin_sits_out } : {}),
       participants: mappedParticipants,
@@ -342,7 +360,10 @@ export async function getSnapshot(
           ? mappedParticipants
               .filter(
                 (participant) =>
-                  !participant.removed && highScore > 0 && participant.score === highScore,
+                  !participant.removed &&
+                  highScore > 0 &&
+                  participant.score === highScore &&
+                  (!firstPlace || firstPlace.includes(participant.id as string)),
               )
               .map((participant) => ({
                 displayName: participant.displayName,

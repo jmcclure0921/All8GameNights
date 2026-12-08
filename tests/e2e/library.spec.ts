@@ -84,3 +84,53 @@ test('the organiser fills a library, a host picks from it, and the item shows as
   for (const context of [organiser, admin.context, alex.context, bea.context])
     await context.close();
 });
+
+test('the organiser pastes many questions after checking them, and attaches a picture', async ({
+  browser,
+}) => {
+  const tag = uniqueName('Paste');
+  const organiser = await browser.newContext();
+  const shelf = await organiser.newPage();
+  await shelf.goto('/');
+  await shelf.getByRole('button', { name: 'Libraries' }).click();
+  const open = shelf.getByRole('form', { name: 'Open the libraries' });
+  await open.getByLabel('PIN', { exact: true }).fill(stackEnvironment().organiserPin);
+  await open.getByRole('button', { name: 'Open' }).click();
+  await shelf
+    .getByRole('group', { name: 'Event types' })
+    .getByRole('button', { name: /^Practice round \(\d+\)$/ })
+    .click();
+  const library = shelf.getByRole('region', { name: 'Practice round library' });
+
+  await library.getByText('Paste many items').click();
+  await library
+    .getByLabel(/one item per line/i)
+    .fill([`${tag} one? | 1`, `${tag} one? | again`, `${tag} no answer?`].join('\n'));
+  await library.getByRole('button', { name: 'Check lines' }).click();
+  const checked = library.getByRole('list', { name: 'Checked lines' });
+  await expect(checked.getByRole('listitem').nth(0)).toContainText('New');
+  await expect(checked.getByRole('listitem').nth(1)).toContainText('Refused');
+  await expect(checked.getByRole('listitem').nth(2)).toContainText('Not valid');
+  await library.getByRole('button', { name: 'Save 1 new item' }).click();
+  await expect(library.getByRole('status')).toContainText('Saved 1 new item.');
+  await expect(library.getByRole('listitem', { name: `${tag} one?` })).toBeVisible();
+
+  // A question with a picture: the file goes to private storage, the item refers to it.
+  await library.getByRole('button', { name: 'Add an item' }).click();
+  const form = library.getByRole('form', { name: 'New question' });
+  await form.getByLabel('Question').fill(`${tag} picture?`);
+  await form.getByLabel('Answer').fill('dot');
+  await form.getByLabel('Picture (optional)').setInputFiles({
+    name: 'dot.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      'base64',
+    ),
+  });
+  await expect(form.getByText('A picture is attached.')).toBeVisible();
+  await form.getByRole('button', { name: 'Save question' }).click();
+  await expect(library.getByRole('listitem', { name: `${tag} picture?` })).toBeVisible();
+
+  await organiser.close();
+});

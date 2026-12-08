@@ -30,6 +30,8 @@ import {
   saveSetup,
   eventLibrary,
   addEventLibraryItem,
+  tiebreakBackRoute,
+  tiebreakRoute,
 } from './events.ts';
 
 export { getSnapshot, mapParticipant, requireTournamentAdmin, resolveNight };
@@ -115,6 +117,9 @@ async function handle(request: Request): Promise<Response> {
     if (action === 'naming' && step === 'close') {
       return closeNamingRoute(request, spectatorCode, id);
     }
+    if (action === 'tiebreak' && step === 'back') {
+      return tiebreakBackRoute(request, spectatorCode, id);
+    }
   }
   if (resource === 'teams' && id === 'move' && parts.length === 3) {
     return moveFixedTeams(request, spectatorCode);
@@ -139,6 +144,7 @@ async function handle(request: Request): Promise<Response> {
       finish: finishEventRoute,
       cancel: cancelEventRoute,
       corrections: addCorrection,
+      tiebreak: tiebreakRoute,
     };
     if (!action) return updateEvent(request, spectatorCode, id);
     const route = Object.hasOwn(eventRoutes, action) ? eventRoutes[action] : undefined;

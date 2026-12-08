@@ -1,7 +1,8 @@
 // The library area: event types' libraries, opened with the organiser PIN (every type) or
 // one type's own PIN (that type only), without any tournament. Items are checked by their
 // event type against its existing items; an item that has been used is archived, never
-// deleted. File uploads and pasted bulk import are not offered yet.
+// deleted. Files (pictures, sound, video) are uploaded straight to private storage through
+// signed addresses, and lines of text can be pasted in bulk with a dry run first.
 import {
   libraryScopeAllows,
   requireOrganiserPin,
@@ -21,6 +22,12 @@ import {
   readJson,
   withCors,
 } from '../_shared/http.ts';
+import {
+  checkFileReferences,
+  fileAddressesFor,
+  registerUpload,
+  removeStoredFiles,
+} from '../_shared/files.ts';
 import { addItem, checkItem, describeEntry, loadEntries, lockLibrary } from '../_shared/library.ts';
 import { assertAttemptsLeft, recordFailedAttempt } from '../_shared/rate-limit.ts';
 
@@ -30,6 +37,9 @@ const TYPE_KEY = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PIN = /^\d{4,12}$/;
 const MAX_BATCH = 200;
+const MAX_IMPORT_LINES = 500;
+const MAX_IMPORT_LINE = 2000;
+const SHA256 = /^[a-f0-9]{64}$/;
 
 function invalid(message: string): never {
   throw new HttpError(400, 'VALIDATION_ERROR', message);
@@ -142,7 +152,14 @@ async function listItems(request: Request, typeKey: string) {
   }
   const plugin = eventPlugin(typeKey);
   const entries = await transaction((tx) => loadEntries(tx, typeKey));
-  return jsonResponse({ items: entries.map((entry) => describeEntry(plugin, entry)) });
+  return jsonResponse({
+    items: entries.map((entry) => describeEntry(plugin, entry)),
+    // Signed addresses for the files the items refer to, by file id.
+    files: await fileAddressesFor(
+      serviceClient(),
+      entries.map((entry) => entry.item),
+    ),
+  });
 }
 
 async function createItem(request: Request, typeKey: string) {
@@ -162,6 +179,7 @@ async function updateItem(request: Request, typeKey: string, itemId: string) {
     const previous = existing.find((entry) => entry.id === itemId);
     if (!previous) throw new HttpError(404, 'NOT_FOUND', 'That item could not be found.');
     const data = checkItem(plugin, body.data, existing, previous);
+    await checkFileReferences(tx, typeKey, data);
     await tx`
       update public.library_items set data = ${tx.json(data as never)}, updated_at = now()
       where id = ${itemId}`;
@@ -201,6 +219,7 @@ async function updateBatch(request: Request, typeKey: string) {
       const index = existing.findIndex((entry) => entry.id === change.id);
       if (index === -1) throw new HttpError(404, 'NOT_FOUND', 'An item could not be found.');
       const data = checkItem(plugin, change.data, existing, existing[index]);
+      await checkFileReferences(tx, typeKey, data);
       existing[index] = { ...existing[index], item: data };
       await tx`
         update public.library_items set data = ${tx.json(data as never)}, updated_at = now()
@@ -210,6 +229,115 @@ async function updateBatch(request: Request, typeKey: string) {
     return saved;
   });
   return jsonResponse({ items });
+}
+
+/**
+ * POST /library/{typeKey}/import with `{ lines, dryRun }`. Each line is split on the
+ * vertical bar into the type's import columns, trimmed, the last column taking the rest of
+ * the line, and checked against the library and the lines before it. A refusal (such as a
+ * duplicate) is `refused`, any other failure `invalid`. Without a dry run the new lines are
+ * saved together.
+ */
+async function importItems(request: Request, typeKey: string) {
+  const plugin = requireType(await requireSession(request), typeKey);
+  const columns = plugin.library?.importColumns;
+  if (!columns || columns.length === 0) {
+    throw new HttpError(400, 'IMPORT_NOT_SUPPORTED', 'This library does not take pasted lines.');
+  }
+  const body = await readJson<{ lines?: unknown; dryRun?: unknown }>(request);
+  const lines = body.lines;
+  if (
+    !Array.isArray(lines) ||
+    lines.length < 1 ||
+    lines.length > MAX_IMPORT_LINES ||
+    !lines.every((line) => typeof line === 'string' && line.length <= MAX_IMPORT_LINE)
+  ) {
+    invalid(`Paste 1 to ${MAX_IMPORT_LINES} lines of up to ${MAX_IMPORT_LINE} characters.`);
+  }
+  const dryRun = body.dryRun !== false;
+  const results = await transaction(async (tx) => {
+    await lockLibrary(tx, typeKey);
+    const existing = await loadEntries(tx, typeKey);
+    const outcome: { status: 'new' | 'refused' | 'invalid'; reason?: string; item?: unknown }[] =
+      [];
+    for (const line of lines as string[]) {
+      const parts = line.split('|');
+      const input: Record<string, string> = {};
+      columns.forEach((column, index) => {
+        input[column] = (
+          index === columns.length - 1 ? parts.slice(index).join('|') : (parts[index] ?? '')
+        ).trim();
+      });
+      if (!line.trim()) {
+        outcome.push({ status: 'invalid', reason: 'This line is empty.' });
+        continue;
+      }
+      try {
+        const data = checkItem(plugin, input, existing);
+        await checkFileReferences(tx, typeKey, data);
+        if (!dryRun) {
+          const [row] = await tx<{ id: string }[]>`
+            insert into public.library_items (type_key, data)
+            values (${typeKey}, ${tx.json(data as never)}) returning id`;
+          existing.push({ id: row.id, item: data, used: false, archived: false, usage: [] });
+        } else {
+          // Later lines are checked against this one too.
+          existing.push({
+            id: crypto.randomUUID(),
+            item: data,
+            used: false,
+            archived: false,
+            usage: [],
+          });
+        }
+        outcome.push({ status: 'new', item: data });
+      } catch (error) {
+        if (!(error instanceof HttpError)) throw error;
+        outcome.push({
+          status: error.code === 'ITEM_REFUSED' ? 'refused' : 'invalid',
+          reason: error.message,
+        });
+      }
+    }
+    return outcome;
+  });
+  return jsonResponse({
+    dryRun,
+    results,
+    saved: dryRun ? 0 : results.filter((result) => result.status === 'new').length,
+  });
+}
+
+/**
+ * POST /library/{typeKey}/files with `{ name, size, mime, sha256 }` → `{ fileId, uploadUrl }`.
+ * An identical file already stored for the type returns its id and no upload address.
+ */
+async function uploadFile(request: Request, typeKey: string) {
+  requireType(await requireSession(request), typeKey);
+  const body = await readJson<{ name?: unknown; size?: unknown; mime?: unknown; sha256?: unknown }>(
+    request,
+  );
+  if (typeof body.name !== 'string' || body.name.length < 1 || body.name.length > 200) {
+    invalid('A file needs a name.');
+  }
+  if (typeof body.size !== 'number' || !Number.isInteger(body.size) || body.size < 1) {
+    invalid('A file needs its size in bytes.');
+  }
+  if (typeof body.mime !== 'string' || body.mime.length > 100) invalid('A file needs its type.');
+  if (typeof body.sha256 !== 'string' || !SHA256.test(body.sha256)) {
+    invalid('A file needs its SHA-256 hash.');
+  }
+  const client = serviceClient();
+  const outcome = await transaction(async (tx) => {
+    await lockLibrary(tx, typeKey);
+    return registerUpload(tx, client, typeKey, {
+      mime: (body.mime as string).toLowerCase(),
+      size: body.size as number,
+      sha256: body.sha256 as string,
+    });
+  });
+  await removeStoredFiles(client, outcome.removed);
+  return jsonResponse({ fileId: outcome.fileId, uploadUrl: outcome.uploadUrl }, 201);
 }
 
 /** POST …/items/{id}/archive with `{ archived }` (default true): hides or restores an item. */
@@ -312,6 +440,8 @@ async function handle(request: Request): Promise<Response> {
   }
   if (first === 'session' && !second) return openSession(request);
   if (first && second === 'pin' && !third) return setTypePin(request, first);
+  if (first && second === 'import' && !third) return importItems(request, first);
+  if (first && second === 'files' && !third) return uploadFile(request, first);
   if (first && second === 'items') {
     if (!third) return createItem(request, first);
     if (third === 'batch' && !fourth) return updateBatch(request, first);

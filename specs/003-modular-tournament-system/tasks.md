@@ -207,16 +207,16 @@
 
 **Purpose**: Platform capabilities the quiz board specification relies on (increment 12).
 
-- [ ] T079 Add `broadcast` support: call it after each accepted action in `supabase/functions/_shared/events/engine.ts`, carry `version` and `live` on the realtime message, and expose `live` and `refresh()` to event views in `src/features/tournament/useTournament.ts`.
-- [ ] T080 Create `supabase/migrations/015_tiebreak_and_files.sql` with `events.parent_event_id`, `role`, `tie`, the `tiebreak` status, `game_nights.winner_tiebreak`, and `library_files`.
-- [ ] T081 Implement the tie-breaker step in the engine and `supabase/functions/game-nights/events.ts`: unresolved results, child event with tied entrants only, stand, repeat, and final results with `tieBreaks`.
-- [ ] T082 [P] Build the `host-decides` tie-breaker in `supabase/functions/_shared/events/host-decides/` and `src/events/host-decides/`, and the host's tie screen in `src/features/tournament/TieBreak.tsx`.
-- [ ] T083 Implement the tournament-level tie choice on complete (joint winners or tie-breaker) in `supabase/functions/game-nights/` and `src/features/tournament/Settings.tsx`.
-- [ ] T084 Implement library file upload, a private storage bucket, signed upload and download addresses, de-duplication by hash, sweep on upload, batch item updates, and `$file` replacement in views in `supabase/functions/library/` and the engine, with size and type limits.
-- [ ] T085 [P] Implement bulk import with dry run in `supabase/functions/library/` and the paste-and-preview screen in `src/features/library/`.
-- [ ] T086 Change `validateItem` to receive existing and previous items, and re-run `setup.validate` at Start with a change summary for the host.
-- [ ] T087 [P] Add the tap-to-allow-sound prompt to `src/features/display/`.
-- [ ] T088 Extend the practice event to use `broadcast`, a library file, bulk import, and an unresolved tie, and add integration tests in `tests/integration/additions.test.ts` covering each, including that files and private state never reach the wrong role.
+- [x] T079 Add `broadcast` support: call it after each accepted action in `supabase/functions/_shared/events/engine.ts`, carry `version` and `live` on the realtime message, and expose `live` and `refresh()` to event views in `src/features/tournament/useTournament.ts`.
+- [x] T080 Create `supabase/migrations/015_tiebreak_and_files.sql` with `events.parent_event_id`, `role`, `tie`, the `tiebreak` status, `game_nights.winner_tiebreak`, and `library_files`.
+- [x] T081 Implement the tie-breaker step in the engine and `supabase/functions/game-nights/events.ts`: unresolved results, child event with tied entrants only, stand, repeat, and final results with `tieBreaks`.
+- [x] T082 [P] Build the `host-decides` tie-breaker in `supabase/functions/_shared/events/host-decides/` and `src/events/host-decides/`, and the host's tie screen in `src/features/tournament/TieBreak.tsx`.
+- [x] T083 Implement the tournament-level tie choice on complete (joint winners or tie-breaker) in `supabase/functions/game-nights/` and `src/features/tournament/Settings.tsx`.
+- [x] T084 Implement library file upload, a private storage bucket, signed upload and download addresses, de-duplication by hash, sweep on upload, batch item updates, and `$file` replacement in views in `supabase/functions/library/` and the engine, with size and type limits.
+- [x] T085 [P] Implement bulk import with dry run in `supabase/functions/library/` and the paste-and-preview screen in `src/features/library/`.
+- [x] T086 Change `validateItem` to receive existing and previous items, and re-run `setup.validate` at Start with a change summary for the host.
+- [x] T087 [P] Add the tap-to-allow-sound prompt to `src/features/display/`.
+- [x] T088 Extend the practice event to use `broadcast`, a library file, bulk import, and an unresolved tie, and add integration tests in `tests/integration/additions.test.ts` covering each, including that files and private state never reach the wrong role.
 
 ---
 

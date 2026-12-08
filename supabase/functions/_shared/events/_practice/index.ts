@@ -12,6 +12,11 @@
 // entry. A player who went
 // away and comes back answers again from the current question. Finishing warns when some
 // players with a phone have not answered anything.
+//
+// With `breakTies` on, players (or teams) level on the top score are reported as a tie for
+// a tie-breaker; the tie-breaker's first place gets one extra point, out of one more
+// possible point for everyone who was level. A library question may carry a picture,
+// `{ "$file": id }`, shown with that question only.
 
 /** Players with a phone who have not answered any question so far. */
 function silentPlayers(state: PracticeState, roster: Roster): string[] {
@@ -31,11 +36,14 @@ import {
   type EventPlugin,
   type EventResults,
   type Roster,
+  type TieBreak,
 } from '../types.ts';
 
 export interface PracticeQuestion {
   prompt: string;
   answer: string;
+  /** A picture shown with the question. */
+  image?: { $file: string };
 }
 
 export interface PracticeConfig {
@@ -43,6 +51,8 @@ export interface PracticeConfig {
   secondsPerQuestion: number;
   /** Questions also come from the library in setup, and at least one must be picked. */
   fromLibrary?: boolean;
+  /** Players level on the top score go to a tie-breaker. */
+  breakTies?: boolean;
 }
 
 /** Questions picked from the library, copied so play does not depend on the library. */
@@ -73,6 +83,7 @@ export interface PracticeView {
   index: number;
   total: number;
   prompt: string;
+  image: { $file: string } | null;
   deadline: string;
   closed: boolean;
   done: boolean;
@@ -114,6 +125,10 @@ export function validatePracticeConfig(input: unknown): PracticeConfig {
     invalidConfig('Taking questions from the library is on or off.');
   }
   const fromLibrary = raw.fromLibrary === true;
+  if (raw.breakTies !== undefined && typeof raw.breakTies !== 'boolean') {
+    invalidConfig('Breaking ties is on or off.');
+  }
+  const breakTies = raw.breakTies === true;
   const questionsInput = raw.questions ?? (fromLibrary ? [] : DEFAULT_CONFIG.questions);
   const fewest = fromLibrary ? 0 : 1;
   if (
@@ -135,9 +150,12 @@ export function validatePracticeConfig(input: unknown): PracticeConfig {
   if (typeof seconds !== 'number' || !Number.isInteger(seconds) || seconds < 1 || seconds > 600) {
     invalidConfig('Seconds per question must be a whole number from 1 to 600.');
   }
-  return fromLibrary
-    ? { questions, secondsPerQuestion: seconds, fromLibrary }
-    : { questions, secondsPerQuestion: seconds };
+  return {
+    questions,
+    secondsPerQuestion: seconds,
+    ...(fromLibrary ? { fromLibrary } : {}),
+    ...(breakTies ? { breakTies } : {}),
+  };
 }
 
 const MAX_LIBRARY_QUESTIONS = 20;
@@ -159,14 +177,25 @@ function readQuestion(input: unknown): PracticeQuestion {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     throw new EventError('VALIDATION_ERROR', 'A question needs a prompt and an answer.');
   }
-  const { prompt, answer } = input as Record<string, unknown>;
+  const { prompt, answer, image } = input as Record<string, unknown>;
   const clean = (value: unknown, label: string, max: number) => {
     if (typeof value !== 'string' || !value.trim() || value.trim().length > max) {
       throw new EventError('VALIDATION_ERROR', `${label} must be 1 to ${max} characters.`);
     }
     return value.trim();
   };
-  return { prompt: clean(prompt, 'The question', 200), answer: clean(answer, 'The answer', 60) };
+  const question: PracticeQuestion = {
+    prompt: clean(prompt, 'The question', 200),
+    answer: clean(answer, 'The answer', 60),
+  };
+  if (image !== undefined && image !== null && image !== '') {
+    const fileId = (image as { $file?: unknown }).$file;
+    if (typeof fileId !== 'string' || !/^[0-9a-f-]{36}$/i.test(fileId)) {
+      throw new EventError('VALIDATION_ERROR', 'The picture could not be read.');
+    }
+    question.image = { $file: fileId };
+  }
+  return question;
 }
 
 export function normaliseAnswer(answer: string): string {
@@ -254,6 +283,37 @@ function answeringParticipant(actor: Actor, roster: Roster): string {
   return player.participantId;
 }
 
+/**
+ * With `breakTies` on, entrants level on a top score above zero are a tie to break. Once
+ * broken, the tie-breaker's first place (unless everyone stayed level) wins a point.
+ */
+function topTie(
+  config: PracticeConfig,
+  scores: Record<string, number>,
+  tieBreaks: TieBreak[] | undefined,
+): {
+  unresolved: { place: number; ids: string[] } | null;
+  level: string[];
+  winners: string[];
+  order: string[][] | null;
+} {
+  const none = { unresolved: null, level: [], winners: [], order: null };
+  if (!config.breakTies) return none;
+  const top = Math.max(0, ...Object.values(scores));
+  const level = Object.keys(scores).filter((id) => scores[id] === top);
+  if (top <= 0 || level.length < 2) return none;
+  const settled = tieBreaks?.find(
+    (entry) => entry.ids.length === level.length && level.every((id) => entry.ids.includes(id)),
+  );
+  if (!settled) return { ...none, unresolved: { place: 1, ids: level } };
+  return {
+    unresolved: null,
+    level,
+    winners: settled.order.length > 1 ? settled.order[0] : [],
+    order: settled.order,
+  };
+}
+
 function makePractice(
   kind: 'individual' | 'team',
 ): EventPlugin<
@@ -276,6 +336,7 @@ function makePractice(
     needsPhones: true,
     defaultAllowLateJoin: true,
     defaultConfig: DEFAULT_CONFIG,
+    ties: 'tiebreaker',
 
     validateConfig: validatePracticeConfig,
 
@@ -311,7 +372,12 @@ function makePractice(
           }
           const question = readQuestion(entry.item);
           const before = saved[index];
-          if (before && (before.prompt !== question.prompt || before.answer !== question.answer)) {
+          if (
+            before &&
+            (before.prompt !== question.prompt ||
+              before.answer !== question.answer ||
+              before.image?.$file !== question.image?.$file)
+          ) {
             changes.push(`“${question.prompt}” was updated from the library.`);
           }
           itemIds.push(id);
@@ -468,6 +534,8 @@ function makePractice(
         index: state.index,
         total: round(ctx).questions.length,
         prompt: round(ctx).questions[state.index].prompt,
+        // Only the current question's picture is ever in a view.
+        image: round(ctx).questions[state.index].image ?? null,
         deadline: state.deadline,
         closed: state.closed,
         done: state.done,
@@ -504,41 +572,61 @@ function makePractice(
       };
     },
 
-    results(state, roster, ctx): EventResults {
+    results(state, roster, ctx, tieBreaks): EventResults {
       if (isOpen(state))
         throw new EventError('EVENT_NOT_READY', 'Close the current question first.');
       const asked = questionsAsked(state);
       if (kind === 'team') {
         const teams = teamPoints(state, round(ctx), roster);
+        const tie = topTie(ctx.config, teams, tieBreaks);
+        if (tie.unresolved) return { players: {}, unresolved: [tie.unresolved] };
+        const possible = (teamId: string | null) =>
+          asked + (teamId && tie.level.includes(teamId) ? 1 : 0);
+        for (const teamId of tie.winners) teams[teamId] += 1;
         return {
           players: Object.fromEntries(
             roster.players.map((player) => [
               player.participantId,
-              { points: player.teamId ? (teams[player.teamId] ?? 0) : 0, possible: asked },
+              {
+                points: player.teamId ? (teams[player.teamId] ?? 0) : 0,
+                possible: possible(player.teamId),
+              },
             ]),
           ),
           teams,
           teamLabels: Object.fromEntries(
-            Object.entries(teams).map(([teamId, score]) => [teamId, `${score} of ${asked}`]),
+            Object.entries(teams).map(([teamId, score]) => [
+              teamId,
+              `${score} of ${possible(teamId)}`,
+            ]),
           ),
-          recap: { questionsAsked: asked },
+          recap: { questionsAsked: asked, ...(tie.order ? { tieBreak: tie.order } : {}) },
           usedItemIds: itemsReached(state, asked),
         };
       }
       const points = individualPoints(state, round(ctx));
       // Players without a phone could not take part: no entry for them.
       const withPhones = roster.players.filter((player) => player.hasDevice);
+      const scores = Object.fromEntries(
+        withPhones.map((player) => [player.participantId, points[player.participantId] ?? 0]),
+      );
+      const tie = topTie(ctx.config, scores, tieBreaks);
+      if (tie.unresolved) return { players: {}, unresolved: [tie.unresolved] };
       return {
         players: Object.fromEntries(
-          withPhones.map((player) => [
-            player.participantId,
-            {
-              points: points[player.participantId] ?? 0,
-              possible: Math.max(0, asked - (state.joinedAt[player.participantId] ?? 0)),
-            },
-          ]),
+          withPhones.map((player) => {
+            const id = player.participantId;
+            const level = tie.level.includes(id) ? 1 : 0;
+            return [
+              id,
+              {
+                points: scores[id] + (tie.winners.includes(id) ? 1 : 0),
+                possible: Math.max(0, asked - (state.joinedAt[id] ?? 0)) + level,
+              },
+            ];
+          }),
         ),
-        recap: { questionsAsked: asked },
+        recap: { questionsAsked: asked, ...(tie.order ? { tieBreak: tie.order } : {}) },
         usedItemIds: itemsReached(state, asked),
       };
     },

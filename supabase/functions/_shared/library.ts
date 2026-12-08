@@ -3,6 +3,7 @@
 // engine to record which items a finished or cancelled event used.
 import type { Tx } from './db.ts';
 import { HttpError } from './errors.ts';
+import { checkFileReferences } from './files.ts';
 import {
   EventError,
   type EventPlugin,
@@ -138,6 +139,7 @@ export async function addItem(tx: Tx, plugin: EventPlugin, input: unknown) {
   await lockLibrary(tx, plugin.key);
   const existing = await loadEntries(tx, plugin.key);
   const data = checkItem(plugin, input, existing);
+  await checkFileReferences(tx, plugin.key, data);
   const [row] = await tx<{ id: string }[]>`
     insert into public.library_items (type_key, data)
     values (${plugin.key}, ${tx.json(data as never)})

@@ -15,7 +15,10 @@ import { gameNightApi } from './game-night-api';
 import { HostControls } from './HostControls';
 import { JoinPanel } from './JoinPanel';
 import { PlayerHome } from './PlayerHome';
-import { DisplayLink, Housekeeping, WifiSettings } from './Settings';
+import { DisplayLink, Housekeeping, TieChoice, WifiSettings } from './Settings';
+import { TieBreak } from './TieBreak';
+import { listedEvents, liveEventOf } from './live-event';
+import { ApiRequestError } from '../../lib/api-client';
 import { SpectatorHome } from './SpectatorHome';
 import { defaultTab, TAB_LABELS, tabsFor, type ScreenRole, type TournamentTab } from './tabs';
 import { useTournament } from './useTournament';
@@ -40,6 +43,8 @@ export function GameNightPage({
   const { gameNight, error, loading, refresh, refreshEvent, liveFor, setError, realtimeConnected } =
     useTournament(spectatorCode, display);
   const [busyAction, setBusyAction] = useState('');
+  // Ending with players level on the top score asks how to settle it.
+  const [tieQuestion, setTieQuestion] = useState('');
   // The chosen tab holds until the tournament starts or ends, or a new event starts; then
   // the screen opens the right tab again. A tab that goes away falls back the same way.
   const [choice, setChoice] = useState<{
@@ -57,20 +62,23 @@ export function GameNightPage({
       ? (gameNight.participants.find(({ id }) => id === gameNight.adminParticipantId) ?? null)
       : null;
   const standings = gameNight?.participants.filter((participant) => !participant.removed) ?? [];
-  const liveEvent =
-    gameNight?.events.find((event) => event.status === 'active' || event.status === 'forming') ??
-    null;
+  const liveEvent = liveEventOf(gameNight?.events);
   const role: ScreenRole = isHost ? 'admin' : self ? 'player' : 'spectator';
 
-  async function completeGame() {
-    if (!hostCapability || !window.confirm('End this tournament and save the final scores?'))
-      return;
+  async function completeGame(ties?: 'joint' | 'tiebreak') {
+    if (!hostCapability) return;
+    if (!ties && !window.confirm('End this tournament and save the final scores?')) return;
     setBusyAction('complete');
     try {
-      await gameNightApi.complete(spectatorCode, hostCapability);
+      await gameNightApi.complete(spectatorCode, hostCapability, ties);
+      setTieQuestion('');
       await refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not complete this tournament.');
+      if (cause instanceof ApiRequestError && cause.code === 'TIE_UNDECIDED') {
+        setTieQuestion(cause.message);
+      } else {
+        setError(cause instanceof Error ? cause.message : 'Could not complete this tournament.');
+      }
     } finally {
       setBusyAction('');
     }
@@ -104,20 +112,36 @@ export function GameNightPage({
   const selectTab = (next: TournamentTab) =>
     setChoice({ tab: next, status: gameNight.status, liveEventId });
 
-  const liveEventPanel = liveEvent && (
-    <EventHost
-      code={spectatorCode}
-      event={liveEvent}
-      participants={gameNight.participants}
-      viewerParticipantId={display ? null : (gameNight.viewer?.participantId ?? null)}
-      live={liveFor(liveEvent.id)}
-      display={display}
-      lateArrivals={display ? undefined : gameNight.pending?.lateArrivals}
-      refresh={() => refreshEvent(liveEvent.id)}
-      onChanged={refresh}
-      onError={setError}
-    />
-  );
+  const liveEventPanel =
+    liveEvent?.status === 'tiebreak' ? (
+      <TieBreak
+        code={spectatorCode}
+        event={liveEvent}
+        events={gameNight.events}
+        participants={gameNight.participants}
+        viewerParticipantId={display ? null : (gameNight.viewer?.participantId ?? null)}
+        display={display}
+        liveFor={liveFor}
+        refreshEvent={refreshEvent}
+        onChanged={refresh}
+        onError={setError}
+      />
+    ) : (
+      liveEvent && (
+        <EventHost
+          code={spectatorCode}
+          event={liveEvent}
+          participants={gameNight.participants}
+          viewerParticipantId={display ? null : (gameNight.viewer?.participantId ?? null)}
+          live={liveFor(liveEvent.id)}
+          display={display}
+          lateArrivals={display ? undefined : gameNight.pending?.lateArrivals}
+          refresh={() => refreshEvent(liveEvent.id)}
+          onChanged={refresh}
+          onError={setError}
+        />
+      )
+    );
 
   if (display) {
     return (
@@ -276,11 +300,19 @@ export function GameNightPage({
                         <button
                           className="button secondary"
                           disabled={busyAction === 'complete' || Boolean(liveEvent)}
-                          onClick={completeGame}
+                          onClick={() => void completeGame()}
                         >
                           End tournament
                         </button>
                       </section>
+                    )}
+                    {gameNight.status === 'active' && tieQuestion && !liveEvent && (
+                      <TieChoice
+                        question={tieQuestion}
+                        busy={busyAction === 'complete'}
+                        onChoose={(ties) => void completeGame(ties)}
+                        onCancel={() => setTieQuestion('')}
+                      />
                     )}
                   </>
                 )}
@@ -292,7 +324,9 @@ export function GameNightPage({
                     {gameNight.status === 'active' && (
                       <CorrectionForm
                         code={spectatorCode}
-                        events={gameNight.events.filter((event) => event.status === 'finished')}
+                        events={listedEvents(gameNight.events).filter(
+                          (event) => event.status === 'finished' && event.role !== 'tiebreaker',
+                        )}
                         participants={gameNight.participants}
                         onChanged={refresh}
                         onError={setError}

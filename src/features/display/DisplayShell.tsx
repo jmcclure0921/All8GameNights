@@ -11,6 +11,8 @@ import type { EventSummary, GameNight, Participant } from '../tournament/types';
 import { AttentionBanner, ConnectionWarning } from './Attention';
 import { DisplayHeader } from './Header';
 import { phoneCall } from './phone-call';
+import { useSoundAllowed } from './sound';
+import { SoundPrompt } from './SoundPrompt';
 
 function LastResults({
   event,
@@ -106,9 +108,11 @@ export function DisplayShell({
   connected: boolean;
 }) {
   const call = phoneCall(liveEvent, gameNight.participants);
+  const soundAllowed = useSoundAllowed();
   return (
     <section className="display-shell" aria-label="Shared display">
       <DisplayHeader code={code} wifi={gameNight.wifi ?? null} slim={Boolean(liveEvent)} />
+      <SoundPrompt allowed={soundAllowed} />
       <ConnectionWarning connected={connected} />
       {call && <AttentionBanner call={call} />}
       {gameNight.status === 'completed' ? (
