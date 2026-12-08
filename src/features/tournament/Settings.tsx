@@ -135,3 +135,94 @@ export function DisplayLink({ code }: { code: string }) {
     </section>
   );
 }
+
+/** Reopening a completed tournament and deleting one, each behind the admin PIN. */
+export function Housekeeping({
+  code,
+  completed,
+  onChanged,
+  onDeleted,
+}: {
+  code: string;
+  completed: boolean;
+  onChanged(): Promise<void> | void;
+  onDeleted(): void;
+}) {
+  const [pin, setPin] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const validPin = /^\d{4,8}$/.test(pin);
+
+  async function run(work: () => Promise<void>, failure: string) {
+    setBusy(true);
+    setError('');
+    try {
+      await work();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : failure);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="panel stack" aria-labelledby="housekeeping-heading">
+      <h2 id="housekeeping-heading">Fix or remove this tournament</h2>
+      <p className="muted">
+        {completed
+          ? 'Reopen it to correct results or play on; it leaves the Hall of Fame until it is ended again. '
+          : ''}
+        Deleting removes the tournament, its events, and its scores for good. Player profiles stay.
+      </p>
+      <label>
+        Admin PIN
+        <input
+          className="field"
+          type="password"
+          inputMode="numeric"
+          autoComplete="off"
+          value={pin}
+          onChange={(change) => setPin(change.target.value)}
+        />
+      </label>
+      <div className="actions">
+        {completed && (
+          <button
+            className="button secondary"
+            disabled={busy || !validPin}
+            onClick={() => {
+              if (!window.confirm('Reopen this tournament?')) return;
+              void run(async () => {
+                await gameNightApi.reopen(code, pin);
+                setPin('');
+                await onChanged();
+              }, 'Could not reopen the tournament.');
+            }}
+          >
+            Reopen tournament
+          </button>
+        )}
+        <button
+          className="button secondary"
+          disabled={busy || !validPin}
+          onClick={() => {
+            if (
+              !window.confirm(
+                'Delete this tournament with all its events and scores? This cannot be undone.',
+              )
+            ) {
+              return;
+            }
+            void run(async () => {
+              await gameNightApi.remove(code, pin);
+              onDeleted();
+            }, 'Could not delete the tournament.');
+          }}
+        >
+          Delete tournament
+        </button>
+      </div>
+      {error && <p role="alert">{error}</p>}
+    </section>
+  );
+}

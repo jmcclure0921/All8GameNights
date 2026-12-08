@@ -30,6 +30,18 @@ export const scoringApi = {
       `game-nights/${code}/scores/adjustments`,
       { method: 'POST', tournamentCode: code, body: request },
     ),
+
+  /** Corrects a finished event's result for one player or every member of one team. */
+  correct: (
+    code: string,
+    eventId: string,
+    request: ({ participantId: string } | { teamId: string }) & { delta: number; reason?: string },
+  ) =>
+    apiRequest<{ corrected: number }>(`game-nights/${code}/events/${eventId}/corrections`, {
+      method: 'POST',
+      tournamentCode: code,
+      body: request,
+    }),
 };
 
 export const MAX_ADJUSTMENT = 10000;

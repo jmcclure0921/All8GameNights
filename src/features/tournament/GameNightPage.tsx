@@ -6,6 +6,7 @@ import { PlayersPanel } from '../roster/PlayersPanel';
 import { FixedTeamsPanel } from '../teams/Forming';
 import { HostOfferControls } from '../hosts/HostControls';
 import { AdjustmentForm } from '../scoring/AdjustmentForm';
+import { CorrectionForm } from '../scoring/CorrectionForm';
 import { Scoreboard } from '../scoring/Scoreboard';
 import { AdminClaim, AdminSettings } from './AdminClaim';
 import { EventHost } from './EventHost';
@@ -14,7 +15,7 @@ import { gameNightApi } from './game-night-api';
 import { HostControls } from './HostControls';
 import { JoinPanel } from './JoinPanel';
 import { PlayerHome } from './PlayerHome';
-import { DisplayLink, WifiSettings } from './Settings';
+import { DisplayLink, Housekeeping, WifiSettings } from './Settings';
 import { SpectatorHome } from './SpectatorHome';
 import { defaultTab, TAB_LABELS, tabsFor, type ScreenRole, type TournamentTab } from './tabs';
 import { useTournament } from './useTournament';
@@ -289,6 +290,15 @@ export function GameNightPage({
                       <Scoreboard code={spectatorCode} participants={standings} />
                     )}
                     {gameNight.status === 'active' && (
+                      <CorrectionForm
+                        code={spectatorCode}
+                        events={gameNight.events.filter((event) => event.status === 'finished')}
+                        participants={gameNight.participants}
+                        onChanged={refresh}
+                        onError={setError}
+                      />
+                    )}
+                    {gameNight.status === 'active' && (
                       <AdjustmentForm
                         code={spectatorCode}
                         participants={standings}
@@ -345,6 +355,12 @@ export function GameNightPage({
                         <DisplayLink code={spectatorCode} />
                       </>
                     )}
+                    <Housekeeping
+                      code={spectatorCode}
+                      completed={gameNight.status === 'completed'}
+                      onChanged={refresh}
+                      onDeleted={onLeave}
+                    />
                     <AdminSettings
                       code={spectatorCode}
                       hasPlayer={Boolean(adminPlayer)}

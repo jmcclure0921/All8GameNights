@@ -8,6 +8,7 @@ import { addParticipant, adminRosterAction, setAway } from './roster.ts';
 import { checkIn, moveStatus, requestMove, searchProfiles, undoCheckIn } from './check-in.ts';
 import { addAdjustment, listScores } from './scores.ts';
 import { completeGameNight } from './complete.ts';
+import { addCorrection, deleteGameNight, reopenGameNight } from './housekeeping.ts';
 import { changeAdminPin, claimAdmin, setAdminSitOut, setWifi } from './admin.ts';
 import { readGameNight } from './read.ts';
 import { confirmDraft, moveFixedTeams, moveInDraft } from './teams.ts';
@@ -137,12 +138,15 @@ async function handle(request: Request): Promise<Response> {
       tick,
       finish: finishEventRoute,
       cancel: cancelEventRoute,
+      corrections: addCorrection,
     };
     if (!action) return updateEvent(request, spectatorCode, id);
     const route = Object.hasOwn(eventRoutes, action) ? eventRoutes[action] : undefined;
     if (route) return route(request, spectatorCode, id);
   }
   if (resource === 'complete') return completeGameNight(request, spectatorCode);
+  if (resource === 'reopen' && !id) return reopenGameNight(request, spectatorCode);
+  if (resource === 'delete' && !id) return deleteGameNight(request, spectatorCode);
   throw new HttpError(404, 'NOT_FOUND', 'The requested game-night operation was not found.');
 }
 

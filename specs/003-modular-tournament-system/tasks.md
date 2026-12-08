@@ -196,10 +196,10 @@
 
 **Independent test**: A finished event's result is corrected for a team, a completed tournament is reopened by PIN, and a tournament is deleted.
 
-- [ ] T075 [US11] Create `supabase/migrations/014_corrections.sql` for correction entries, reopen, and cascading tournament deletion.
-- [ ] T076 [US11] Implement event corrections, reopen, and delete in `supabase/functions/game-nights/` per the API contract.
-- [ ] T077 [P] [US11] Build the correction form, reopen, and delete controls with confirmations in `src/features/scoring/` and `src/features/tournament/Settings.tsx`.
-- [ ] T078 [US11] Add integration tests for corrections, reopen, deletion, and no-winner-when-nobody-scored in `tests/integration/corrections.test.ts`.
+- [x] T075 [US11] Create `supabase/migrations/014_corrections.sql` for correction entries, reopen, and cascading tournament deletion.
+- [x] T076 [US11] Implement event corrections, reopen, and delete in `supabase/functions/game-nights/` per the API contract.
+- [x] T077 [P] [US11] Build the correction form, reopen, and delete controls with confirmations in `src/features/scoring/` and `src/features/tournament/Settings.tsx`.
+- [x] T078 [US11] Add integration tests for corrections, reopen, deletion, and no-winner-when-nobody-scored in `tests/integration/corrections.test.ts`.
 
 ---
 

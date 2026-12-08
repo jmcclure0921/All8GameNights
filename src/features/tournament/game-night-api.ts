@@ -52,6 +52,22 @@ export const gameNightApi = {
       body: { sitOut },
     }),
 
+  /** Reopens a completed tournament (completed → active); needs the admin PIN again. */
+  reopen: (spectatorCode: string, adminPin: string) =>
+    apiRequest<{ gameNight: GameNight }>(`game-nights/${spectatorCode}/reopen`, {
+      method: 'POST',
+      tournamentCode: spectatorCode,
+      body: { adminPin },
+    }),
+
+  /** Deletes the tournament and everything it owns; needs the admin PIN again. */
+  remove: (spectatorCode: string, adminPin: string) =>
+    apiRequest<{ deleted: true }>(`game-nights/${spectatorCode}/delete`, {
+      method: 'POST',
+      tournamentCode: spectatorCode,
+      body: { adminPin },
+    }),
+
   /** Saves the Wi-Fi details shown on the display, or clears them with `null`. */
   setWifi: (spectatorCode: string, wifi: WifiDetails | null) =>
     apiRequest<{ wifi: WifiDetails | null }>(`game-nights/${spectatorCode}/wifi`, {
