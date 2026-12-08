@@ -4,7 +4,7 @@
 
 - Node.js/npm, Docker Desktop, and the Supabase CLI
 - Dependencies installed with `npm install`
-- The organiser PIN set in the local configuration (see `.env.example`)
+- The organiser PIN set in the local configuration (see `supabase/functions/.env.example`; it is `1234` until you set one)
 - A phone on the same network, plus a second browser window to act as the shared screen
 
 ## Start local services
@@ -13,7 +13,7 @@
 npm run start:local
 ```
 
-Open the app on the admin device using the machine's network address, not `localhost`, so the join code works for phones. Start with the test flag (documented in the README) so the practice event is available; without it no event types are offered, which is expected for this feature.
+Open the app on the admin device using the machine's network address, not `localhost`, so the join code works for phones. Start with the test flag (`ENABLE_TEST_EVENTS=1` in `supabase/functions/.env`, documented in the README) so the practice event is available; without it no event types are offered, which is expected for this feature.
 
 ## Validate the feature
 
