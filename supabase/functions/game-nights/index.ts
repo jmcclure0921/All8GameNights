@@ -8,7 +8,7 @@ import { addParticipant, adminRosterAction, setAway } from './roster.ts';
 import { checkIn, moveStatus, requestMove, searchProfiles, undoCheckIn } from './check-in.ts';
 import { addAdjustment, listScores } from './scores.ts';
 import { completeGameNight } from './complete.ts';
-import { changeAdminPin, claimAdmin, setAdminSitOut } from './admin.ts';
+import { changeAdminPin, claimAdmin, setAdminSitOut, setWifi } from './admin.ts';
 import { readGameNight } from './read.ts';
 import { confirmDraft, moveFixedTeams, moveInDraft } from './teams.ts';
 import { offerHost, reclaimHost, respondToHostOffer } from './hosts.ts';
@@ -97,6 +97,7 @@ async function handle(request: Request): Promise<Response> {
   if (resource === 'admin' && id === 'sit-out' && !action) {
     return setAdminSitOut(request, spectatorCode);
   }
+  if (resource === 'wifi' && !id) return setWifi(request, spectatorCode);
   if (resource === 'start') return startGameNight(request, spectatorCode);
   if (resource === 'scores' && id === 'adjustments' && !action) {
     return addAdjustment(request, spectatorCode);

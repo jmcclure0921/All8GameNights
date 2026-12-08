@@ -16,7 +16,7 @@ import { noteTournament } from '../_shared/errors.ts';
 import { HttpError } from '../_shared/http.ts';
 
 const NIGHT_COLUMNS =
-  'id, status, created_at, started_at, completed_at, team_mode, team_name_mode, host_token_hash, admin_participant_id, admin_sits_out';
+  'id, status, created_at, started_at, completed_at, team_mode, team_name_mode, host_token_hash, admin_participant_id, admin_sits_out, wifi_ssid, wifi_password, wifi_security';
 
 /** The setup the host works on: as saved, or the event type's initial setup before that. */
 function hostSetup(plugin: EventPlugin | null, event: EventRow): unknown {
@@ -143,10 +143,27 @@ export function mapParticipant(row: Record<string, unknown>) {
   };
 }
 
+/** The Wi-Fi details as the snapshot gives them, or null when none are saved. */
+export function wifiOf(row: {
+  wifi_ssid?: unknown;
+  wifi_password?: unknown;
+  wifi_security?: unknown;
+}): { ssid: string; password: string | null; security: string } | null {
+  if (typeof row.wifi_ssid !== 'string') return null;
+  return {
+    ssid: row.wifi_ssid,
+    password: typeof row.wifi_password === 'string' ? row.wifi_password : null,
+    security: typeof row.wifi_security === 'string' ? row.wifi_security : 'WPA',
+  };
+}
+
 type NightForSnapshot = Record<string, unknown> & {
   id: string;
   admin_participant_id?: string | null;
   admin_sits_out?: boolean;
+  wifi_ssid?: string | null;
+  wifi_password?: string | null;
+  wifi_security?: string | null;
 };
 
 export async function getSnapshot(
@@ -278,6 +295,7 @@ export async function getSnapshot(
       teamMode: night.team_mode ?? null,
       teamNameMode: night.team_name_mode ?? null,
       serverNow: new Date().toISOString(),
+      wifi: wifiOf(night),
       viewer: {
         role: viewer?.role ?? 'viewer',
         participantId: viewer?.participantId ?? null,

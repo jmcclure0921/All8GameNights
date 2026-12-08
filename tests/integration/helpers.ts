@@ -186,6 +186,7 @@ export interface Snapshot {
     events: SnapshotEvent[];
     eventTypes: { key: string; kind: string; name: string }[];
     fixedTeams: { id: string; teams: { id: string; name: string; memberIds: string[] }[] } | null;
+    wifi: { ssid: string; password: string | null; security: string } | null;
   };
 }
 

@@ -1,10 +1,10 @@
 // Admin control on any device: claim it with the tournament's admin PIN, change the PIN,
-// and the admin's own switch to sit out of events.
+// the admin's own switch to sit out of events, and the Wi-Fi details for the display.
 import { hashPin, verifyPin } from '../_shared/capabilities.ts';
 import { noteActorRole } from '../_shared/errors.ts';
 import { HttpError, jsonResponse, readJson } from '../_shared/http.ts';
 import { assertAttemptsLeft, recordFailedAttempt } from '../_shared/rate-limit.ts';
-import { requireTournamentAdmin, resolveNight } from './shared.ts';
+import { requireTournamentAdmin, resolveNight, wifiOf } from './shared.ts';
 
 const PIN = /^\d{4,8}$/;
 const TOKEN_HASH = /^[a-f0-9]{64}$/;
@@ -73,4 +73,49 @@ export async function setAdminSitOut(request: Request, spectatorCode: string) {
     .eq('id', night.id);
   if (error) throw error;
   return jsonResponse({ sitOut: body.sitOut });
+}
+
+const SECURITY = ['WPA', 'WEP', 'nopass'] as const;
+
+/**
+ * POST /game-nights/{code}/wifi (admin) with `{ ssid, password, security }`, or
+ * `{ ssid: null }` to clear. The details are shown to everyone who can open the tournament,
+ * which is acceptable only because the site is reachable from the home network alone.
+ */
+export async function setWifi(request: Request, spectatorCode: string) {
+  const { client, night } = await requireTournamentAdmin(request, spectatorCode);
+  const body = await readJson<{ ssid?: unknown; password?: unknown; security?: unknown }>(request);
+  let update: {
+    wifi_ssid: string | null;
+    wifi_password: string | null;
+    wifi_security: string | null;
+  };
+  if (body.ssid === null) {
+    update = { wifi_ssid: null, wifi_password: null, wifi_security: null };
+  } else {
+    if (typeof body.ssid !== 'string' || body.ssid.trim() === '' || body.ssid.length > 32) {
+      throw new HttpError(400, 'VALIDATION_ERROR', 'The network name is 1 to 32 characters.');
+    }
+    const security = body.security ?? 'WPA';
+    if (typeof security !== 'string' || !(SECURITY as readonly string[]).includes(security)) {
+      throw new HttpError(400, 'VALIDATION_ERROR', 'The security type is WPA, WEP, or none.');
+    }
+    let password: string | null = null;
+    if (security !== 'nopass') {
+      if (typeof body.password !== 'string' || body.password === '') {
+        throw new HttpError(400, 'VALIDATION_ERROR', 'Enter the Wi-Fi password.');
+      }
+      if (security === 'WPA' && (body.password.length < 8 || body.password.length > 63)) {
+        throw new HttpError(400, 'VALIDATION_ERROR', 'A WPA password is 8 to 63 characters.');
+      }
+      if (body.password.length > 63) {
+        throw new HttpError(400, 'VALIDATION_ERROR', 'The password is at most 63 characters.');
+      }
+      password = body.password;
+    }
+    update = { wifi_ssid: body.ssid, wifi_password: password, wifi_security: security };
+  }
+  const { error } = await client.from('game_nights').update(update).eq('id', night.id);
+  if (error) throw error;
+  return jsonResponse({ wifi: wifiOf(update) });
 }
