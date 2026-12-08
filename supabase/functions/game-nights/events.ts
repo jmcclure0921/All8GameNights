@@ -15,6 +15,7 @@ import {
   rosterFrom,
   startEvent,
   tickEvent,
+  flushLive,
   toIso,
   eventPlayerRow,
   type EventPlayerRow,
@@ -426,10 +427,11 @@ export async function eventAction(request: Request, spectatorCode: string, event
       idempotencyKey: body.idempotencyKey as string,
     }),
   );
-  return jsonResponse({
-    ...outcome,
-    view: await withFileAddresses(serviceClient(), outcome.view),
-  });
+  const [view, privateView] = await withFileAddresses(serviceClient(), [
+    outcome.view,
+    outcome.privateView,
+  ]);
+  return jsonResponse({ ...outcome, view, privateView });
 }
 
 /** POST …/events/{eventId}/tick (anyone viewing; no body) */
@@ -455,6 +457,28 @@ export async function tick(request: Request, spectatorCode: string, eventId: str
   // A forming event's wake time is its naming deadline.
   if (data.status === 'forming') return jsonResponse(await tickNaming(night.id, eventId));
   return jsonResponse(await transaction((tx) => tickEvent(tx, night.id, eventId)));
+}
+
+/**
+ * POST …/events/{eventId}/flush (anyone viewing; no body): sends the live message a paced
+ * change held back. Answers `{ sent, retryInMs }`; ask again after `retryInMs` if given.
+ */
+export async function flush(request: Request, spectatorCode: string, eventId: string) {
+  requireEventId(eventId);
+  const { client, night } = await resolveNightViewer(request, spectatorCode);
+  // Cheap check without the lock: usually another device's flush or a later change sent it.
+  const { data, error } = await client
+    .from('events')
+    .select('status, version, live_sent_version')
+    .eq('id', eventId)
+    .eq('game_night_id', night.id)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) throw new HttpError(404, 'NOT_FOUND', 'That event could not be found.');
+  if (data.status !== 'active' || data.live_sent_version >= data.version) {
+    return jsonResponse({ sent: false, retryInMs: null });
+  }
+  return jsonResponse(await transaction((tx) => flushLive(tx, night.id, eventId)));
 }
 
 /** POST …/events/{eventId}/finish (host) */
@@ -527,7 +551,10 @@ export async function cancelEventRoute(request: Request, spectatorCode: string, 
   return jsonResponse({ status: 'cancelled', ...outcome });
 }
 
-/** GET …/events/{eventId}/view: `{ status, version, wakeAt, attention, teamSet, view }`. */
+/**
+ * GET …/events/{eventId}/view: `{ status, version, wakeAt, attention, teamSet, view,
+ * audience, privateView }`.
+ */
 export async function eventView(request: Request, spectatorCode: string, eventId: string) {
   requireEventId(eventId);
   const { client, night, viewer } = await resolveNightViewer(request, spectatorCode);
@@ -569,6 +596,18 @@ export async function eventView(request: Request, spectatorCode: string, eventId
       event.status === 'forming'
         ? teamSetFor(teamData, projection.actor.role === 'host', viewer.participantId, present)
         : null,
-    view: await withFileAddresses(client, projection.view),
+    ...(await viewWithAddresses(client, projection)),
   });
+}
+
+/** The caller's view and private part, with signed addresses for the files they show. */
+async function viewWithAddresses(
+  client: Parameters<typeof withFileAddresses>[0],
+  projection: { view: unknown; audience: string | null; privateView: unknown },
+) {
+  const [view, privateView] = await withFileAddresses(client, [
+    projection.view,
+    projection.privateView,
+  ]);
+  return { view, audience: projection.audience, privateView };
 }

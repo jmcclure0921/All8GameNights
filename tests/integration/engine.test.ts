@@ -660,10 +660,10 @@ describe.skipIf(!functionsConfigured)('event live updates', () => {
     return { channel, received, status };
   }
 
-  it('sends one message per change with the version and public broadcast, and none for no change', async () => {
+  it('sends one message per change with the version and public view, and none for no change', async () => {
     const tournament = await tournamentWithPlayers(2);
     const code = tournament.spectatorCode;
-    const [alex] = tournament.players;
+    const [alex, bea] = tournament.players;
     const eventId = await startPracticeEvent(tournament);
     const listener = await listen(code);
     expect(listener.status).toBe('SUBSCRIBED');
@@ -685,9 +685,20 @@ describe.skipIf(!functionsConfigured)('event live updates', () => {
       scope: 'event',
       eventId,
       version: answered.body.version,
-      live: { index: 0, answeredIds: [alex.participantId], closed: false, done: false },
+      public: {
+        view: { role: 'viewer', index: 0, answeredIds: [alex.participantId], closed: false },
+      },
     });
+    // Only the audiences whose own view changed reload: the answerer and the host.
+    const changed = eventMessages()[0].changed as string[];
+    expect(changed).toEqual(expect.arrayContaining(['host', alex.participantId.slice(0, 8)]));
+    expect(changed).not.toContain(bea.participantId.slice(0, 8));
     expect(JSON.stringify(listener.received)).not.toContain('private text');
+    // The answer carries the answerer's own view and how it differs from the public one.
+    expect(answered.body).toMatchObject({
+      audience: alex.participantId,
+      privateView: { set: { role: 'player', myAnswer: 'private text' } },
+    });
 
     // Unchanged state: a repeated close, an early tick, a replayed action.
     await eventAction(code, eventId, admin(tournament), { type: 'close' });
@@ -707,5 +718,68 @@ describe.skipIf(!functionsConfigured)('event live updates', () => {
     });
     await sleep(1500);
     expect(listener.received.some((payload) => payload.forged)).toBe(false);
+  });
+
+  it('holds back a change made too soon after the last message, and sends it on request', async () => {
+    const tournament = await tournamentWithPlayers(2);
+    const code = tournament.spectatorCode;
+    const [alex, bea] = tournament.players;
+    const eventId = await startPracticeEvent(tournament);
+    const listener = await listen(code);
+    await sleep(500);
+    const eventMessages = () => listener.received.filter((payload) => payload.scope === 'event');
+
+    const first = await eventAction(
+      code,
+      eventId,
+      { playerToken: alex.token },
+      {
+        type: 'answer',
+        payload: { text: 'one' },
+      },
+    );
+    const second = await eventAction(
+      code,
+      eventId,
+      { playerToken: bea.token },
+      {
+        type: 'answer',
+        payload: { text: 'two' },
+      },
+    );
+    expect(first.body).toMatchObject({ deferred: false });
+    expect(second.body).toMatchObject({ deferred: true, version: first.body.version + 1 });
+    await sleep(1000);
+    expect(eventMessages().map((message) => message.version)).toEqual([first.body.version]);
+
+    // Asking sends the latest state once; asking again sends nothing more.
+    let flushed: { sent: boolean; retryInMs: number | null } = { sent: false, retryInMs: 0 };
+    for (let attempt = 0; attempt < 10 && !flushed.sent; attempt += 1) {
+      flushed = (
+        await invoke<typeof flushed>(`game-nights/${code}/events/${eventId}/flush`, {
+          method: 'POST',
+        })
+      ).body;
+      if (!flushed.sent) await sleep(flushed.retryInMs ?? 100);
+    }
+    expect(flushed.sent).toBe(true);
+    const again = await invoke<typeof flushed>(`game-nights/${code}/events/${eventId}/flush`, {
+      method: 'POST',
+    });
+    expect(again.body).toEqual({ sent: false, retryInMs: null });
+    await sleep(1000);
+    const messages = eventMessages();
+    expect(messages.map((message) => message.version)).toEqual([
+      first.body.version,
+      second.body.version,
+    ]);
+    expect(messages[1]).toMatchObject({
+      since: first.body.version,
+      public: { view: { answeredIds: [alex.participantId, bea.participantId].sort() } },
+    });
+    expect(messages[1].changed).toEqual(
+      expect.arrayContaining(['host', bea.participantId.slice(0, 8)]),
+    );
+    expect(JSON.stringify(messages)).not.toMatch(/"one"|"two"/);
   });
 });

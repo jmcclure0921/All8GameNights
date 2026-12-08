@@ -4,11 +4,21 @@
 // lock (and the tournament's row lock first when players or the live event change), so
 // actions are applied one at a time in arrival order. A change that leaves the state equal
 // by value changes no version and sends nothing; any other change increases the version
-// and sends one live-update message carrying the event type's public `broadcast` value.
+// and sends one live-update message carrying the public view, the event type's public
+// `broadcast` value, and which audiences' private views changed (see live.ts).
 import { recordUsage, setupLibrary } from '../library.ts';
 import { resolveEventActor, type Viewer } from '../auth.ts';
 import { lockTournament, sendLiveUpdate, type Tx } from '../db.ts';
 import { HttpError } from '../errors.ts';
+import {
+  audienceKey,
+  audienceTag,
+  fingerprint,
+  MAX_PUBLIC_VIEW_CHARS,
+  PUBLIC_VIEWER,
+  privatePart,
+  type PrivatePart,
+} from './live.ts';
 import { eventPlugin } from './registry.ts';
 import { cancelTiebreakers, enterTiebreak, finishTiebreaker } from './ties.ts';
 import {
@@ -50,6 +60,13 @@ export interface EventRow {
   role?: 'event' | 'tiebreaker';
   /** While waiting on tie-breakers: the tied groups and how each was settled. */
   tie?: unknown;
+  /** Fingerprints of each audience's private view as last sent (see live.ts). */
+  view_hashes?: Record<string, string> | null;
+  /** When the last live message with a public view was sent, and for which version. */
+  live_sent_at?: string | Date | null;
+  live_sent_version?: number;
+  /** The size of that message, which sets the pace of the next. */
+  live_sent_bytes?: number | null;
 }
 
 /** An event_players row joined with the player's name and device. */
@@ -228,20 +245,154 @@ export function projectEvent(
   const actor = eventActor(viewer, event, roster);
   const live = STARTED.includes(event.status) && event.state !== null && plugin;
   const ctx = contextFor(event);
-  const attention =
-    live && event.status === 'active' ? plugin.attention?.(event.state, roster) : null;
+  const running = live && event.status === 'active';
+  const own = running && live ? ownView(live, event.state, actor, roster, ctx) : null;
   return {
     actor,
-    view: live && event.status === 'active' ? plugin.view(event.state, actor, roster, ctx) : null,
-    attention: attention
-      ? {
-          message: attention.message,
-          participantIds: attention.participantIds,
-          ...(attention.teamIds ? { teamIds: attention.teamIds } : {}),
-          deadline: attention.deadline ? attention.deadline.toISOString() : null,
-        }
-      : null,
+    view: own ? own.view : null,
+    audience: own ? own.audience : null,
+    privateView: own ? own.privateView : null,
+    attention: running && live ? publicAttention(live, event.state, roster) : null,
   };
+}
+
+/** An actor's view, with the audience it belongs to and how it differs from the public view. */
+export function ownView(
+  plugin: EventPlugin,
+  state: unknown,
+  actor: Actor,
+  roster: Roster,
+  ctx: EventContext<unknown, unknown>,
+): { view: unknown; audience: string | null; privateView: PrivatePart | null } {
+  const view = plugin.view(state, actor, roster, ctx);
+  const audience = audienceKey(actor);
+  if (!audience) return { view, audience, privateView: null };
+  const publicView = plugin.view(state, PUBLIC_VIEWER, roster, ctx);
+  return { view, audience, privateView: privatePart(asStored(view), asStored(publicView)) };
+}
+
+/** The event type's attention banner in the shape screens receive. */
+export function publicAttention(plugin: EventPlugin, state: unknown, roster: Roster) {
+  const attention = plugin.attention?.(state, roster);
+  return attention
+    ? {
+        message: attention.message,
+        participantIds: attention.participantIds,
+        ...(attention.teamIds ? { teamIds: attention.teamIds } : {}),
+        deadline: attention.deadline ? attention.deadline.toISOString() : null,
+      }
+    : null;
+}
+
+/** Everyone with a private view of a running event: the host, then each present player. */
+function audienceActors(event: LockedEvent, roster: Roster): Actor[] {
+  const actors: Actor[] = [
+    eventActor(
+      {
+        isAdmin: event.host_participant_id === null,
+        participantId: event.host_participant_id ?? event.admin_participant_id,
+      },
+      event,
+      roster,
+    ),
+  ];
+  for (const player of roster.players) {
+    if (player.left) continue;
+    actors.push(eventActor({ isAdmin: false, participantId: player.participantId }, event, roster));
+  }
+  return actors;
+}
+
+/**
+ * The public view of a state, and a fingerprint of each audience's private part. A view
+ * the event type cannot make for an audience gets a fresh fingerprint, so it reloads.
+ */
+async function liveViews(event: LockedEvent, plugin: EventPlugin, state: unknown, roster: Roster) {
+  const ctx = contextFor(event);
+  const publicView = asStored(plugin.view(state, PUBLIC_VIEWER, roster, ctx));
+  const hashes: Record<string, string> = {};
+  for (const actor of audienceActors(event, roster)) {
+    const key = audienceKey(actor);
+    if (!key || key in hashes) continue;
+    try {
+      const own = asStored(plugin.view(state, actor, roster, ctx));
+      hashes[key] = fingerprint(privatePart(own, publicView));
+    } catch {
+      hashes[key] = crypto.randomUUID();
+    }
+  }
+  return { publicView, hashes };
+}
+
+function budget(name: string, fallback: number): number {
+  const raw = Number(Deno.env.get(name) ?? '');
+  return Number.isFinite(raw) && raw > 0 ? raw : fallback;
+}
+
+/** Live messages use at most this share of the service's budget, leaving the rest spare. */
+const LIVE_BUDGET_SHARE = 0.6;
+const MIN_LIVE_INTERVAL_MS = 200;
+const MAX_LIVE_INTERVAL_MS = 5000;
+
+/**
+ * The least time between two live messages for one event. The live-update service counts
+ * every delivery to every device, and its bytes, against per-second budgets (100 messages
+ * and 100,000 bytes on the local stack: LIVE_BUDGET_MESSAGES and LIVE_BUDGET_BYTES), and
+ * stops delivering once one is exceeded. So the pace follows the number of devices (the
+ * event's players plus a few screens) and the size of the last message. Each message
+ * carries the latest public view, so a change held back is not lost.
+ */
+export function liveIntervalMs(devices: number, lastBytes: number): number {
+  const messages = budget('LIVE_BUDGET_MESSAGES', 100) * LIVE_BUDGET_SHARE;
+  const bytes = budget('LIVE_BUDGET_BYTES', 100_000) * LIVE_BUDGET_SHARE;
+  const wanted = Math.max((1000 * devices) / messages, (1000 * devices * lastBytes) / bytes);
+  return Math.round(Math.min(MAX_LIVE_INTERVAL_MS, Math.max(MIN_LIVE_INTERVAL_MS, wanted)));
+}
+
+/** The devices likely to receive an event's messages: its players and a few screens. */
+function likelyDevices(roster: Roster): number {
+  return roster.players.length + 3;
+}
+
+/** How long until the next live message may be sent for this event (0: now). */
+function liveWaitMs(event: LockedEvent, roster: Roster, now = Date.now()): number {
+  if (!event.live_sent_at) return 0;
+  const interval = liveIntervalMs(likelyDevices(roster), event.live_sent_bytes ?? 0);
+  return Math.max(0, new Date(event.live_sent_at).getTime() + interval - now);
+}
+
+/** The live message for a running event's new state, and the fingerprints to keep. */
+async function liveMessage(
+  event: LockedEvent,
+  plugin: EventPlugin,
+  state: unknown,
+  roster: Roster,
+  version: number,
+  wakeAt: Date | null,
+) {
+  const { publicView, hashes } = await liveViews(event, plugin, state, roster);
+  const previous = event.view_hashes ?? {};
+  const changed = Object.keys(hashes).filter((key) => previous[key] !== hashes[key]);
+  const live = plugin.broadcast ? asStored(plugin.broadcast(state, roster)) : undefined;
+  const shown = {
+    view: publicView,
+    attention: publicAttention(plugin, state, roster),
+    wakeAt: wakeAt ? wakeAt.toISOString() : null,
+  };
+  const fits = JSON.stringify(shown).length <= MAX_PUBLIC_VIEW_CHARS;
+  const payload = {
+    scope: 'event',
+    eventId: event.id,
+    version,
+    // The version the previous message carried: a device holding less missed one.
+    since: event.live_sent_version ?? 0,
+    // The public view supersedes the type's `broadcast` value; it is sent only without one.
+    ...(fits ? { public: shown } : { reload: true }),
+    ...(!fits && live !== undefined && live !== null ? { live } : {}),
+    // Audiences by tag (see audienceTag) to keep messages small: the pace depends on size.
+    changed: changed.map(audienceTag),
+  };
+  return { hashes, payload, bytes: JSON.stringify(payload).length };
 }
 
 function sameValue(left: unknown, right: unknown): boolean {
@@ -353,7 +504,9 @@ export async function commitState(
   next: unknown,
   roster: Roster,
   wakeOverride?: { wakeAt: Date | null },
-): Promise<{ changed: boolean; version: number; state: unknown }> {
+  /** Actions and ticks keep to the live-message pace; see liveIntervalMs. */
+  paced = false,
+): Promise<{ changed: boolean; version: number; state: unknown; deferred?: boolean }> {
   const stored = asStored(next);
   const wakeAt = wakeOverride ? wakeOverride.wakeAt : (plugin.wakeAt?.(stored) ?? null);
   if (sameValue(stored, event.state)) {
@@ -364,22 +517,81 @@ export async function commitState(
     }
     return { changed: false, version: event.version, state: event.state };
   }
+  // Too soon after the last message: store the change and let a later message (or a
+  // flush, see flushLive) carry it. Audiences are compared with what was last sent.
+  if (event.status === 'active' && paced && liveWaitMs(event, roster) > 0) {
+    const [{ version }] = await tx<{ version: number }[]>`
+      update public.events
+      set state = ${tx.json(stored as never)}, version = version + 1, wake_at = ${wakeAt}
+      where id = ${event.id}
+      returning version`;
+    event.state = stored;
+    event.version = version;
+    event.wake_at = wakeAt;
+    return { changed: true, version, state: stored, deferred: true };
+  }
+  // Views are only worked out for a running event; other statuses reload as before.
+  const message =
+    event.status === 'active'
+      ? await liveMessage(event, plugin, stored, roster, event.version + 1, wakeAt)
+      : null;
   const [{ version }] = await tx<{ version: number }[]>`
     update public.events
-    set state = ${tx.json(stored as never)}, version = version + 1, wake_at = ${wakeAt}
+    set state = ${tx.json(stored as never)}, version = version + 1, wake_at = ${wakeAt},
+        view_hashes = coalesce(${message ? tx.json(message.hashes) : null}::jsonb, view_hashes),
+        live_sent_at = case when ${message !== null} then now() else live_sent_at end,
+        live_sent_bytes = coalesce(${message ? message.bytes : null}::integer, live_sent_bytes),
+        live_sent_version = case when ${message !== null} then version + 1
+                                 else live_sent_version end
     where id = ${event.id}
     returning version`;
   event.state = stored;
   event.version = version;
   event.wake_at = wakeAt;
-  const live = plugin.broadcast ? asStored(plugin.broadcast(stored, roster)) : undefined;
-  await sendLiveUpdate(tx, event.share_code_hash, {
-    scope: 'event',
-    eventId: event.id,
-    version,
-    ...(live !== undefined && live !== null ? { live } : {}),
-  });
+  if (message) {
+    event.view_hashes = message.hashes;
+    event.live_sent_at = new Date();
+    event.live_sent_version = version;
+    event.live_sent_bytes = message.bytes;
+    await sendLiveUpdate(tx, event.share_code_hash, { ...message.payload, version });
+  } else {
+    const live = plugin.broadcast ? asStored(plugin.broadcast(stored, roster)) : undefined;
+    await sendLiveUpdate(tx, event.share_code_hash, {
+      scope: 'event',
+      eventId: event.id,
+      version,
+      ...(live !== undefined && live !== null ? { live } : {}),
+    });
+  }
   return { changed: true, version, state: stored };
+}
+
+/**
+ * Sends the live message a paced change held back, once the pace allows. Anyone viewing
+ * may ask; a device whose action was held back asks shortly after.
+ */
+export async function flushLive(
+  tx: Tx,
+  gameNightId: string,
+  eventId: string,
+): Promise<{ sent: boolean; retryInMs: number | null }> {
+  const event = await lockEvent(tx, gameNightId, eventId);
+  if (event.status !== 'active' || (event.live_sent_version ?? 0) >= event.version) {
+    return { sent: false, retryInMs: null };
+  }
+  const roster = await loadRoster(tx, eventId);
+  const wait = liveWaitMs(event, roster);
+  if (wait > 0) return { sent: false, retryInMs: wait };
+  const plugin = requirePlugin(event.type_key);
+  const wakeAt = event.wake_at ? new Date(event.wake_at) : null;
+  const message = await liveMessage(event, plugin, event.state, roster, event.version, wakeAt);
+  await tx`
+    update public.events
+    set view_hashes = ${tx.json(message.hashes)}, live_sent_at = now(),
+        live_sent_version = ${event.version}, live_sent_bytes = ${message.bytes}
+    where id = ${event.id}`;
+  await sendLiveUpdate(tx, event.share_code_hash, message.payload);
+  return { sent: true, retryInMs: null };
 }
 
 export function requireHost(actor: Actor) {
@@ -503,14 +715,18 @@ export async function activateEvent(
   }
   const stored = asStored(state);
   const wakeAt = plugin.wakeAt?.(stored) ?? null;
+  event.status = 'active';
+  // Every device reloads when an event starts; keep what each audience was given.
+  const { hashes } = await liveViews(event, plugin, stored, roster);
   const [{ version }] = await tx<{ version: number }[]>`
     update public.events
     set status = 'active', started_at = coalesce(started_at, now()),
         setup = ${tx.json((setup ?? null) as never)}, state = ${tx.json(stored as never)},
-        version = version + 1, wake_at = ${wakeAt}, team_set_id = ${teamSetId}
+        version = version + 1, wake_at = ${wakeAt}, team_set_id = ${teamSetId},
+        view_hashes = ${tx.json(hashes)}, live_sent_at = now(), live_sent_version = version + 1
     where id = ${event.id}
     returning version`;
-  event.status = 'active';
+  event.view_hashes = hashes;
   event.state = stored;
   event.version = version;
   const live = plugin.broadcast ? asStored(plugin.broadcast(stored, roster)) : undefined;
@@ -558,7 +774,14 @@ export async function applyAction(
   eventId: string,
   viewer: Viewer,
   input: ActionInput,
-): Promise<{ version: number; view: unknown }> {
+): Promise<{
+  version: number;
+  view: unknown;
+  audience: string | null;
+  privateView: PrivatePart | null;
+  /** The live message for this change was held back: ask for it with flushLive. */
+  deferred: boolean;
+}> {
   const event = await lockEvent(tx, gameNightId, eventId);
   if (event.status !== 'active') {
     throw new HttpError(409, 'EVENT_NOT_ACTIVE', 'This event is not running.');
@@ -567,6 +790,7 @@ export async function applyAction(
   const roster = await loadRoster(tx, eventId);
   const actor = eventActor(viewer, event, roster);
   const key = `event:${eventId}:${input.idempotencyKey}`;
+  let deferred = false;
   const [seen] = await tx`
     select 1 from public.mutation_requests
     where game_night_id = ${gameNightId} and idempotency_key = ${key}`;
@@ -587,13 +811,15 @@ export async function applyAction(
     } catch (error) {
       pluginFailure(error);
     }
-    const outcome = await commitState(tx, event, plugin, next, roster);
+    const outcome = await commitState(tx, event, plugin, next, roster, undefined, true);
+    deferred = Boolean(outcome.deferred);
     await tx`
       insert into public.mutation_requests (game_night_id, idempotency_key, operation, response)
       values (${gameNightId}, ${key}, 'event_action',
               ${tx.json({ eventId, version: outcome.version })})`;
   }
-  return { version: event.version, view: plugin.view(event.state, actor, roster, ctx) };
+  const own = ownView(plugin, event.state, actor, roster, ctx);
+  return { version: event.version, ...own, deferred };
 }
 
 /**
@@ -604,7 +830,7 @@ export async function tickEvent(
   tx: Tx,
   gameNightId: string,
   eventId: string,
-): Promise<{ applied: boolean; version: number }> {
+): Promise<{ applied: boolean; version: number; deferred?: boolean }> {
   const event = await lockEvent(tx, gameNightId, eventId);
   const now = new Date();
   const due = event.wake_at !== null && new Date(event.wake_at).getTime() <= now.getTime();
@@ -626,8 +852,8 @@ export async function tickEvent(
   const previousWake = new Date(event.wake_at as string | Date).getTime();
   const nextWake = plugin.wakeAt?.(asStored(next)) ?? null;
   const wakeAt = nextWake && nextWake.getTime() !== previousWake ? nextWake : null;
-  const outcome = await commitState(tx, event, plugin, next, roster, { wakeAt });
-  return { applied: outcome.changed, version: outcome.version };
+  const outcome = await commitState(tx, event, plugin, next, roster, { wakeAt }, true);
+  return { applied: outcome.changed, version: outcome.version, deferred: outcome.deferred };
 }
 
 export function hostDisplayName(

@@ -277,6 +277,10 @@ export async function getSnapshot(
           : null,
       attention: projection.attention,
       view: projection.view,
+      // Which audience this caller is (`host`, their participant id, or null), and how their
+      // view differs from the public one carried in live messages.
+      audience: projection.audience,
+      privateView: projection.privateView as unknown,
       results: event.status === 'finished' ? event.results : null,
       tie: event.status === 'tiebreak' ? publicTie(event.tie) : null,
       ...(isHost ? { config: event.config, setup: hostSetup(plugin, event) } : {}),
@@ -289,9 +293,13 @@ export async function getSnapshot(
     };
   });
   // Files an event view refers to get signed addresses for this caller only.
-  const viewFiles = await signFiles(client, fileIdsIn(mappedEvents.map((event) => event.view)));
+  const viewFiles = await signFiles(
+    client,
+    fileIdsIn(mappedEvents.map((event) => [event.view, event.privateView])),
+  );
   for (const event of mappedEvents) {
     if (event.view !== null) event.view = replaceFileMarkers(event.view, viewFiles) as never;
+    if (event.privateView) event.privateView = replaceFileMarkers(event.privateView, viewFiles);
   }
   const live = liveEvent as EventRow | null;
   const arrivals = lateArrivals(
