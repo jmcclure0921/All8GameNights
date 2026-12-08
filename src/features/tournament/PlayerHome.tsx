@@ -19,10 +19,22 @@ function MyTeam({
   self: Participant;
   participants: Participant[];
 }) {
+  const names = new Map(participants.map((person) => [person.id, person.displayName]));
+  // While teams are formed and named, the player's team shows once the host confirms it.
+  if (event?.status === 'forming') {
+    const forming = event.teamSet?.teams.find(({ id }) => id === event.teamSet?.myTeam?.teamId);
+    if (!forming) return null;
+    const members = forming.memberIds.map((id) => names.get(id)).filter(Boolean);
+    return (
+      <section className="panel stack" aria-labelledby="my-team-heading">
+        <h2 id="my-team-heading">Your team: {forming.name ?? forming.placeholder}</h2>
+        {members.length > 0 && <p className="muted">{members.join(', ')}</p>}
+      </section>
+    );
+  }
   const teamId = event?.players.find((player) => player.participantId === self.id)?.teamId;
   const team = teamId ? event?.teams.find(({ id }) => id === teamId) : undefined;
   if (!event || !team) return null;
-  const names = new Map(participants.map((person) => [person.id, person.displayName]));
   const mates = event.players
     .filter((player) => player.teamId === team.id && !player.left)
     .map((player) => names.get(player.participantId))
@@ -93,9 +105,14 @@ export function PlayerHome({
   onError: (message: string) => void;
 }) {
   const standings = gameNight.participants.filter((participant) => !participant.removed);
-  const playing = Boolean(
-    liveEvent?.players.some((player) => player.participantId === self.id && !player.left),
-  );
+  // While teams are formed nobody is listed as playing yet: during the host's draft every
+  // player waits, and once teams are confirmed the player's own team says they are in.
+  const forming =
+    liveEvent?.status === 'forming' &&
+    (liveEvent.teamSet?.stage === 'draft' || Boolean(liveEvent.teamSet?.myTeam));
+  const playing =
+    forming ||
+    Boolean(liveEvent?.players.some((player) => player.participantId === self.id && !player.left));
   // Events this player hosts that have not started: theirs to set up and start.
   const hosting = gameNight.events.filter(
     (event) => event.status === 'pending' && event.viewerIsHost,

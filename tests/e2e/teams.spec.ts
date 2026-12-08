@@ -36,6 +36,8 @@ test('the host forms teams in private, the teams vote on names, and the event be
   for (const phone of [alex, bea]) {
     await expect(phone.page.getByRole('heading', { name: 'Teams are being formed' })).toBeVisible();
     await expect(phone.page.getByRole('region', { name: 'Draft teams' })).toHaveCount(0);
+    // Every player is waiting on the draft, not left out of the event.
+    await expect(phone.page.getByText('You are not in this event')).toHaveCount(0);
   }
   await expect(alex.page.getByText(beaName)).toHaveCount(0);
   await draft.getByRole('button', { name: beaName }).click();
@@ -45,6 +47,11 @@ test('the host forms teams in private, the teams vote on names, and the event be
   await draft.getByRole('button', { name: 'Move to Team 2' }).click();
   await expect(draft.getByRole('listitem', { name: 'Team 2' })).toContainText(beaName);
   await draft.getByRole('button', { name: 'Confirm teams' }).click();
+  // Once confirmed, each phone shows its own team while the names are chosen.
+  await expect(alex.page.getByRole('heading', { name: 'Your team: Team 1' })).toBeVisible();
+  await expect(alex.page.getByRole('region', { name: 'Name your team' })).toBeVisible();
+  await expect(bea.page.getByRole('heading', { name: 'Your team: Team 2' })).toBeVisible();
+  await expect(bea.page.getByText('You are not in this event')).toHaveCount(0);
 
   // Alex suggests a name and locks in; Bea adds a generated name and locks in.
   const alexVote = alex.page.getByRole('region', { name: 'Name your team' });
