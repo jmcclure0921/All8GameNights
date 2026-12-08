@@ -199,3 +199,62 @@ export async function checkInPhone(
 export function uniqueName(label: string): string {
   return `${label} ${randomBytes(3).toString('hex')}`;
 }
+
+export interface SeededQuiz {
+  categories: string[];
+  answer(category: number, level: number): string;
+  question(category: number, level: number): string;
+  final: { category: string; question: string; answer: string };
+}
+
+/**
+ * Puts three playable Quiz Board categories and a final question in the library, with
+ * original sample text unique to this run.
+ */
+export async function seedQuizLibrary(): Promise<SeededQuiz> {
+  const token = newToken();
+  const opened = await api('library/session', {
+    method: 'POST',
+    body: { pin: stackEnvironment().organiserPin, tokenHash: hashToken(token) },
+  });
+  if (opened.status !== 201) throw new Error(`Could not open the libraries: ${opened.status}`);
+  const tag = newToken().slice(0, 6);
+  const categories = ['Lakes', 'Comets', 'Breads'].map((name) => `${name} ${tag}`);
+  const question = (category: number, level: number) =>
+    `Sample ${categories[category]} question at difficulty ${level}`;
+  const answer = (category: number, level: number) =>
+    `Reply ${tag} ${categories[category].split(' ')[0]} ${level}`;
+  const final = {
+    category: `Finale ${tag}`,
+    question: `Sample closing question ${tag}`,
+    answer: `Closing reply ${tag}`,
+  };
+  const add = async (data: Record<string, unknown>) => {
+    const response = await fetch(
+      `${stackEnvironment().url}/functions/v1/library/quiz-board/items`,
+      {
+        method: 'POST',
+        headers: {
+          apikey: stackEnvironment().publishableKey,
+          'Content-Type': 'application/json',
+          'X-Library-Token': token,
+        },
+        body: JSON.stringify({ data }),
+      },
+    );
+    if (response.status !== 201)
+      throw new Error(`Could not add a question: ${await response.text()}`);
+  };
+  for (let category = 0; category < 3; category += 1) {
+    for (let level = 1; level <= 5; level += 1) {
+      await add({
+        category: categories[category],
+        level,
+        question: question(category, level),
+        answer: answer(category, level),
+      });
+    }
+  }
+  await add({ ...final, level: 'final' });
+  return { categories, question, answer, final };
+}

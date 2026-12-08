@@ -7,6 +7,9 @@ import {
   checkInPhone,
   createTournamentViaApi,
   openAdmin,
+  openDisplay,
+  openPlayer,
+  seedQuizLibrary,
   stackEnvironment,
   uniqueName,
 } from './harness';
@@ -135,4 +138,108 @@ test('phone screens meet the text, target, and contrast targets', async ({ brows
 
   for (const device of [admin, alex, bea]) await device.context.close();
   await shelf.context().close();
+});
+
+test('Quiz Board screens meet the targets, and every state has words', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const seeded = await seedQuizLibrary();
+  const tournament = await createTournamentViaApi({ teamMode: 'fixed', teamNameMode: 'manual' });
+  const admin = await openAdmin(browser, tournament);
+  admin.page.on('dialog', (dialog) => void dialog.accept());
+  const names = [uniqueName('Alex'), uniqueName('Bea')];
+  const [alex, bea] = await Promise.all(
+    names.map((name) => checkInPhone(browser, tournament, name)),
+  );
+  for (const device of [admin, alex, bea])
+    await device.page.setViewportSize({ width: 390, height: 844 });
+  const display = await openDisplay(browser, tournament);
+  await display.page.setViewportSize({ width: 1280, height: 720 });
+
+  const findings: Record<string, Finding[]> = {};
+  await admin.page.getByRole('button', { name: /start game night/i }).click();
+  const add = admin.page.getByRole('form', { name: 'Add an event' });
+  await add.getByLabel('Event type').selectOption({ label: 'Quiz Board' });
+  await add.getByLabel('Title').fill('Board');
+  findings['add quiz event'] = await audit(admin.page);
+  await add.getByRole('button', { name: 'Add event' }).click();
+  const item = admin.page.getByRole('listitem', { name: 'Board' });
+  await item.getByRole('button', { name: 'Setup' }).click();
+  const setup = item.getByRole('region', { name: 'Quiz Board setup' });
+  const round = setup.getByRole('group', { name: 'Round 1' });
+  for (const category of seeded.categories) {
+    await round.getByLabel('Add a category').selectOption(category);
+    await expect(round.getByText(category, { exact: true })).toBeVisible();
+  }
+  await round.getByLabel('Wager squares').selectOption('0');
+  const finalOn = setup.getByRole('checkbox', { name: 'Play a final question' });
+  await expect(finalOn).toBeEnabled();
+  await finalOn.click();
+  await expect(finalOn).not.toBeChecked();
+  await setup.getByRole('checkbox', { name: 'Review the questions (optional)' }).check();
+  await expect(setup).not.toContainText('needs');
+  findings['quiz setup'] = await audit(admin.page);
+
+  await item.getByRole('button', { name: 'Start Board' }).click();
+  const form = admin.page.getByRole('form', { name: 'Form teams' });
+  await form.getByLabel('Number of teams').fill('2');
+  await form.getByLabel('Choose the teams myself').check();
+  await form.getByRole('combobox', { name: names[0] }).selectOption({ label: 'Team 1' });
+  await form.getByRole('combobox', { name: names[1] }).selectOption({ label: 'Team 2' });
+  await form.getByRole('button', { name: 'Form teams' }).click();
+  await admin.page
+    .getByRole('region', { name: 'Draft teams' })
+    .getByRole('button', { name: 'Confirm teams' })
+    .click();
+  await admin.page.getByRole('button', { name: 'End the vote now' }).click();
+  await admin.page.getByRole('button', { name: 'Begin Board' }).click();
+
+  const host = admin.page.getByRole('region', { name: 'Quiz Board host controls' });
+  const buzz = (phone: typeof alex) => phone.page.locator('.quiz-buzz');
+  await expect(buzz(alex)).toHaveAccessibleName(/^Buzz\./);
+  findings['host check'] = await audit(admin.page);
+  findings['phone check'] = await audit(alex.page);
+  await buzz(alex).click();
+  await expect(buzz(alex)).toContainText('Working');
+  findings['display check'] = await audit(display.page);
+  await host.getByRole('button', { name: 'Start round 1' }).click();
+  const board = host.getByRole('table', { name: 'Board' });
+  await board.getByRole('button', { name: `${seeded.categories[0]} 100`, exact: true }).click();
+  findings['host preview'] = await audit(admin.page);
+  await host.getByRole('button', { name: 'Show to room' }).click();
+  await expect(buzz(alex)).toContainText('Wait');
+  findings['phone wait'] = await audit(alex.page);
+  await host.getByRole('button', { name: 'Open buzzers' }).click();
+  await expect(buzz(bea)).toHaveAccessibleName(/^Buzz\./);
+  findings['phone open'] = await audit(bea.page);
+  await expect(buzz(alex)).toHaveAccessibleName(/^Buzz\./);
+  await buzz(alex).click();
+  await expect(buzz(alex)).toContainText('Your answer!');
+  await expect(buzz(bea)).toHaveAccessibleName(/^Buzz\./);
+  findings['host question'] = await audit(admin.page);
+  findings['phone in'] = await audit(alex.page);
+  findings['display question'] = await audit(display.page);
+  await host.getByRole('button', { name: /^Wrong: / }).click();
+  await expect(buzz(alex)).toContainText('Marked wrong');
+  findings['phone wrong'] = await audit(alex.page);
+  await host.getByRole('button', { name: 'Nobody got it' }).click();
+  await host.getByRole('button', { name: 'Continue' }).click();
+
+  // Played squares say how they ended in words, not only in colour.
+  await expect(
+    board.getByRole('button', { name: `${seeded.categories[0]} 100, played (Nobody)` }),
+  ).toHaveText('Nobody');
+  await expect(display.page.getByLabel(`${seeded.categories[0]} 100, played (Nobody)`)).toHaveText(
+    'Nobody',
+  );
+  findings['host board'] = await audit(admin.page);
+  findings['display board'] = await audit(display.page);
+  findings['phone board'] = await audit(alex.page);
+  const watcher = await openPlayer(browser, tournament);
+  await watcher.page.setViewportSize({ width: 390, height: 844 });
+  await expect(watcher.page.getByRole('table', { name: 'Board' })).toBeVisible();
+  findings['spectator board'] = await audit(watcher.page);
+
+  const problems = Object.entries(findings).filter(([, found]) => found.length > 0);
+  expect(problems, JSON.stringify(problems, null, 1)).toEqual([]);
+  for (const device of [admin, alex, bea, display, watcher]) await device.context.close();
 });
