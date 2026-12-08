@@ -650,3 +650,26 @@ describe.skipIf(!functionsConfigured)('pasted import', () => {
     expect(repeat.body.results[0].status).toBe('refused');
   });
 });
+
+describe.skipIf(!databaseConfigured)('database privileges', () => {
+  it('gives the public API roles nothing in the public schema', async () => {
+    const open = await withDatabase((db) =>
+      db.query<{ name: string }>(
+        `select c.relname as name from pg_class c
+           join pg_namespace n on n.oid = c.relnamespace
+         where n.nspname = 'public' and c.relkind in ('r', 'v', 'm', 'S')
+           and (has_table_privilege('anon', c.oid, 'select')
+             or has_table_privilege('anon', c.oid, 'insert, update, delete')
+             or has_table_privilege('authenticated', c.oid, 'select')
+             or has_table_privilege('authenticated', c.oid, 'insert, update, delete'))
+         union all
+         select p.proname from pg_proc p
+           join pg_namespace n on n.oid = p.pronamespace
+         where n.nspname = 'public'
+           and (has_function_privilege('anon', p.oid, 'execute')
+             or has_function_privilege('authenticated', p.oid, 'execute'))`,
+      ),
+    );
+    expect(open.rows.map((row) => row.name)).toEqual([]);
+  });
+});
