@@ -47,7 +47,7 @@ function baseView(over: Partial<QuizView> = {}): QuizView {
 
 function question(over: Partial<QuestionView> = {}): QuestionView {
   return {
-    ref: { round: 0, column: 1, level: 2 },
+    ref: { round: 0, category: 1, level: 2 },
     category: 'Rivers',
     value: 200,
     text: 'Sample Rivers question 1 at difficulty 2',

@@ -15,7 +15,7 @@
 
 **Purpose**: Scaffolding. Requires platform increment 12.
 
-- [ ] Q001 Create the two plugin folders with `supabase/functions/_shared/events/quiz-board/index.ts` and `src/events/quiz-board/index.ts` exporting the declarations from the spec, and add one line to each registry.
+- [x] Q001 Create the two plugin folders with `supabase/functions/_shared/events/quiz-board/index.ts` and `src/events/quiz-board/index.ts` exporting the declarations from the spec, and add one line to each registry.
 - [x] Q002 [P] Define `Item`, `Config`, `Setup`, `State`, `View`, and action payload types in `supabase/functions/_shared/events/quiz-board/types.ts` per data-model.md and contracts/actions.md.
 - [x] Q003 [P] Add test builders (rosters, libraries, states at each phase) in `tests/unit/quiz-board/builders.ts`.
 
@@ -141,7 +141,7 @@
 **Purpose**: Proof before the first real night.
 
 - [x] Q038 [P] Run the platform's plugin contract suite against the plugin.
-- [ ] Q039 Add integration tests in `tests/integration/quiz-board.test.ts`: every role's projection at every phase contains nothing it should not; 200 buzzes from 30 clients give one order; used and unused marking through finish and cancel.
+- [x] Q039 Add integration tests in `tests/integration/quiz-board.test.ts`: every role's projection at every phase contains nothing it should not; 200 buzzes from 30 clients give one order; used and unused marking through finish and cancel.
 - [ ] Q040 Add an end-to-end game in `tests/e2e/quiz-board.spec.ts` with a host, three phones, and a display, covering the quickstart.
 - [ ] Q041 [P] Measure SC-002 and SC-007 on the intended hosting machine with real phones and record results.
 - [ ] Q042 [P] Audit the four screens against the platform's accessibility targets, including colour-independent states.
