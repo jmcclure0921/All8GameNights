@@ -288,3 +288,14 @@ Key `practice`, registered in two forms (`practice` individual, `practice-team` 
 ## The built-in tie-breaker
 
 Key `host-decides`, `role: 'tiebreaker'`. The host sees the tied teams or players and puts them in order, or marks them level; everyone else sees who is tied and then the outcome. It has no options, setup, library, or timers.
+
+## As built: changes made during the build
+
+These were added while building the platform and the first two events. Where they differ from the text above, this section is what the code does.
+
+- **Views and live messages**: `view` is called for every audience after each change. The viewer-level (public) view must not depend on who is looking; every device merges it with its own private view. The live message carries `version`, the public view (`public`), the audiences whose private view changed (`changed`), `since`, and `reload`. `broadcast` is only a fallback, used when the public view is over 32,000 characters. Message pacing is set by the `LIVE_BUDGET_*` configuration values.
+- **Used items**: `usedItemIds` is read after every change and new ids are recorded at once, not only at finish or cancel. An id never leaves the list on undo.
+- **Name lists beside a library type**: `library.lists?: { key, name, maxLength? }[]`, with `library.listNames?(item)` and `library.renameListName?(item, list, from, to)`. `validateItem`'s context gains `lists`; setup gets `SetupContext.library.lists()`; `SetupViewProps.library.lists` and a `lists` prop on `LibraryItemForm` on the client. Names are added, renamed (merged when the new name exists) or removed through `POST library/{type}/lists/{list}`; a name still used by any item cannot be removed.
+- **Server helpers**: `earliestWake` (several clocks in one event), `itemsUsingFile`, `fileIdsIn`.
+- **Client helpers**: `src/lib/sound.ts` (sound unlock on phones and the display, vibration where the device supports it) and `src/lib/countdown.ts` (local countdowns from server deadlines).
+- **Limits**: an event type may allow up to 200 players.
