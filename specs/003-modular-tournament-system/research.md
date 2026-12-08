@@ -179,6 +179,10 @@
 
 **Rationale**: Refetching the whole tournament on thirty devices after every action is wasteful. A hint saying which event changed lets devices fetch only that event's projection. The hint reveals nothing private.
 
+### Decision: Send the public view in the live message; reload only when your own view changed
+
+**Rationale**: The first speed test showed that having thirty devices each reload their view after every change costs about thirty function calls per action, which the local function server cannot keep up with (median delays of many seconds). After each accepted action the engine already holds the new state, so in the same request it works out the viewer-level view once and each player's, team's and host's view, and compares each with what that audience last had. The live message then carries the viewer-level view itself (it holds nothing private, and is what the display and spectators show) plus the list of audiences whose private view changed. A device applies the public view straight from the message and reloads only if it is on that list, or if it missed a version. A public view too large for one live message is left out and devices reload as before. A buzz changes only the public view, so it reaches every screen with no reload at all.
+
 ### Decision: Fixed teams are editable by the admin between events
 
 **Rationale**: People leave and arrive. Allowing moves only between events keeps sides stable during play while letting the admin rebalance. Team names and count stay, preserving team identity.
