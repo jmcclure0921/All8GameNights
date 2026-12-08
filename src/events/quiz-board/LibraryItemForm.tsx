@@ -27,6 +27,12 @@ function tidyAnswer(value: string) {
   return value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 }
 
+/**
+ * The category and next difficulty after the last new question saved here. The library
+ * screen may close the form after a save; the next new question starts from these.
+ */
+let lastAdded: { category: string; level: Level } | null = null;
+
 export function LibraryItemForm({
   value,
   existing,
@@ -38,8 +44,9 @@ export function LibraryItemForm({
   uploadFile(file: File): Promise<{ fileId: string }>;
   onSave(item: QuizItem): Promise<void>;
 }) {
-  const [category, setCategory] = useState(value?.category ?? '');
-  const [level, setLevel] = useState<Level>(value?.level ?? 1);
+  const start = value ?? lastAdded;
+  const [category, setCategory] = useState(start?.category ?? '');
+  const [level, setLevel] = useState<Level>(start?.level ?? 1);
   const [question, setQuestion] = useState(value?.question ?? '');
   const [answer, setAnswer] = useState(value?.answer ?? '');
   const [media, setMedia] = useState<QuizItem['media']>(value?.media);
@@ -103,7 +110,9 @@ export function LibraryItemForm({
         setAnswer('');
         setMedia(undefined);
         setAnswerImage(undefined);
-        if (level !== 'final') setLevel(level === 5 ? 1 : ((level + 1) as Level));
+        const next: Level = level === 'final' ? 'final' : level === 5 ? 1 : ((level + 1) as Level);
+        lastAdded = { category: category.trim(), level: next };
+        setLevel(next);
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not save the question.');
