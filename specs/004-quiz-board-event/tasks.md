@@ -94,7 +94,7 @@
 **Independent test**: A clip plays on the display only, under host control, and never reaches a device early.
 
 - [x] Q025 [US4] Implement the `media` action and playback state, and file references in views only once shown, in `supabase/functions/_shared/events/quiz-board/question.ts` and `supabase/functions/_shared/events/quiz-board/view.ts`.
-- [ ] Q026 [P] [US4] Build `src/events/quiz-board/parts/MediaPlayer.tsx`: tap-to-preview on the host, synced playback on the display, host-device fallback, load-failure message; show images on phones.
+- [x] Q026 [P] [US4] Build `src/events/quiz-board/parts/MediaPlayer.tsx`: tap-to-preview on the host, synced playback on the display, host-device fallback, load-failure message; show images on phones.
 - [x] Q027 [P] [US4] Unit-test media secrecy in `tests/unit/quiz-board/media.test.ts`.
 
 ---

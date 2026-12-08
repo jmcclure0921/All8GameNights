@@ -200,7 +200,8 @@ export function LibraryItemForm({
       </label>
       {media && (
         <p>
-          A {media.kind === 'image' ? 'picture' : media.kind} is attached.{' '}
+          A {media.kind === 'image' ? 'picture' : media.kind === 'audio' ? 'sound' : 'video'} is
+          attached.{' '}
           <button
             type="button"
             className="button secondary small"
