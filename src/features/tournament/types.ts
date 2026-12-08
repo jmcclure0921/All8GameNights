@@ -160,6 +160,10 @@ export interface EventSummary {
   teamSet: TeamSetView | null;
   attention: EventAttention | null;
   view: unknown;
+  /** This device's audience for live views: `host`, its participant id, or null. */
+  audience?: string | null;
+  /** How this device's view differs from the public view in live messages. */
+  privateView?: unknown;
   results: EventResultsSummary | null;
   /** Host only. */
   config?: unknown;
@@ -198,6 +202,8 @@ export interface EventViewResponse {
   attention: EventAttention | null;
   teamSet: TeamSetView | null;
   view: unknown;
+  audience?: string | null;
+  privateView?: unknown;
 }
 
 export interface Winner {

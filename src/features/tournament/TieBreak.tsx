@@ -8,6 +8,7 @@ import { EventHost } from './EventHost';
 import { eventApi } from './event-api';
 import { runningTiebreaker } from './live-event';
 import type { EventSummary, Participant } from './types';
+import type { LoadedView } from './useTournament';
 
 const ORDINALS = ['first', 'second', 'third'];
 function placeName(place: number) {
@@ -22,7 +23,7 @@ interface TieBreakProps {
   viewerParticipantId: string | null;
   display?: boolean;
   liveFor(eventId: string): unknown | null;
-  refreshEvent(eventId: string): Promise<void>;
+  refreshEvent(eventId: string, loaded?: LoadedView): Promise<void>;
   onChanged(): Promise<void> | void;
   onError(message: string): void;
 }
@@ -166,7 +167,7 @@ export function TieBreak({
           viewerParticipantId={viewerParticipantId}
           live={liveFor(child.id)}
           display={display}
-          refresh={() => refreshEvent(child.id)}
+          refresh={(loaded) => refreshEvent(child.id, loaded)}
           onChanged={onChanged}
           onError={onError}
         />

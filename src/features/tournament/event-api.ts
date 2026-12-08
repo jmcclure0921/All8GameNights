@@ -160,16 +160,24 @@ export const eventApi = {
 
   action: (code: string, eventId: string, type: string, payload: unknown = null) =>
     // The idempotency key makes a repeat after a cut-off answer harmless: one key, one action.
-    post<{ version: number; view: unknown }>(
-      code,
-      `events/${eventId}/actions`,
-      { type, payload, idempotencyKey: randomId() },
-      true,
-    ),
+    post<{
+      version: number;
+      view: unknown;
+      audience?: string | null;
+      privateView?: unknown;
+      deferred?: boolean;
+    }>(code, `events/${eventId}/actions`, { type, payload, idempotencyKey: randomId() }, true),
 
   tick: (code: string, eventId: string) =>
-    apiRequest<{ applied: boolean; version: number }>(
+    apiRequest<{ applied: boolean; version: number; deferred?: boolean }>(
       `game-nights/${code}/events/${eventId}/tick`,
+      { method: 'POST', tournamentCode: code },
+    ),
+
+  /** Asks for a live message the server held back to keep its pace. */
+  flush: (code: string, eventId: string) =>
+    apiRequest<{ sent: boolean; retryInMs: number | null }>(
+      `game-nights/${code}/events/${eventId}/flush`,
       { method: 'POST', tournamentCode: code },
     ),
 

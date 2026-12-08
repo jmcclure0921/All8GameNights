@@ -136,7 +136,7 @@ export function GameNightPage({
           live={liveFor(liveEvent.id)}
           display={display}
           lateArrivals={display ? undefined : gameNight.pending?.lateArrivals}
-          refresh={() => refreshEvent(liveEvent.id)}
+          refresh={(loaded) => refreshEvent(liveEvent.id, loaded)}
           onChanged={refresh}
           onError={setError}
         />

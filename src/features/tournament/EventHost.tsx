@@ -10,6 +10,7 @@ import { serverClock } from '../../lib/server-clock';
 import { Forming, LatePlacement } from '../teams/Forming';
 import { eventApi } from './event-api';
 import type { EventSummary, Participant } from './types';
+import type { LoadedView } from './useTournament';
 
 interface EventHostProps {
   code: string;
@@ -20,7 +21,8 @@ interface EventHostProps {
   display?: boolean;
   /** Admin: players who arrived during a running team event and wait for a team. */
   lateArrivals?: string[];
-  refresh(): Promise<void>;
+  /** Reloads the event's view, or merges the view an action of this device returned. */
+  refresh(loaded?: LoadedView): Promise<void>;
   onChanged(): Promise<void> | void;
   onError(message: string): void;
 }
@@ -78,8 +80,9 @@ export function EventHost({
     if (display || viewer.role === 'viewer') return;
     setBusy(true);
     try {
-      await eventApi.action(code, event.id, type, payload ?? null);
-      await refresh().catch(() => undefined);
+      // The answer carries this device's new view, so no reload is needed.
+      const result = await eventApi.action(code, event.id, type, payload ?? null);
+      await refresh(result).catch(() => undefined);
     } finally {
       setBusy(false);
     }
