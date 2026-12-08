@@ -11,7 +11,7 @@
   font-weight: 700;
   text-align: center;
   text-transform: uppercase;
-  font-size: 0.85rem;
+  font-size: 1rem;
   overflow-wrap: anywhere;
 }
 .quiz-square {
@@ -30,7 +30,7 @@
 .quiz-square.done {
   background: transparent;
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: 1rem;
   font-weight: 600;
   border-style: dashed;
 }
@@ -38,7 +38,7 @@
   border-color: var(--pink);
 }
 .quiz-wager-mark {
-  font-size: 0.75rem;
+  font-size: 1rem;
   color: var(--pink);
 }
 .quiz-board.large .quiz-square {
@@ -115,7 +115,7 @@
   font-weight: 800;
 }
 .quiz-score-tag {
-  font-size: 0.75rem;
+  font-size: 1rem;
   color: var(--muted);
 }
 .quiz-buzz {

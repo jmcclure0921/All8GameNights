@@ -103,13 +103,17 @@ function BuzzButton({
     tone = 'in';
     label = state.answering ? 'Your answer!' : `In: ${ordinal(state.place)}`;
     detail = `${personName(participants, state.by)} buzzed for ${teamName(view, teamId)}.`;
+  } else if (state.kind === 'wrong') {
+    label = 'Marked wrong';
+    detail = 'Your team cannot buzz again on this question.';
+  } else if (state.kind === 'checked') {
+    tone = 'in';
+    label = 'Working';
+    detail = 'Your team’s buzz arrived.';
   } else if (press === 'sending' || press === 'sent') {
     tone = 'in';
     label = 'Sent';
     detail = 'Waiting for your place…';
-  } else if (state.kind === 'wrong') {
-    label = 'Marked wrong';
-    detail = 'Your team cannot buzz again on this question.';
   } else if (state.kind === 'open') {
     tone = 'open';
     label = 'Buzz';
@@ -118,10 +122,6 @@ function BuzzButton({
     tone = 'open';
     label = 'Buzz';
     detail = 'Buzzer check: press to show your phone works.';
-  } else if (state.kind === 'checked') {
-    tone = 'in';
-    label = 'Working';
-    detail = 'Your team’s buzz arrived.';
   } else {
     label = 'Wait';
     detail = view.phase === 'question' ? 'Buzzers are closed.' : 'No question is open.';

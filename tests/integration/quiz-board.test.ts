@@ -218,7 +218,7 @@ describe.skipIf(!functionsConfigured)('quiz board', () => {
 
     // The host previews a square that is not a wager square: still hidden from everyone else.
     const squares = hostView.host!.boards[0].squares;
-    let category = 0;
+    const category = 0;
     let level = 1;
     if (squares[category][level - 1].wager) level = 2;
     const chosen = squares[category][level - 1];
