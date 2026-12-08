@@ -67,6 +67,11 @@ describe.skipIf(!functionsConfigured)('historical leaderboard functions', () => 
     if (integrationEnvironment.organiserPin && integrationEnvironment.organiserPin !== '1234') {
       expect(response.body.organiserPinIsDefault).toBe(false);
     }
-    expect(Object.keys(response.body).sort()).toEqual(['entries', 'organiserPinIsDefault']);
+    expect(Object.keys(response.body).sort()).toEqual([
+      'allTime',
+      'entries',
+      'eventRecords',
+      'organiserPinIsDefault',
+    ]);
   });
 });

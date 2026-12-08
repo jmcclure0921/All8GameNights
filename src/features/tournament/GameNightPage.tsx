@@ -19,7 +19,6 @@ import { SpectatorHome } from './SpectatorHome';
 import { defaultTab, TAB_LABELS, tabsFor, type ScreenRole, type TournamentTab } from './tabs';
 import { useTournament } from './useTournament';
 import { ErrorState, LoadingState } from '../../components/Feedback';
-import { deriveWinners } from '../history/leaderboard-utils';
 
 interface GameNightPageProps {
   spectatorCode: string;
@@ -393,9 +392,9 @@ export function GameNightPage({
             <section className="panel" style={{ maxWidth: 1000, margin: '18px auto 0' }}>
               <div className="eyebrow">Winners</div>
               <h2>
-                {deriveWinners(gameNight.participants)
-                  .map(({ displayName }) => displayName)
-                  .join(' & ')}
+                {(gameNight.winners ?? []).length > 0
+                  ? (gameNight.winners ?? []).map(({ displayName }) => displayName).join(' & ')
+                  : 'Nobody scored, so nobody won.'}
               </h2>
               <p className="muted">Final scores are saved to the Hall of Fame.</p>
             </section>

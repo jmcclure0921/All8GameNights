@@ -186,13 +186,37 @@ export interface EventViewResponse {
 }
 
 export interface Winner {
+  profileId?: string;
   displayName: string;
   score: number;
 }
 
+/** One completed tournament in the Hall of Fame. */
 export interface LeaderboardEntry {
   gameNightId: string;
   date: string;
-  participants: Participant[];
+  participants: { profileId?: string; displayName: string; score: number }[];
+  /** Empty when nobody scored. */
   winners: Winner[];
+}
+
+export interface AllTimeEntry {
+  profileId: string;
+  displayName: string;
+  wins: number;
+  tournamentsAttended: number;
+  pointsEarned: number;
+  pointsPossible: number;
+}
+
+export interface EventRecord {
+  typeKey: string;
+  name: string;
+  top: {
+    profileId: string;
+    displayName: string;
+    eventsPlayed: number;
+    pointsEarned: number;
+    pointsPossible: number;
+  }[];
 }

@@ -183,10 +183,10 @@
 
 **Independent test**: The all-time table orders by wins then share of possible points, and earlier results still appear.
 
-- [ ] T071 [US6] Create `supabase/migrations/013_hall_of_fame.sql` with the views for wins, attendance, earned and possible points, and event records, excluding anonymised names and zero-score winners.
-- [ ] T072 [US6] Implement the new response in `supabase/functions/leaderboard/` per the API contract.
-- [ ] T073 [P] [US6] Build the Hall of Fame (tournaments, all-time, event records) in `src/features/history/`.
-- [ ] T074 [US6] Add integration tests for ordering, tie-breaks, legacy handling, and corrections not changing possible points in `tests/integration/hall-of-fame.test.ts`.
+- [x] T071 [US6] Create `supabase/migrations/013_hall_of_fame.sql` with the views for wins, attendance, earned and possible points, and event records, excluding anonymised names and zero-score winners.
+- [x] T072 [US6] Implement the new response in `supabase/functions/leaderboard/` per the API contract.
+- [x] T073 [P] [US6] Build the Hall of Fame (tournaments, all-time, event records) in `src/features/history/`.
+- [x] T074 [US6] Add integration tests for ordering, tie-breaks, legacy handling, and corrections not changing possible points in `tests/integration/hall-of-fame.test.ts`.
 
 ---
 

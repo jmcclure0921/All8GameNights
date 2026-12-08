@@ -38,5 +38,12 @@ test('a completed tournament appears in the Hall of Fame with its joint winners'
   await expect(result).toContainText(`${riley}: 100`);
   await expect(result).toContainText(`${jordan}: 100`);
 
+  // The all-time table counts the joint win for each; adjustments add points but nothing
+  // possible.
+  const table = admin.page.getByRole('table', { name: 'All-time table' });
+  const row = table.getByRole('row').filter({ hasText: riley });
+  await expect(row.getByRole('cell').nth(1)).toHaveText('1');
+  await expect(row).toContainText('100 points');
+
   for (const device of [admin, ...phones]) await device.context.close();
 });

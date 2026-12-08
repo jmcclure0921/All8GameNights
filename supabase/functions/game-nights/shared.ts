@@ -287,7 +287,12 @@ export async function getSnapshot(
     nightFlags,
   );
   const mappedParticipants = participantRows.map(mapParticipant);
-  const highScore = Math.max(...mappedParticipants.map((participant) => participant.score));
+  const highScore = Math.max(
+    0,
+    ...mappedParticipants
+      .filter((participant) => !participant.removed)
+      .map((participant) => participant.score),
+  );
   return {
     gameNight: {
       id: night.id,
@@ -331,10 +336,14 @@ export async function getSnapshot(
         : null,
       events: mappedEvents,
       eventTypes: addableEventPlugins().map(describeEventType),
+      // A tournament in which nobody scored has no winner; removed players never win.
       winners:
         night.status === 'completed'
           ? mappedParticipants
-              .filter((participant) => participant.score === highScore)
+              .filter(
+                (participant) =>
+                  !participant.removed && highScore > 0 && participant.score === highScore,
+              )
               .map((participant) => ({
                 displayName: participant.displayName,
                 score: participant.score,

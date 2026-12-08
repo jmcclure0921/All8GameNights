@@ -1,6 +1,6 @@
 import { apiRequest } from '../../lib/api-client';
 import type { WifiDetails } from '../../lib/wifi-code';
-import type { GameNight, LeaderboardEntry } from './types';
+import type { AllTimeEntry, EventRecord, GameNight, LeaderboardEntry } from './types';
 import type { CreatedGameNightResponse, CreateTournamentRequest } from '../../lib/api-types';
 
 export const gameNightApi = {
@@ -62,5 +62,10 @@ export const gameNightApi = {
 
   /** Also says whether the organiser PIN is still the default (never the PIN itself). */
   leaderboard: () =>
-    apiRequest<{ entries: LeaderboardEntry[]; organiserPinIsDefault?: boolean }>('leaderboard'),
+    apiRequest<{
+      entries: LeaderboardEntry[];
+      allTime?: AllTimeEntry[];
+      eventRecords?: EventRecord[];
+      organiserPinIsDefault?: boolean;
+    }>('leaderboard'),
 };

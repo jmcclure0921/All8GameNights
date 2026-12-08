@@ -4,7 +4,6 @@
 // display screen, the last event's results between events, and the winners at the end.
 import type { ReactNode } from 'react';
 import { clientEventPlugin } from '../../events/registry';
-import { deriveWinners } from '../history/leaderboard-utils';
 import { hostLabel } from '../hosts/host-label';
 import { Scoreboard } from '../scoring/Scoreboard';
 import { EventResults } from '../tournament/EventHost';
@@ -77,7 +76,7 @@ function Lobby({ code, gameNight }: { code: string; gameNight: GameNight }) {
 
 function Finale({ code, gameNight }: { code: string; gameNight: GameNight }) {
   const present = gameNight.participants.filter((person) => !person.removed);
-  const winners = deriveWinners(present);
+  const winners = gameNight.winners ?? [];
   return (
     <div className="display-grid">
       <section className="panel stack" aria-label="Winners">

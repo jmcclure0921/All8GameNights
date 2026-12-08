@@ -611,3 +611,18 @@ h2 {
 .display-event {
   font-size: 1.5rem;
 }
+
+/* Hall of Fame tables. */
+.table-scroll {
+  overflow-x: auto;
+}
+.table-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.table-scroll th,
+.table-scroll td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
