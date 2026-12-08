@@ -2,7 +2,7 @@
 // counts, playback position, and the legacy live overlay. Sample data is original.
 import { describe, expect, it } from 'vitest';
 import { buzzState } from '../../../src/events/quiz-board/PlayerView';
-import { nearlyPlayable } from '../../../src/events/quiz-board/LibraryItemForm';
+import { categoryNames, nearlyPlayable } from '../../../src/events/quiz-board/LibraryItemForm';
 import { categoryCounts, estimateMinutes } from '../../../src/events/quiz-board/SetupView';
 import { playbackPosition } from '../../../src/events/quiz-board/parts/MediaPlayer';
 import {
@@ -188,6 +188,18 @@ describe('setup helpers', () => {
       },
     };
     expect(estimateMinutes(setup)).toBe(60 + 3 + 8 + 3);
+  });
+
+  it('lists every category for renaming, including one with only final questions', () => {
+    const names = categoryNames([
+      entry('a', { category: 'Rivers', level: 1, question: 'Sample one', answer: 'A' }),
+      entry('b', { category: 'rivers', level: 2, question: 'Sample two', answer: 'B' }),
+      entry('c', { category: 'Closers', level: 'final', question: 'Sample last', answer: 'C' }),
+    ]);
+    expect(names).toEqual([
+      { key: 'closers', name: 'Closers' },
+      { key: 'rivers', name: 'Rivers' },
+    ]);
   });
 
   it('calls a category nearly playable with three or four levels filled', () => {

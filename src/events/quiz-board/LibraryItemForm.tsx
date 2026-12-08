@@ -247,6 +247,20 @@ export function nearlyPlayable(levels: number[]): boolean {
   return filled >= 3 && filled < 5;
 }
 
+/** Every category in the library, final questions' included, first spelling kept. */
+export function categoryNames(items: LibraryEntry<QuizItem>[]): { key: string; name: string }[] {
+  const names = new Map<string, string>();
+  for (const entry of items) {
+    const name = entry.item?.category;
+    if (typeof name !== 'string' || !name.trim()) continue;
+    const key = categoryKey(name);
+    if (!names.has(key)) names.set(key, name);
+  }
+  return [...names]
+    .map(([key, name]) => ({ key, name }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export function LibraryView({
   items,
   updateMany,
@@ -255,6 +269,7 @@ export function LibraryView({
   updateMany(changes: { id: string; item: QuizItem }[]): Promise<void>;
 }) {
   const counts = categoryCounts(items);
+  const categories = categoryNames(items);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [message, setMessage] = useState('');
@@ -263,7 +278,7 @@ export function LibraryView({
     const target = to.trim();
     if (!from || !target) return;
     // Merging into an existing category takes its spelling.
-    const name = counts.find((count) => count.key === categoryKey(target))?.name ?? target;
+    const name = categories.find((entry) => entry.key === categoryKey(target))?.name ?? target;
     const changes = items
       .filter((entry) => categoryKey(entry.item.category) === from)
       .map((entry) => ({ id: entry.id, item: { ...entry.item, category: name } }));
@@ -278,7 +293,7 @@ export function LibraryView({
       setMessage(cause instanceof Error ? cause.message : 'Could not rename the category.');
     }
   }
-  if (counts.length === 0) return null;
+  if (categories.length === 0) return null;
   return (
     <section className="stack" aria-label="Categories">
       <table className="small-text">
@@ -321,9 +336,9 @@ export function LibraryView({
           Rename or merge
           <select className="field" value={from} onChange={(event) => setFrom(event.target.value)}>
             <option value="">Choose a category</option>
-            {counts.map((count) => (
-              <option key={count.key} value={count.key}>
-                {count.name}
+            {categories.map((entry) => (
+              <option key={entry.key} value={entry.key}>
+                {entry.name}
               </option>
             ))}
           </select>
