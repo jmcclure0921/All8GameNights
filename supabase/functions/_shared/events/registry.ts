@@ -3,10 +3,15 @@
 // fixture, registered only when ENABLE_TEST_EVENTS=1.
 import type { EventPlugin } from './types.ts';
 import { practice, practiceTeam } from './_practice/index.ts';
+import { challenges } from './challenges/index.ts';
 import { hostDecides } from './host-decides/index.ts';
 import { quizBoard } from './quiz-board/index.ts';
 
-const builtIn: EventPlugin[] = [quizBoard as EventPlugin, hostDecides as EventPlugin];
+const builtIn: EventPlugin[] = [
+  quizBoard as EventPlugin,
+  challenges as EventPlugin,
+  hostDecides as EventPlugin,
+];
 
 function testEventsEnabled(): boolean {
   return Deno.env.get('ENABLE_TEST_EVENTS') === '1';
