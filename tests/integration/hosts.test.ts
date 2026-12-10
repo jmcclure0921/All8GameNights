@@ -258,6 +258,113 @@ describe.skipIf(!functionsConfigured)('event hosts', () => {
     expect(entries.some((entry) => entry.participantId === p2.participantId)).toBe(true);
   });
 
+  it('gives no points to a player who takes over hosting while the event waits on a tie', async () => {
+    const tournament = await tournamentWithPlayers(4, 'Tied host', {
+      teamMode: 'random',
+      teamNameMode: 'random',
+    });
+    const code = tournament.spectatorCode;
+    const [p1, p2, p3, p4] = tournament.players;
+    const eventId = await tiedTeamRound(
+      code,
+      admin(tournament),
+      [
+        [p1.participantId, p2.participantId],
+        [p3.participantId, p4.participantId],
+      ],
+      [p2, p3],
+    );
+
+    await eventRoute(code, eventId, 'host/offer', admin(tournament), {
+      participantId: p1.participantId,
+    });
+    const confirmed = await eventRoute(code, eventId, 'host/respond', asPlayer(p1), {
+      accept: true,
+      confirmStopPlaying: true,
+    });
+    expect(confirmed.status).toBe(200);
+    const hosted = await eventIn(code, eventId, asPlayer(p1));
+    expect(hosted.players.find((row) => row.participantId === p1.participantId)?.left).toBe(true);
+
+    const stood = await eventRoute<{ status: string }>(code, eventId, 'tiebreak', asPlayer(p1), {
+      group: 0,
+      stand: true,
+    });
+    expect(stood.body.status).toBe('finished');
+    const entries = (await scores(code)).body.entries.filter((entry) => entry.eventId === eventId);
+    expect(entries.some((entry) => entry.participantId === p1.participantId)).toBe(false);
+    expect(entries.some((entry) => entry.participantId === p2.participantId)).toBe(true);
+  });
+
+  it('gives no points to the admin’s own player when the admin takes hosting back during a tie', async () => {
+    const tournament = await createTournament({ teamMode: 'random', teamNameMode: 'random' });
+    const code = tournament.spectatorCode;
+    const adminPlayerToken = newToken();
+    const adminCheckIn = await invoke<{ participant: { id: string } }>(
+      `game-nights/${code}/check-in`,
+      {
+        method: 'POST',
+        adminToken: tournament.adminToken,
+        body: {
+          displayName: `Admin ${newDeviceId().slice(0, 6)}`,
+          tokenHash: hashToken(adminPlayerToken),
+        },
+      },
+    );
+    expect(adminCheckIn.status).toBe(201);
+    const adminPlayer = adminCheckIn.body.participant.id;
+    const host = await checkInOrThrow(code, `Host ${newDeviceId().slice(0, 6)}`);
+    const p2 = await checkInOrThrow(code, `Second ${newDeviceId().slice(0, 6)}`);
+    const p3 = await checkInOrThrow(code, `Third ${newDeviceId().slice(0, 6)}`);
+    expect((await startTournament(code, tournament.adminToken)).status).toBe(200);
+    const adminDevice = { adminToken: tournament.adminToken, playerToken: adminPlayerToken };
+
+    const created = await createEvent(code, tournament.adminToken, {
+      typeKey: 'practice-team',
+      title: 'Taken back in a tie',
+      config: { ...questions, breakTies: true },
+    });
+    const eventId = created.body.event.id;
+    await eventRoute(code, eventId, 'host/offer', adminDevice, {
+      participantId: host.participantId,
+    });
+    await eventRoute(code, eventId, 'host/respond', asPlayer(host), {
+      accept: true,
+      confirmStopPlaying: true,
+    });
+    await eventRoute(code, eventId, 'start', asPlayer(host), {
+      teamCount: 2,
+      placement: 'assigned',
+      assignments: { [adminPlayer]: 0, [p2.participantId]: 0, [p3.participantId]: 1 },
+    });
+    await eventRoute(code, eventId, 'teams/confirm', asPlayer(host));
+    expect((await eventRoute(code, eventId, 'begin', asPlayer(host))).status).toBe(200);
+    for (const player of [p2, p3]) {
+      await eventAction(code, eventId, asPlayer(player), {
+        type: 'answer',
+        payload: { text: '4' },
+      });
+    }
+    await eventAction(code, eventId, asPlayer(host), { type: 'close' });
+    const tied = await eventRoute<{ status: string }>(code, eventId, 'finish', asPlayer(host), {
+      confirm: true,
+    });
+    expect(tied.body.status).toBe('tiebreak');
+
+    const reclaimed = await eventRoute(code, eventId, 'host/reclaim', adminDevice, {
+      confirmStopPlaying: true,
+    });
+    expect(reclaimed.status).toBe(200);
+    const stood = await eventRoute<{ status: string }>(code, eventId, 'tiebreak', adminDevice, {
+      group: 0,
+      stand: true,
+    });
+    expect(stood.body.status).toBe('finished');
+    const entries = (await scores(code)).body.entries.filter((entry) => entry.eventId === eventId);
+    expect(entries.some((entry) => entry.participantId === adminPlayer)).toBe(false);
+    expect(entries.some((entry) => entry.participantId === p2.participantId)).toBe(true);
+  });
+
   it('shows a player host the late arrivals waiting for their team event, and only they place them', async () => {
     const tournament = await tournamentWithPlayers(4, 'Late', {
       teamMode: 'random',
@@ -375,3 +482,42 @@ describe.skipIf(!functionsConfigured)('event hosts', () => {
     expect((await eventIn(code, eventId, asPlayer(host))).viewerIsHost).toBe(false);
   });
 });
+
+/**
+ * A team practice round left level: two teams, one right answer each from `answering`,
+ * finished by the admin so that it waits on the tie. Resolves with the event's id.
+ */
+async function tiedTeamRound(
+  code: string,
+  host: { adminToken: string },
+  teams: string[][],
+  answering: CheckedInPlayer[],
+) {
+  const created = await createEvent(code, host.adminToken, {
+    typeKey: 'practice-team',
+    title: `Level round ${newDeviceId().slice(0, 6)}`,
+    config: { ...questions, breakTies: true },
+  });
+  const eventId = created.body.event.id;
+  await eventRoute(code, eventId, 'start', host, {
+    teamCount: teams.length,
+    placement: 'assigned',
+    assignments: Object.fromEntries(
+      teams.flatMap((members, team) => members.map((id) => [id, team])),
+    ),
+  });
+  await eventRoute(code, eventId, 'teams/confirm', host);
+  expect((await eventRoute(code, eventId, 'begin', host)).status).toBe(200);
+  for (const player of answering) {
+    await eventAction(code, eventId, asPlayer(player), {
+      type: 'answer',
+      payload: { text: '4' },
+    });
+  }
+  await eventAction(code, eventId, host, { type: 'close' });
+  const finished = await eventRoute<{ status: string }>(code, eventId, 'finish', host, {
+    confirm: true,
+  });
+  expect(finished.body.status).toBe('tiebreak');
+  return eventId;
+}

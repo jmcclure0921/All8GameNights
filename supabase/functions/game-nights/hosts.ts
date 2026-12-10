@@ -90,7 +90,11 @@ async function stopPlayingIfRequired(
     where id = ${event.id} and not (${participantId}::uuid = any(barred_participant_ids))`;
   event.barred_participant_ids = [...event.barred_participant_ids, participantId];
   if (event.status === 'forming') await leaveFormingDraft(tx, event.game_night_id, participantId);
-  if (event.status === 'active') await barFromRunningEvent(tx, event, participantId);
+  // A running event, or one waiting on its tie: the player leaves it and is not scored when
+  // it finishes (`recordResults` leaves barred players out).
+  if (event.status === 'active' || event.status === 'tiebreak') {
+    await barFromRunningEvent(tx, event, participantId);
+  }
 }
 
 async function saveHosts(
