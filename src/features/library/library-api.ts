@@ -128,18 +128,29 @@ export const libraryApi = {
     change: { add: string } | { rename: string; to: string } | { remove: string },
   ) => post<{ lists: LibraryListRecord[] }>(`${typeKey}/lists/${listKey}`, change),
 
-  /** Checks pasted lines (`dryRun`) or saves them. */
-  importLines: (typeKey: string, lines: string[], dryRun: boolean) =>
+  /**
+   * Checks pasted lines (`dryRun`) or saves them, at most 500 a request. A dry run may
+   * carry `pending`, the items earlier parts of the same paste would add, so repeats of
+   * them are found (see import-batches.ts).
+   */
+  importLines: (typeKey: string, lines: string[], dryRun: boolean, pending: unknown[] = []) =>
     post<{ dryRun: boolean; results: ImportLineResult[]; saved: number }>(`${typeKey}/import`, {
       lines,
       dryRun,
+      ...(pending.length > 0 ? { pending } : {}),
     }),
 
-  /** Checks a CSV file's rows, matched to columns by name (`dryRun`), or saves them. */
-  importRows: (typeKey: string, rows: Record<string, string>[], dryRun: boolean) =>
+  /** As `importLines`, for a CSV file's rows matched to columns by name. */
+  importRows: (
+    typeKey: string,
+    rows: Record<string, string>[],
+    dryRun: boolean,
+    pending: unknown[] = [],
+  ) =>
     post<{ dryRun: boolean; results: ImportLineResult[]; saved: number }>(`${typeKey}/import`, {
       rows,
       dryRun,
+      ...(pending.length > 0 ? { pending } : {}),
     }),
 
   /** Every item (archived ones too) as rows of a CSV file. */

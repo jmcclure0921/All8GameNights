@@ -92,6 +92,21 @@ export function safeItem(input: unknown): QuizItem | null {
   }
 }
 
+/**
+ * A stored question read once, with its text key: an import checks every row against every
+ * existing question, so each is read once per request rather than once per row.
+ */
+const readOnce = new WeakMap<object, { item: QuizItem | null; key: string }>();
+function known(entry: LibraryEntry<unknown>): { item: QuizItem | null; key: string } {
+  const raw = entry.item;
+  const hit = raw && typeof raw === 'object' ? readOnce.get(raw) : undefined;
+  if (hit) return hit;
+  const item = safeItem(raw);
+  const read = { item, key: item ? textKey(item.question) : '' };
+  if (raw && typeof raw === 'object') readOnce.set(raw, read);
+  return read;
+}
+
 function fileIdsOf(item: QuizItem): string[] {
   return [item.media?.file.$file, item.answerImage?.$file].filter((id): id is string => !!id);
 }
@@ -134,8 +149,8 @@ export function validateItem(
   if (!item.media) {
     const key = textKey(item.question);
     const twin = others
-      .map((entry) => safeItem(entry.item))
-      .find((other) => other && !other.media && textKey(other.question) === key);
+      .map(known)
+      .find((other) => other.item && !other.item.media && other.key === key)?.item;
     if (twin) {
       throw new EventError(
         'ITEM_REFUSED',
@@ -157,7 +172,7 @@ export function validateItem(
   if (!ctx.previous) {
     const key = categoryKey(item.category);
     const spelled = others
-      .map((entry) => safeItem(entry.item)?.category)
+      .map((entry) => known(entry).item?.category)
       .find((name) => name !== undefined && categoryKey(name) === key);
     if (spelled) item.category = spelled;
   }

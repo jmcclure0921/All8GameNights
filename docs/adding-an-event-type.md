@@ -256,6 +256,19 @@ opened with the organiser PIN or the type's own PIN.
   **Upload CSV**: the page reads the file on the device (quoted fields, a byte order mark,
   CRLF, a header row matched by name in any order, empty trailing columns) and sends
   `{ rows, dryRun }`, each row an object by column name, checked exactly like pasted lines.
+  One request takes at most 500 lines or rows. The page sends a longer paste or file in
+  parts of 200 (`src/features/library/import-batches.ts`): each dry-run part carries
+  `pending`, the `item`s earlier parts returned as new, which the service adds to
+  `ctx.existing` for that request only, so a repeat across parts is found; a save goes part
+  by part, and if one fails the page says which lines were saved and which were not. So
+  `validateItem` must read `ctx.existing` defensively (an entry's item may be any object),
+  and its duplicate check is what makes sending the same file again safe.
+- A value with more than one entry in one column (Challenges' equipment) must survive the
+  round trip, including a value holding the separator. Challenges separates equipment
+  names with commas and writes a name holding a comma or starting with a quote in double
+  quotes, with inner quotes doubled, as in a CSV line (`"Super Smash Bros., Ultimate",
+Dice`); unquoted text keeps its old meaning, and quoting it cannot read (an unclosed
+  quote, text after a closing one) is refused with a message rather than guessed at.
 - `exportItem?(item): Record<string, string>`: the item as import columns, the inverse of
   a pasted line. Enables **Download CSV** (`GET library/{type}/export`): a header row of
   the import columns, then the platform's read-only columns `used`, `archived`, `added`,

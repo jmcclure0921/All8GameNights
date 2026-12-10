@@ -9,6 +9,7 @@ import { clientEventPlugin } from '../../events/registry';
 import { ApiRequestError } from '../../lib/api-client';
 import { browse, fieldOptions, type BrowseChoice, type LibraryFieldRecord } from './browse';
 import { readCsvRows, writeCsvRows } from './csv-rows';
+import { checkInParts, saveInParts, saveText } from './import-batches';
 import {
   asEntry,
   libraryApi,
@@ -22,6 +23,11 @@ import {
 
 function message(cause: unknown, fallback: string) {
   return cause instanceof Error ? cause.message : fallback;
+}
+
+/** "Checked 200 of 1,200…", shown while a long paste or file goes in parts. */
+function progress(verb: string, done: number, total: number) {
+  return `${verb} ${done.toLocaleString()} of ${total.toLocaleString()}…`;
 }
 
 function OpenLibrary({ onOpened }: { onOpened(): void }) {
@@ -220,16 +226,26 @@ function ImportLines({
   const [checked, setChecked] = useState<{ line: string; result: ImportLineResult }[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
-  const lines = text.split('\n').filter((line) => line.trim());
+  // The non-blank lines, and where each is in the box (counting from 1).
+  const numbered = text
+    .split('\n')
+    .flatMap((line, index) => (line.trim() ? [{ line, number: index + 1 }] : []));
+  const lines = numbered.map((entry) => entry.line);
   const fresh = (checked ?? []).filter((entry) => entry.result.status === 'new');
 
   async function check() {
     setBusy(true);
     setStatus('');
     try {
-      const outcome = await libraryApi.importLines(typeKey, lines, true);
-      setChecked(lines.map((line, index) => ({ line, result: outcome.results[index] })));
+      const results = await checkInParts(
+        lines,
+        (part, dryRun, pending) => libraryApi.importLines(typeKey, part, dryRun, pending),
+        (done) => setStatus(progress('Checked', done, lines.length)),
+      );
+      setStatus('');
+      setChecked(lines.map((line, index) => ({ line, result: results[index] })));
     } catch (cause) {
+      setStatus('');
       onError(message(cause, 'Could not check those lines.'));
     } finally {
       setBusy(false);
@@ -238,21 +254,27 @@ function ImportLines({
 
   async function save() {
     setBusy(true);
-    try {
-      const outcome = await libraryApi.importLines(
-        typeKey,
-        fresh.map((entry) => entry.line),
-        false,
-      );
-      setStatus(`Saved ${outcome.saved} new item${outcome.saved === 1 ? '' : 's'}.`);
-      setChecked(null);
+    const numbers = (checked ?? []).flatMap((entry, index) =>
+      entry.result.status === 'new' ? [numbered[index].number] : [],
+    );
+    const outcome = await saveInParts(
+      fresh.map((entry) => entry.line),
+      (part, dryRun) => libraryApi.importLines(typeKey, part, dryRun),
+      (done) => setStatus(progress('Saved', done, fresh.length)),
+    );
+    const said = saveText(outcome, numbers, 'Check and save the same lines again', (cause) =>
+      message(cause, 'Could not save those lines.'),
+    );
+    setChecked(null);
+    if (outcome.error === null) {
+      setStatus(said);
       setText('');
-      await onSaved();
-    } catch (cause) {
-      onError(message(cause, 'Could not save those lines.'));
-    } finally {
-      setBusy(false);
+    } else {
+      setStatus('');
+      onError(said);
     }
+    if (outcome.saved > 0) await onSaved().catch(() => undefined);
+    setBusy(false);
   }
 
   return (
@@ -292,7 +314,7 @@ function ImportLines({
 
 /**
  * Download the library as a CSV file, or upload one: its rows are checked like pasted
- * lines (a dry run first), then the new ones saved together.
+ * lines (a dry run first), then the new ones saved, a part at a time for a long file.
  */
 function CsvFile({
   type,
@@ -348,9 +370,15 @@ function CsvFile({
     try {
       const read = readCsvRows(await chosen.text(), columns, readOnly);
       setFile({ name: chosen.name, ...read });
-      const outcome = await libraryApi.importRows(type.key, read.rows, true);
-      setChecked(outcome.results);
+      const results = await checkInParts(
+        read.rows,
+        (part, dryRun, pending) => libraryApi.importRows(type.key, part, dryRun, pending),
+        (done) => setStatus(progress('Checked', done, read.rows.length)),
+      );
+      setStatus('');
+      setChecked(results);
     } catch (cause) {
+      setStatus('');
       if (cause instanceof ApiRequestError) onError(message(cause, 'Could not check that file.'));
       else setProblem(message(cause, 'That file could not be read.'));
     } finally {
@@ -361,20 +389,26 @@ function CsvFile({
   async function save() {
     if (!file || !checked) return;
     setBusy(true);
-    try {
-      const fresh = file.rows.filter((_row, index) => checked[index]?.status === 'new');
-      const outcome = await libraryApi.importRows(type.key, fresh, false);
-      setStatus(
-        `Saved ${outcome.saved} new item${outcome.saved === 1 ? '' : 's'} from ${file.name}.`,
-      );
-      setFile(null);
-      setChecked(null);
-      await onSaved();
-    } catch (cause) {
-      onError(message(cause, 'Could not save that file.'));
-    } finally {
-      setBusy(false);
+    const fresh = file.rows.filter((_row, index) => checked[index]?.status === 'new');
+    const numbers = file.lines.filter((_line, index) => checked[index]?.status === 'new');
+    const outcome = await saveInParts(
+      fresh,
+      (part, dryRun) => libraryApi.importRows(type.key, part, dryRun),
+      (done) => setStatus(progress('Saved', done, fresh.length)),
+    );
+    const said = saveText(outcome, numbers, 'Upload the same file again', (cause) =>
+      message(cause, 'Could not save that file.'),
+    );
+    setFile(null);
+    setChecked(null);
+    if (outcome.error === null) {
+      setStatus(said.replace(/\.$/, ` from ${file.name}.`));
+    } else {
+      setStatus('');
+      onError(said);
     }
+    if (outcome.saved > 0) await onSaved().catch(() => undefined);
+    setBusy(false);
   }
 
   return (

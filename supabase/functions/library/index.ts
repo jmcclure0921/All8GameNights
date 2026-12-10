@@ -53,7 +53,12 @@ const TYPE_KEY = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PIN = /^\d{4,12}$/;
 const MAX_BATCH = 200;
+// One request checks or saves at most this many lines or rows; the library page sends a
+// longer paste or file in parts (see `pending` below), so each request stays well inside
+// an Edge Function worker's CPU time.
 const MAX_IMPORT_LINES = 500;
+/** Items a dry run may be told about from earlier parts of the same file. */
+const MAX_PENDING = 20000;
 const MAX_IMPORT_LINE = 2000;
 const SHA256 = /^[a-f0-9]{64}$/;
 
@@ -353,14 +358,42 @@ async function importItems(request: Request, typeKey: string) {
   if (!columns || columns.length === 0) {
     throw new HttpError(400, 'IMPORT_NOT_SUPPORTED', 'This library does not take pasted lines.');
   }
-  const body = await readJson<{ lines?: unknown; rows?: unknown; dryRun?: unknown }>(request);
+  const body = await readJson<{
+    lines?: unknown;
+    rows?: unknown;
+    dryRun?: unknown;
+    pending?: unknown;
+  }>(request);
   const inputs = importInputs(columns, body);
   const dryRun = body.dryRun !== false;
+  // A dry run of a later part of a file: the items the earlier parts would add, as this
+  // service returned them, so a repeat across parts is found too. Never saved.
+  const pending = body.pending ?? [];
+  if (
+    !Array.isArray(pending) ||
+    pending.length > MAX_PENDING ||
+    (pending.length > 0 && !dryRun) ||
+    !pending.every((item) => item && typeof item === 'object' && !Array.isArray(item))
+  ) {
+    invalid('Earlier items are sent with a dry run only, as the items it returned.');
+  }
   const results = await transaction(async (tx) => {
     await lockLibrary(tx, typeKey);
     const existing = await loadEntries(tx, typeKey);
     const ids = new Set(existing.map((entry) => entry.id));
     const lists = await loadLists(tx, typeKey, plugin);
+    for (const item of pending as unknown[]) {
+      existing.push({ id: crypto.randomUUID(), item, used: false, archived: false, usage: [] });
+      for (const [listKey, names] of Object.entries(itemListNames(plugin, item))) {
+        const current = (lists[listKey] ??= []);
+        for (const name of names) {
+          if (!current.some((entry) => listNameKey(entry) === listNameKey(name)))
+            current.push(name);
+        }
+      }
+    }
+    // Saved together after every row is checked: one statement rather than one per row.
+    const toSave: unknown[] = [];
     const outcome: {
       status: 'new' | 'refused' | 'invalid';
       reason?: string;
@@ -400,21 +433,17 @@ async function importItems(request: Request, typeKey: string) {
           }
         }
         if (!dryRun) {
-          const [row] = await tx<{ id: string }[]>`
-            insert into public.library_items (type_key, data)
-            values (${typeKey}, ${tx.json(data as never)}) returning id`;
-          existing.push({ id: row.id, item: data, used: false, archived: false, usage: [] });
+          toSave.push(data);
           await syncListNames(tx, plugin, data);
-        } else {
-          // Later lines are checked against this one too.
-          existing.push({
-            id: crypto.randomUUID(),
-            item: data,
-            used: false,
-            archived: false,
-            usage: [],
-          });
         }
+        // Later lines are checked against this one too.
+        existing.push({
+          id: crypto.randomUUID(),
+          item: data,
+          used: false,
+          archived: false,
+          usage: [],
+        });
         outcome.push({
           status: 'new',
           item: data,
@@ -428,6 +457,13 @@ async function importItems(request: Request, typeKey: string) {
           ...(error instanceof ItemRefusedError && error.present ? { present: true } : {}),
         });
       }
+    }
+    if (toSave.length > 0) {
+      await tx`
+        insert into public.library_items (type_key, data)
+        select ${typeKey}, item.value
+        from jsonb_array_elements(${tx.json(toSave as never)}::jsonb) with ordinality as item
+        order by item.ordinality`;
     }
     return outcome;
   });
