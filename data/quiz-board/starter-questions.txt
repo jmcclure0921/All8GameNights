@@ -1,144 +1,144 @@
-Disney | 1 | What kind of animal is Dumbo? | An elephant
-Disney | 1 | In Frozen, what is the name of the snowman who loves warm hugs? | Olaf
-Disney | 1 | Which princess loses a glass slipper at the ball? | Cinderella
-Disney | 2 | What is the name of Simba's father in The Lion King? | Mufasa
-Disney | 2 | In Aladdin, what kind of animal is Abu? | A monkey
-Disney | 2 | Which film features the song "Under the Sea"? | The Little Mermaid
-Disney | 3 | What was Disney's first full-length animated feature film, released in 1937? | Snow White and the Seven Dwarfs
-Disney | 3 | In Toy Story, what is the name of the boy who owns Woody and Buzz? | Andy
-Disney | 3 | What is the name of the fairy who travels with Peter Pan? | Tinker Bell
-Disney | 4 | In Beauty and the Beast, what is the name of the talking candlestick? | Lumière
-Disney | 4 | What is the name of the island Moana comes from? | Motunui
-Disney | 4 | Which 1940 Disney film sets animation to classical music, including The Sorcerer's Apprentice? | Fantasia
-Disney | 5 | What was the name of the cartoon rabbit Walt Disney created before Mickey Mouse? | Oswald the Lucky Rabbit
-Disney | 5 | In which year did Disneyland open in California? | 1955
-Disney | 5 | Which was the first animated film to be nominated for the Best Picture Oscar? | Beauty and the Beast
-Disney | final | Mickey Mouse made his public debut in which 1928 cartoon short? | Steamboat Willie
-IT | 1 | What does "PC" stand for? | Personal computer
-IT | 1 | Which company makes the Windows operating system? | Microsoft
-IT | 1 | Which symbol sits between the name and the domain in an email address? | @ (the at sign)
-IT | 2 | What does "URL" stand for? | Uniform Resource Locator
-IT | 2 | What does "RAM" stand for? | Random access memory
-IT | 2 | What does "USB" stand for? | Universal Serial Bus
-IT | 3 | What does "HTTP" stand for? | Hypertext Transfer Protocol
-IT | 3 | Which port number does HTTPS use by default? | 443
-IT | 3 | What does "DNS" stand for? | Domain Name System
-IT | 4 | Who created the Linux kernel? | Linus Torvalds
-IT | 4 | How is the decimal number 10 written in binary? | 1010
-IT | 4 | What does "SQL" stand for? | Structured Query Language
-IT | 5 | In the OSI model, which layer number is the transport layer? | Layer 4
-IT | 5 | What was the name of the network, first connected in 1969, that became the forerunner of the internet? | ARPANET
-IT | 5 | How many bits long is an IPv6 address? | 128
-IT | final | Who invented the World Wide Web in 1989 while working at CERN? | Tim Berners-Lee
-Dungeons & Dragons | 1 | How many sides does the die rolled for most attacks and checks have? | 20
-Dungeons & Dragons | 1 | What title is given to the person who runs the game? | Dungeon Master
-Dungeons & Dragons | 1 | Which class is known for sneak attacks and picking locks? | Rogue
-Dungeons & Dragons | 2 | What do the letters "HP" stand for? | Hit points
-Dungeons & Dragons | 2 | Which ability score measures raw physical power? | Strength
-Dungeons & Dragons | 2 | What is it called when the attack die lands on its highest number? | A critical hit (natural 20)
-Dungeons & Dragons | 3 | Which class gets its magic from a pact with a powerful patron? | Warlock
-Dungeons & Dragons | 3 | Which monster disguises itself as a treasure chest? | Mimic
-Dungeons & Dragons | 3 | Which monster is a floating orb with one great eye and many eyestalks? | Beholder
-Dungeons & Dragons | 4 | Which wizard spell is famous for exploding in a 20-foot-radius burst of flame? | Fireball
-Dungeons & Dragons | 4 | Who created Dungeons & Dragons together with Dave Arneson? | Gary Gygax
-Dungeons & Dragons | 4 | Which city on the Sword Coast is known as the City of Splendors? | Waterdeep
-Dungeons & Dragons | 5 | What is the name of the five-headed queen of evil dragons? | Tiamat
-Dungeons & Dragons | 5 | Which lich is known for a severed Hand and Eye that are powerful artifacts? | Vecna
-Dungeons & Dragons | 5 | In older editions, what did "THAC0" stand for? | To Hit Armor Class 0
+Disney | 1 | What was Disney's first full-length animated feature film? | Snow White and the Seven Dwarfs
+Disney | 1 | In Beauty and the Beast, what is the name of the talking candlestick? | Lumière
+Disney | 1 | In The Emperor's New Groove, what is the name of Yzma's henchman? | Kronk
+Disney | 2 | What was the name of the cartoon rabbit Walt Disney created before Mickey Mouse? | Oswald the Lucky Rabbit
+Disney | 2 | In Cinderella, what is the name of the stepmother's cat? | Lucifer
+Disney | 2 | What is the name of the island Moana comes from? | Motunui
+Disney | 3 | In which year did Disneyland open in California? | 1955
+Disney | 3 | Which was the first animated film to be nominated for the Best Picture Oscar? | Beauty and the Beast
+Disney | 3 | What is the name of the demon in the Night on Bald Mountain segment of Fantasia? | Chernabog
+Disney | 4 | Which 1985 film was the first Disney animated feature to receive a PG rating? | The Black Cauldron
+Disney | 4 | In Treasure Planet, what is the name of the little pink shape-shifter? | Morph
+Disney | 4 | The "A113" that appears in Pixar films refers to what? | A classroom at CalArts
+Disney | 5 | Which 2005 film was Walt Disney Animation Studios' first fully computer-animated feature? | Chicken Little
+Disney | 5 | What collective nickname was given to Walt Disney's core group of veteran animators? | The Nine Old Men
+Disney | 5 | Which 1946 Disney film inspired Splash Mountain but has never had a US home video release? | Song of the South
+Disney | final | Which animated film was the last one Walt Disney personally oversaw before his death? | The Jungle Book
+IT | 1 | What does "HTTP" stand for? | Hypertext Transfer Protocol
+IT | 1 | What does "DNS" stand for? | Domain Name System
+IT | 1 | Which command-line tool sends ICMP echo requests to see whether a host is reachable? | ping
+IT | 2 | Which port number does HTTPS use by default? | 443
+IT | 2 | Who created the Linux kernel? | Linus Torvalds
+IT | 2 | What does "SSH" stand for? | Secure Shell
+IT | 3 | How many bits long is an IPv6 address? | 128
+IT | 3 | Which port number does SSH use by default? | 22
+IT | 3 | What does "RAID" stand for? | Redundant Array of Independent (or Inexpensive) Disks
+IT | 4 | In the OSI model, which layer number is the transport layer? | Layer 4
+IT | 4 | What was the name of the network, first connected in 1969, that became the forerunner of the internet? | ARPANET
+IT | 4 | Which HTTP status code means "I'm a teapot"? | 418
+IT | 5 | What is the loopback address in IPv6? | ::1
+IT | 5 | Which private IPv4 range defined in RFC 1918 starts with 172? | 172.16.0.0/12 (172.16.0.0 to 172.31.255.255)
+IT | 5 | Who released the first worm to spread widely across the internet, in 1988? | Robert Tappan Morris
+IT | final | What do the letters "GNU" stand for? | GNU's Not Unix
+Dungeons & Dragons | 1 | Which class gets its magic from a pact with a powerful patron? | Warlock
+Dungeons & Dragons | 1 | Which monster disguises itself as a treasure chest? | Mimic
+Dungeons & Dragons | 1 | Which monster is a floating orb with one great eye and many eyestalks? | Beholder
+Dungeons & Dragons | 2 | Who created Dungeons & Dragons together with Dave Arneson? | Gary Gygax
+Dungeons & Dragons | 2 | Which city on the Sword Coast is known as the City of Splendors? | Waterdeep
+Dungeons & Dragons | 2 | What is the name of the drow ranger created by R. A. Salvatore? | Drizzt Do'Urden
+Dungeons & Dragons | 3 | What is the name of the five-headed queen of evil dragons? | Tiamat
+Dungeons & Dragons | 3 | Which lich is known for a severed Hand and Eye that are powerful artifacts? | Vecna
+Dungeons & Dragons | 3 | Who is the vampire lord of Barovia? | Strahd von Zarovich
+Dungeons & Dragons | 4 | In older editions, what did "THAC0" stand for? | To Hit Armor Class 0
+Dungeons & Dragons | 4 | Which ring-shaped city ruled by the Lady of Pain is the heart of the Planescape setting? | Sigil
+Dungeons & Dragons | 4 | Which famously deadly 1978 adventure module is the lair of the demilich Acererak? | Tomb of Horrors
+Dungeons & Dragons | 5 | Which miniatures wargame rules by Gary Gygax and Jeff Perren did D&D grow out of? | Chainmail
+Dungeons & Dragons | 5 | In the Forgotten Realms, which god is the current Lord of the Dead? | Kelemvor
+Dungeons & Dragons | 5 | On which plane of existence does the City of Brass stand? | The Elemental Plane of Fire
 Dungeons & Dragons | final | In which year was the first edition of Dungeons & Dragons published? | 1974
-Pokémon | 1 | Which Pokémon is Ash's partner in the animated series? | Pikachu
-Pokémon | 1 | What is the ball used to catch Pokémon called? | Poké Ball
-Pokémon | 1 | What type is Charmander? | Fire
-Pokémon | 2 | What does Pikachu evolve into? | Raichu
-Pokémon | 2 | Which Pokémon is number 001 in the National Pokédex? | Bulbasaur
-Pokémon | 2 | Who is the professor who gives you your first Pokémon in Red and Blue? | Professor Oak
-Pokémon | 3 | How many Pokémon are there in the first generation? | 151
-Pokémon | 3 | Which stone evolves Eevee into Vaporeon? | Water Stone
-Pokémon | 3 | What is the name of the villainous team in Red and Blue? | Team Rocket
-Pokémon | 4 | Which type was added in X and Y? | Fairy
-Pokémon | 4 | In which region are Gold and Silver set? | Johto
-Pokémon | 4 | Which legendary Pokémon appears on the box of Pokémon Silver? | Lugia
-Pokémon | 5 | Which glitch Pokémon can be found off the coast of Cinnabar Island in Red and Blue? | MissingNo.
-Pokémon | 5 | Who created Pokémon? | Satoshi Tajiri
-Pokémon | 5 | At what level does Magikarp evolve into Gyarados? | 20
+Pokémon | 1 | How many Pokémon are there in the first generation? | 151
+Pokémon | 1 | What is the name of the villainous team in Red and Blue? | Team Rocket
+Pokémon | 1 | Which stone evolves Eevee into Vaporeon? | Water Stone
+Pokémon | 2 | Which type was added in X and Y? | Fairy
+Pokémon | 2 | In which region are Gold and Silver set? | Johto
+Pokémon | 2 | Which legendary Pokémon appears on the box of Pokémon Silver? | Lugia
+Pokémon | 3 | Which glitch Pokémon can be found off the coast of Cinnabar Island in Red and Blue? | MissingNo.
+Pokémon | 3 | Who created Pokémon? | Satoshi Tajiri
+Pokémon | 3 | At what level does Magikarp evolve into Gyarados? | 20
+Pokémon | 4 | Which two types were added in Gold and Silver? | Dark and Steel
+Pokémon | 4 | In generations two to five, what were the odds of a wild Pokémon being shiny? | 1 in 8,192
+Pokémon | 4 | According to Ken Sugimori, which Pokémon was the first ever designed? | Rhydon
+Pokémon | 5 | How many different forms of Unown are there? | 28
+Pokémon | 5 | What is Arceus's base stat total? | 720
+Pokémon | 5 | Because of a bug in Red and Blue, which type had no effect on Psychic Pokémon? | Ghost
 Pokémon | final | In which year were the first Pokémon games released in Japan? | 1996
-Nintendo | 1 | What is the name of Mario's brother? | Luigi
-Nintendo | 1 | Which princess rules the Mushroom Kingdom? | Princess Peach
-Nintendo | 1 | What kind of creature is Yoshi? | A dinosaur
-Nintendo | 2 | Which pink hero copies the abilities of enemies he inhales? | Kirby
-Nintendo | 2 | What is the name of the bounty hunter in the Metroid series? | Samus Aran
-Nintendo | 2 | Who is the king of the Koopas? | Bowser
-Nintendo | 3 | Which console, released in 2006, was played with motion-sensing remotes? | Wii
-Nintendo | 3 | Who is Mario's greedy rival in the yellow cap? | Wario
-Nintendo | 3 | In Animal Crossing, who is the tanuki who sells you your home? | Tom Nook
-Nintendo | 4 | What does "NES" stand for? | Nintendo Entertainment System
-Nintendo | 4 | What was Mario called in the original Donkey Kong arcade game? | Jumpman
-Nintendo | 4 | Which handheld, released in 1989, came bundled with Tetris? | Game Boy
-Nintendo | 5 | What did Nintendo make when it was founded in 1889? | Playing cards (hanafuda)
-Nintendo | 5 | Who created both Mario and The Legend of Zelda? | Shigeru Miyamoto
-Nintendo | 5 | What was the name of Nintendo's red-and-black 3D console from 1995? | Virtual Boy
+Nintendo | 1 | What is the name of the bounty hunter in the Metroid series? | Samus Aran
+Nintendo | 1 | In Animal Crossing, who is the tanuki who sells you your home? | Tom Nook
+Nintendo | 1 | Who is Mario's greedy rival in the yellow cap? | Wario
+Nintendo | 2 | What was Mario called in the original Donkey Kong arcade game? | Jumpman
+Nintendo | 2 | What does "NES" stand for? | Nintendo Entertainment System
+Nintendo | 2 | Which handheld, released in 1989, came bundled with Tetris? | Game Boy
+Nintendo | 3 | What did Nintendo make when it was founded in 1889? | Playing cards (hanafuda)
+Nintendo | 3 | Who created both Mario and The Legend of Zelda? | Shigeru Miyamoto
+Nintendo | 3 | What was the name of Nintendo's red-and-black 3D console from 1995? | Virtual Boy
+Nintendo | 4 | What was the NES called in Japan? | Famicom (Family Computer)
+Nintendo | 4 | Which Nintendo engineer designed the Game & Watch and the Game Boy? | Gunpei Yokoi
+Nintendo | 4 | Who composed the music for Super Mario Bros. and The Legend of Zelda? | Koji Kondo
+Nintendo | 5 | What was the GameCube's codename during development? | Dolphin
+Nintendo | 5 | After its CD add-on deal with Sony collapsed, which company did Nintendo partner with instead? | Philips
+Nintendo | 5 | What was the name of the satellite broadcast add-on for the Super Famicom? | Satellaview
 Nintendo | final | In which Japanese city is Nintendo's headquarters? | Kyoto
-90s Games | 1 | Which blue hedgehog became Sega's mascot in 1991? | Sonic
-90s Games | 1 | In which fighting game series does the announcer say "Finish Him!"? | Mortal Kombat
-90s Games | 1 | Which adventurer is the heroine of Tomb Raider? | Lara Croft
-90s Games | 2 | Which 1993 shooter by id Software sends a marine to fight demons on Mars? | Doom
-90s Games | 2 | Which Sony console first went on sale in Japan in 1994? | PlayStation
-90s Games | 2 | Which 1998 strategy game features the Terrans, Zerg and Protoss? | StarCraft
-90s Games | 3 | Which 1997 role-playing game stars Cloud Strife? | Final Fantasy VII
-90s Games | 3 | Which orange marsupial became the PlayStation's unofficial mascot? | Crash Bandicoot
-90s Games | 3 | Which 1998 game stars the scientist Gordon Freeman? | Half-Life
-90s Games | 4 | Which 1993 puzzle adventure set on a mysterious island was the best-selling PC game of the decade? | Myst
-90s Games | 4 | What was Sega's last home console, first released in 1998? | Dreamcast
-90s Games | 4 | Which 1998 stealth game stars Solid Snake on Shadow Moses Island? | Metal Gear Solid
-90s Games | 5 | Which studio developed GoldenEye 007 for the Nintendo 64? | Rare
-90s Games | 5 | Which 1999 online role-playing game was nicknamed "EverCrack"? | EverQuest
-90s Games | 5 | What is the name of the rogue AI in System Shock? | SHODAN
-90s Games | final | Which 1996 game was Mario's first 3D platformer? | Super Mario 64
-2000s Games | 1 | Which game came bundled with the Wii and included tennis and bowling? | Wii Sports
-2000s Games | 1 | Which life simulation game, released in 2000, has you looking after little computer people? | The Sims
-2000s Games | 1 | Which rhythm game series, started in 2005, is played with a plastic guitar? | Guitar Hero
-2000s Games | 2 | Which console did Microsoft launch in 2001? | Xbox
-2000s Games | 2 | Who is the armoured hero of the Halo series? | Master Chief
-2000s Games | 2 | Which 2004 online role-playing game is set in Azeroth? | World of Warcraft
-2000s Games | 3 | Which 2007 puzzle game gave us the phrase "the cake is a lie"? | Portal
-2000s Games | 3 | Which 2007 game is set in the underwater city of Rapture? | BioShock
-2000s Games | 3 | Which online game store did Valve launch in 2003? | Steam
-2000s Games | 4 | What is the name of the Spartan hero of God of War? | Kratos
-2000s Games | 4 | In which 2005 game does Leon S. Kennedy rescue the president's daughter? | Resident Evil 4
-2000s Games | 4 | Which 2006 role-playing game is set in the province of Cyrodiil? | The Elder Scrolls IV: Oblivion
-2000s Games | 5 | In which 2001 game does a horned boy lead a girl named Yorda out of a castle? | Ico
-2000s Games | 5 | How many colossi must be defeated in Shadow of the Colossus? | 16
-2000s Games | 5 | Which 2000 game stars the augmented agent JC Denton? | Deus Ex
+90s Games | 1 | Which 1993 shooter by id Software sends a marine to fight demons on Mars? | Doom
+90s Games | 1 | Which 1997 role-playing game stars Cloud Strife? | Final Fantasy VII
+90s Games | 1 | Which 1998 game stars the scientist Gordon Freeman? | Half-Life
+90s Games | 2 | Which 1993 puzzle adventure set on a mysterious island was the best-selling PC game of the decade? | Myst
+90s Games | 2 | What was Sega's last home console, first released in 1998? | Dreamcast
+90s Games | 2 | Which 1998 stealth game takes place on Shadow Moses Island? | Metal Gear Solid
+90s Games | 3 | Which studio developed GoldenEye 007 for the Nintendo 64? | Rare
+90s Games | 3 | Which 1999 online role-playing game was nicknamed "EverCrack"? | EverQuest
+90s Games | 3 | What is the name of the rogue AI in System Shock? | SHODAN
+90s Games | 4 | Which 1996 shooter had a soundtrack by Trent Reznor? | Quake
+90s Games | 4 | What is the name of the town above the cathedral in the first Diablo? | Tristram
+90s Games | 4 | Which 1992 Westwood game set the template for real-time strategy games? | Dune II
+90s Games | 5 | In Chrono Trigger, what is the name of the creature that destroys the world in 1999 AD? | Lavos
+90s Games | 5 | Which 1999 role-playing game stars the Nameless One? | Planescape: Torment
+90s Games | 5 | What was the name of the 32-bit add-on for the Sega Mega Drive released in 1994? | 32X
+90s Games | final | How many playable characters were in the original arcade release of Street Fighter II? | Eight
+2000s Games | 1 | Which 2007 puzzle game gave us the phrase "the cake is a lie"? | Portal
+2000s Games | 1 | Which 2007 game is set in the underwater city of Rapture? | BioShock
+2000s Games | 1 | What is the name of the Spartan hero of God of War? | Kratos
+2000s Games | 2 | Which online game store did Valve launch in 2003? | Steam
+2000s Games | 2 | In which 2005 game does Leon S. Kennedy rescue the president's daughter? | Resident Evil 4
+2000s Games | 2 | Which 2006 role-playing game is set in the province of Cyrodiil? | The Elder Scrolls IV: Oblivion
+2000s Games | 3 | In which 2001 game does a horned boy lead a girl named Yorda out of a castle? | Ico
+2000s Games | 3 | How many colossi must be defeated in Shadow of the Colossus? | 16
+2000s Games | 3 | Which 2000 game stars the augmented agent JC Denton? | Deus Ex
+2000s Games | 4 | In Half-Life 2, what is the name of Dr Kleiner's pet headcrab? | Lamarr
+2000s Games | 4 | Which vampire role-playing game was released on the same day as Half-Life 2, on the same engine? | Vampire: The Masquerade – Bloodlines
+2000s Games | 4 | In Psychonauts, what is the name of the psychic summer camp? | Whispering Rock
+2000s Games | 5 | In Morrowind, what is the name of the volcano at the centre of Vvardenfell? | Red Mountain
+2000s Games | 5 | In Katamari Damacy, who orders the Prince to rebuild the stars? | The King of All Cosmos
+2000s Games | 5 | Which 2000 stealth game by Looking Glass Studios is subtitled "The Metal Age"? | Thief II
 2000s Games | final | Which 2004 sequel is set in City 17? | Half-Life 2
-2010s Games | 1 | Which block-building game features Creepers and a hero called Steve? | Minecraft
-2010s Games | 1 | Which 2016 mobile game sent players outdoors to catch creatures on a real-world map? | Pokémon GO
-2010s Games | 1 | Which battle royale game, released in 2017, made the "floss" dance famous? | Fortnite
-2010s Games | 2 | Which 2011 role-playing game made "I took an arrow in the knee" a joke everywhere? | The Elder Scrolls V: Skyrim
-2010s Games | 2 | In which 2018 game do crewmates try to find the impostor? | Among Us
-2010s Games | 2 | Which 2015 game is football played with rocket-powered cars? | Rocket League
-2010s Games | 3 | Which 2013 game follows Joel and Ellie across a ruined United States? | The Last of Us
-2010s Games | 3 | In which 2015 game does Geralt of Rivia search for Ciri? | The Witcher 3: Wild Hunt
-2010s Games | 3 | Which 2016 hero shooter features Tracer and Winston? | Overwatch
-2010s Games | 4 | Which 2011 game begins in the Undead Asylum? | Dark Souls
-2010s Games | 4 | Which 2015 role-playing game by Toby Fox lets you spare every monster? | Undertale
-2010s Games | 4 | In which 2017 game does a small knight explore the insect kingdom of Hallownest? | Hollow Knight
-2010s Games | 5 | In which 2012 game does a robed traveller cross a desert toward a distant mountain? | Journey
-2010s Games | 5 | In Portal 2, what is the name of the talkative personality core who wakes you up? | Wheatley
-2010s Games | 5 | The 2014 playable teaser "P.T." was made for a cancelled game in which horror series? | Silent Hill
+2010s Games | 1 | Which 2013 game follows Joel and Ellie across a ruined United States? | The Last of Us
+2010s Games | 1 | In which 2015 game does Geralt of Rivia search for Ciri? | The Witcher 3: Wild Hunt
+2010s Games | 1 | Which 2011 game begins in the Undead Asylum? | Dark Souls
+2010s Games | 2 | Which 2015 role-playing game by Toby Fox lets you spare every monster? | Undertale
+2010s Games | 2 | In which 2017 game does a small knight explore the insect kingdom of Hallownest? | Hollow Knight
+2010s Games | 2 | In Portal 2, what is the name of the talkative personality core who wakes you up? | Wheatley
+2010s Games | 3 | In which 2012 game does a robed traveller cross a desert toward a distant mountain? | Journey
+2010s Games | 3 | The 2014 playable teaser "P.T." was made for a cancelled game in which horror series? | Silent Hill
+2010s Games | 3 | In Skyrim, what is the name of the dragon known as the World-Eater? | Alduin
+2010s Games | 4 | Which 2016 game by Playdead follows a boy in a red shirt through a grim facility? | Inside
+2010s Games | 4 | In which city is Bloodborne set? | Yharnam
+2010s Games | 4 | In which 2012 game do you flee the Rebel fleet across eight sectors of space? | FTL: Faster Than Light
+2010s Games | 5 | In Undertale, what is the canonical name of the first fallen human? | Chara
+2010s Games | 5 | What is the name of the song that plays over the end credits of Portal 2? | Want You Gone
+2010s Games | 5 | In Outer Wilds, how many minutes does each time loop last? | 22
 2010s Games | final | Which 2017 open-world game won Game of the Year at The Game Awards that year? | The Legend of Zelda: Breath of the Wild
-2020s Games | 1 | In which 2020 game do you move to a deserted island and pay off a loan to a tanuki? | Animal Crossing: New Horizons
-2020s Games | 1 | Which console did Sony launch in November 2020? | PlayStation 5
-2020s Games | 1 | Which 2023 game lets you attend a famous school of witchcraft and wizardry in the 1800s? | Hogwarts Legacy
-2020s Games | 2 | Which 2022 game is set in the Lands Between? | Elden Ring
-2020s Games | 2 | Which 2023 role-playing game, based on tabletop rules, won Game of the Year at The Game Awards? | Baldur's Gate 3
-2020s Games | 2 | In which 2020 game does Zagreus try to escape the Underworld? | Hades
-2020s Games | 3 | Which 2020 game is set in Night City? | Cyberpunk 2077
-2020s Games | 3 | Which 2021 Game of the Year winner can only be played by two players together? | It Takes Two
-2020s Games | 3 | In which 2022 game do you play a cat lost in a city of robots? | Stray
-2020s Games | 4 | Which 2024 indie hit is built around poker hands and Joker cards? | Balatro
-2020s Games | 4 | Which 2024 platformer starring a small robot won Game of the Year at The Game Awards? | Astro Bot
+2020s Games | 1 | Which 2022 game is set in the Lands Between? | Elden Ring
+2020s Games | 1 | Which 2023 role-playing game, based on tabletop rules, won Game of the Year at The Game Awards? | Baldur's Gate 3
+2020s Games | 1 | In which 2020 game does Zagreus try to escape the Underworld? | Hades
+2020s Games | 2 | Which 2020 game is set in Night City? | Cyberpunk 2077
+2020s Games | 2 | Which 2021 Game of the Year winner can only be played by two players together? | It Takes Two
+2020s Games | 2 | Which 2024 indie hit is built around poker hands and Joker cards? | Balatro
+2020s Games | 3 | Which 2024 platformer starring a small robot won Game of the Year at The Game Awards? | Astro Bot
+2020s Games | 3 | What is the name of the samurai hero of Ghost of Tsushima? | Jin Sakai
+2020s Games | 3 | Which 2021 game by Daniel Mullins hides a sinister card game inside a cabin? | Inscryption
 2020s Games | 4 | Which 2021 time-loop shooter is set on the island of Blackreef? | Deathloop
-2020s Games | 5 | What is the name of the samurai hero of Ghost of Tsushima? | Jin Sakai
-2020s Games | 5 | Which studio developed Baldur's Gate 3? | Larian Studios
-2020s Games | 5 | In which 2022 game does a small fox piece together an in-game instruction manual? | Tunic
+2020s Games | 4 | In which 2022 game does a small fox piece together an in-game instruction manual? | Tunic
+2020s Games | 4 | In which 2023 game does FBI agent Saga Anderson investigate ritual murders in Bright Falls? | Alan Wake 2
+2020s Games | 5 | In Baldur's Gate 3, who was the Emperor before becoming a mind flayer? | Balduran
+2020s Games | 5 | In Elden Ring, which final boss follows the fight with Radagon of the Golden Order? | Elden Beast
+2020s Games | 5 | Who was the solo developer of the 2024 game Animal Well? | Billy Basso
 2020s Games | final | The Last of Us Part II, released in 2020, is mainly set in which American city? | Seattle

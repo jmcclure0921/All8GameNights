@@ -144,7 +144,7 @@ async function importStarterQuestions(token) {
     imported.body.results.forEach((result, index) => {
       if (result.status === 'new') tally.new += 1;
       // Lines already in the library are expected on a second run.
-      else if (/already in the library/i.test(result.reason ?? '')) tally.already += 1;
+      else if (result.present) tally.already += 1;
       else problems.push(`${chunk[index]}\n      ${result.reason}`);
     });
   }
