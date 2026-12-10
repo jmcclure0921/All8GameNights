@@ -14,7 +14,8 @@
     "test:watch": "vitest",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:e2e": "playwright test",
-    "speedtest": "vitest run --config vitest.speed.config.ts"
+    "speedtest": "node scripts/speedtest.mjs",
+    "demo:quiz": "node scripts/demo-quiz-board.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.57.0",
