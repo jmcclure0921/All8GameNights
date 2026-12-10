@@ -244,13 +244,36 @@ opened with the organiser PIN or the type's own PIN.
   is the entry being edited, `ctx.lists` the current name lists. Throw
   `EventError('ITEM_REFUSED', reason)` for a duplicate or a change that is not allowed
   (for example changing a played question's answer), and any other `EventError` for
-  invalid input. Return the clean item.
+  invalid input. For a duplicate, pass `{ present: true }` as the third argument: an
+  import then reports the item as already in the library rather than refused, so
+  uploading a library's own download again adds nothing. Return the clean item.
 - `describeItem(item): string`: a one-line label used in lists and messages.
 - `importColumns?: string[]`: enables **Paste many items**. Each pasted line is split on
   `|` into these columns, trimmed, with the last column taking the rest of the line, then
   passed to `validateItem` as an object. A refused line is reported, not saved. Quiz Board
   uses `['category', 'level', 'question', 'answer']`; the API is
-  `POST library/{type}/import` with `{ lines, dryRun }`.
+  `POST library/{type}/import` with `{ lines, dryRun }`. The same columns enable
+  **Upload CSV**: the page reads the file on the device (quoted fields, a byte order mark,
+  CRLF, a header row matched by name in any order, empty trailing columns) and sends
+  `{ rows, dryRun }`, each row an object by column name, checked exactly like pasted lines.
+- `exportItem?(item): Record<string, string>`: the item as import columns, the inverse of
+  a pasted line. Enables **Download CSV** (`GET library/{type}/export`): a header row of
+  the import columns, then the platform's read-only columns `used`, `archived`, `added`,
+  `files` and `id`, which an upload ignores except that a row naming an item already in
+  the library is reported as present and a row that carried files is refused (files do
+  not travel in CSV). A download must upload into an empty library as the same items; add
+  a round-trip unit test (see `tests/unit/library-export.test.ts`). Cells that a
+  spreadsheet would read as a formula are written with a leading apostrophe and read back
+  without it; the type need not care.
+- `fields?: LibraryField[]` and `fieldValues?(item)`: what the library area sorts and
+  filters items by. A field has a `key`, a `label`, optional `filter: false` or
+  `sort: false`, and an optional `order` of values to put first (other values follow in
+  natural order, so "2v2" comes after "1v1"). `fieldValues` gives each item's value per
+  field key: text, `{ text, sort }` for text that sorts by a number (a time limit shown
+  as "1:30" sorting by 90), a list of values (an item matches a filter by any of them),
+  or `null`. The platform adds **Used** and **Date added** to every library. Quiz Board
+  declares category, difficulty (with final) and kind; Challenges declares game or
+  equipment, type, time limit and attempts.
 - `lists?`, `listNames?(item)`, `renameListName?(item, list, from, to)`: name lists kept
   beside the items, such as Challenges' **Equipment**. Names an item uses join the list
   when it is saved; a name still used by any item cannot be removed; a rename (or merge)
