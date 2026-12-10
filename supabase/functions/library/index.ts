@@ -393,9 +393,11 @@ async function importItems(request: Request, typeKey: string) {
       }
     }
     // Saved together after every row is checked: one statement rather than one per row.
-    const toSave: unknown[] = [];
+    const toSave: { id: string; data: unknown }[] = [];
     const outcome: {
       status: 'new' | 'refused' | 'invalid';
+      /** A saved item's id. */
+      id?: string;
       reason?: string;
       /** The library already holds this item. */
       present?: boolean;
@@ -432,13 +434,14 @@ async function importItems(request: Request, typeKey: string) {
             (newNames[listKey] ??= []).push(name);
           }
         }
+        const newId = crypto.randomUUID();
         if (!dryRun) {
-          toSave.push(data);
+          toSave.push({ id: newId, data });
           await syncListNames(tx, plugin, data);
         }
         // Later lines are checked against this one too.
         existing.push({
-          id: crypto.randomUUID(),
+          id: newId,
           item: data,
           used: false,
           archived: false,
@@ -446,6 +449,7 @@ async function importItems(request: Request, typeKey: string) {
         });
         outcome.push({
           status: 'new',
+          ...(dryRun ? {} : { id: newId }),
           item: data,
           ...(Object.keys(newNames).length > 0 ? { newNames } : {}),
         });
@@ -459,9 +463,11 @@ async function importItems(request: Request, typeKey: string) {
       }
     }
     if (toSave.length > 0) {
+      // A microsecond apart, so the library's own order (by time added) is the file's.
       await tx`
-        insert into public.library_items (type_key, data)
-        select ${typeKey}, item.value
+        insert into public.library_items (id, type_key, data, created_at)
+        select (item.value->>'id')::uuid, ${typeKey}, item.value->'data',
+               now() + (item.ordinality - 1) * interval '1 microsecond'
         from jsonb_array_elements(${tx.json(toSave as never)}::jsonb) with ordinality as item
         order by item.ordinality`;
     }

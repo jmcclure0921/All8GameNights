@@ -256,6 +256,8 @@ opened with the organiser PIN or the type's own PIN.
   **Upload CSV**: the page reads the file on the device (quoted fields, a byte order mark,
   CRLF, a header row matched by name in any order, empty trailing columns) and sends
   `{ rows, dryRun }`, each row an object by column name, checked exactly like pasted lines.
+  A saved row's result carries the new item's `id`; rows saved together keep the file's
+  order as their order added.
   One request takes at most 500 lines or rows. The page sends a longer paste or file in
   parts of 200 (`src/features/library/import-batches.ts`): each dry-run part carries
   `pending`, the `item`s earlier parts returned as new, which the service adds to
@@ -386,7 +388,11 @@ Optional screens:
 - `ConfigForm` (`{ value, onChange }`): the event's options in the add-event form.
 - `SetupView` (`SetupViewProps`: `setup`, `save(next)`, `library: { items, lists, add }`,
   `incomplete`, `checkedIn`): the host's setup panel. `save` runs `setup.validate` with
-  `phase: 'save'`.
+  `phase: 'save'`. `library.items` is the whole library, which can run to thousands of
+  items: never draw one control per item. Offer the first `LIBRARY_PAGE` (50) matches with
+  a search box, or a "Show more" button, using `matchesSearch` and `LIBRARY_PAGE` from
+  `src/features/library/browse.ts` (Quiz Board's final question and Challenges' list of
+  challenges to leave out do this).
 - `LibraryItemForm` (`{ value, existing, lists, uploadFile, onSave }`): add and edit one
   item in the library area.
 - `LibraryView` (`{ items, updateMany }`): list-level tools, such as Quiz Board's category

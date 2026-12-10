@@ -50,6 +50,8 @@ export function listNamesByKey(lists: LibraryListRecord[] | undefined): Record<s
 /** One pasted line as the server judged it. */
 export interface ImportLineResult {
   status: 'new' | 'refused' | 'invalid';
+  /** The id a saved item was given (not on a dry run). */
+  id?: string;
   reason?: string;
   /** Refused because the library already holds it. */
   present?: boolean;

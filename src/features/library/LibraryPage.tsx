@@ -7,7 +7,13 @@
 import { useCallback, useEffect, useId, useState } from 'react';
 import { clientEventPlugin } from '../../events/registry';
 import { ApiRequestError } from '../../lib/api-client';
-import { browse, fieldOptions, type BrowseChoice, type LibraryFieldRecord } from './browse';
+import {
+  browse,
+  fieldOptions,
+  LIBRARY_PAGE,
+  type BrowseChoice,
+  type LibraryFieldRecord,
+} from './browse';
 import { readCsvRows, writeCsvRows } from './csv-rows';
 import { checkInParts, saveInParts, saveText } from './import-batches';
 import {
@@ -464,12 +470,16 @@ function BrowseControls({
   choice,
   onChange,
   shown,
+  drawn,
 }: {
   fields: LibraryFieldRecord[];
   items: LibraryItemRecord[];
   choice: BrowseChoice;
   onChange(next: BrowseChoice): void;
+  /** How many items match. */
   shown: number;
+  /** How many of those are on the page so far. */
+  drawn: number;
 }) {
   const sortable = fields.filter((field) => field.sort !== false);
   const filterable = fields.filter((field) => field.filter !== false);
@@ -496,12 +506,22 @@ function BrowseControls({
   return (
     <div className="stack">
       <div className="library-browse" role="group" aria-label="Sort and filter">
+        <div>
+          <label htmlFor={`${id}-search`}>Search</label>
+          <input
+            id={`${id}-search`}
+            type="search"
+            value={choice.search ?? ''}
+            onChange={(event) => onChange({ ...choice, search: event.target.value })}
+          />
+        </div>
         {choose(
           'sort',
           'Sort by',
           choice.sort,
           sortable.map((field) => ({ value: field.key, text: field.label })),
-          (sort) => onChange({ ...choice, sort }),
+          // A new sort starts in its natural order: newest first for the date added.
+          (sort) => onChange({ ...choice, sort, descending: sort === 'added' }),
         )}
         {choose(
           'order',
@@ -527,7 +547,9 @@ function BrowseControls({
         )}
       </div>
       <p className="muted small-text" aria-live="polite">
-        Showing {shown} of {items.length} item{items.length === 1 ? '' : 's'}.
+        {drawn < shown
+          ? `Showing the first ${drawn} of ${shown} matching items (${items.length} in all).`
+          : `Showing ${shown} of ${items.length} item${items.length === 1 ? '' : 's'}.`}
       </p>
     </div>
   );
@@ -691,11 +713,16 @@ function TypeLibrary({
   const [lists, setLists] = useState<LibraryListRecord[]>([]);
   const [editing, setEditing] = useState<string | 'new' | null>(null);
   const [showArchived, setShowArchived] = useState(false);
+  // Newest first, so what was just added is on the first page.
   const [choice, setChoice] = useState<BrowseChoice>({
     sort: 'added',
-    descending: false,
+    descending: true,
     filters: {},
+    search: '',
   });
+  // How many matching items are drawn: a long library is drawn a page at a time, so it
+  // stays quick; sorting, filtering and searching always cover every item.
+  const [limit, setLimit] = useState(LIBRARY_PAGE);
   const load = useCallback(async () => {
     try {
       const library = await libraryApi.items(type.key);
@@ -724,6 +751,7 @@ function TypeLibrary({
   const fields = type.fields ?? [];
   const listed = (items ?? []).filter((record) => showArchived || !record.archived);
   const shown = browse(listed, fields, choice);
+  const drawn = shown.slice(0, limit);
   const listNames = listNamesByKey(lists);
   return (
     <section className="panel stack" aria-label={`${type.name} library`}>
@@ -741,7 +769,9 @@ function TypeLibrary({
           onSave={async (item) => {
             await libraryApi.create(type.key, item);
             setEditing(null);
-            await load();
+            // Not awaited: the form notes what to start from next as soon as the save is
+            // done, before "Add an item" can open it again, however long the reload takes.
+            void load();
           }}
         />
       )}
@@ -788,7 +818,10 @@ function TypeLibrary({
         <input
           type="checkbox"
           checked={showArchived}
-          onChange={(change) => setShowArchived(change.target.checked)}
+          onChange={(change) => {
+            setShowArchived(change.target.checked);
+            setLimit(LIBRARY_PAGE);
+          }}
         />
         Show archived items
       </label>
@@ -797,8 +830,12 @@ function TypeLibrary({
           fields={fields}
           items={listed}
           choice={choice}
-          onChange={setChoice}
+          onChange={(next) => {
+            setChoice(next);
+            setLimit(LIBRARY_PAGE);
+          }}
           shown={shown.length}
+          drawn={drawn.length}
         />
       )}
       {items === null ? (
@@ -808,64 +845,74 @@ function TypeLibrary({
       ) : shown.length === 0 ? (
         <p className="muted">No items match these filters.</p>
       ) : (
-        <ul className="team-list" aria-label={`Items in ${type.name}`}>
-          {shown.map((record) => (
-            <li key={record.id} aria-label={record.label ?? 'An item'}>
-              <strong>{record.label ?? 'An item'}</strong>
-              {record.archived && <span className="muted"> (archived)</span>}
-              <div className="muted small-text">{usageText(record)}</div>
-              {Form && editing === record.id ? (
-                <Form
-                  value={record.data}
-                  existing={entries}
-                  lists={listNames}
-                  uploadFile={(file) => libraryApi.uploadFile(type.key, file)}
-                  onSave={async (item) => {
-                    await libraryApi.update(type.key, record.id, item);
-                    setEditing(null);
-                    await load();
-                  }}
-                />
-              ) : (
-                <div className="actions">
-                  {Form && (
+        <>
+          <ul className="team-list" aria-label={`Items in ${type.name}`}>
+            {drawn.map((record) => (
+              <li key={record.id} aria-label={record.label ?? 'An item'}>
+                <strong>{record.label ?? 'An item'}</strong>
+                {record.archived && <span className="muted"> (archived)</span>}
+                <div className="muted small-text">{usageText(record)}</div>
+                {Form && editing === record.id ? (
+                  <Form
+                    value={record.data}
+                    existing={entries}
+                    lists={listNames}
+                    uploadFile={(file) => libraryApi.uploadFile(type.key, file)}
+                    onSave={async (item) => {
+                      await libraryApi.update(type.key, record.id, item);
+                      setEditing(null);
+                      await load();
+                    }}
+                  />
+                ) : (
+                  <div className="actions">
+                    {Form && (
+                      <button
+                        className="button secondary small"
+                        onClick={() => setEditing(record.id)}
+                      >
+                        Edit
+                      </button>
+                    )}
                     <button
                       className="button secondary small"
-                      onClick={() => setEditing(record.id)}
-                    >
-                      Edit
-                    </button>
-                  )}
-                  <button
-                    className="button secondary small"
-                    onClick={() =>
-                      void act(
-                        () => libraryApi.archive(type.key, record.id, !record.archived),
-                        'Could not change that item.',
-                      )
-                    }
-                  >
-                    {record.archived ? 'Restore' : 'Archive'}
-                  </button>
-                  {!record.used && (
-                    <button
-                      className="button secondary small"
-                      onClick={() => {
-                        if (!window.confirm('Delete this item? It has never been used.')) return;
+                      onClick={() =>
                         void act(
-                          () => libraryApi.remove(type.key, record.id),
-                          'Could not delete that item.',
-                        );
-                      }}
+                          () => libraryApi.archive(type.key, record.id, !record.archived),
+                          'Could not change that item.',
+                        )
+                      }
                     >
-                      Delete
+                      {record.archived ? 'Restore' : 'Archive'}
                     </button>
-                  )}
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
+                    {!record.used && (
+                      <button
+                        className="button secondary small"
+                        onClick={() => {
+                          if (!window.confirm('Delete this item? It has never been used.')) return;
+                          void act(
+                            () => libraryApi.remove(type.key, record.id),
+                            'Could not delete that item.',
+                          );
+                        }}
+                      >
+                        Delete
+                      </button>
+                    )}
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+          {drawn.length < shown.length && (
+            <button
+              className="button secondary"
+              onClick={() => setLimit((now) => now + LIBRARY_PAGE)}
+            >
+              Show {Math.min(LIBRARY_PAGE, shown.length - drawn.length)} more
+            </button>
+          )}
+        </>
       )}
     </section>
   );

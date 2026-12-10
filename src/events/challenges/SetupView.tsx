@@ -1,6 +1,7 @@
 // The host's optional setup: equipment on hand with counts, challenges to leave out (with
 // when each was last played), and "Use new ones first". Nothing here is needed to start.
 import { useState } from 'react';
+import { LIBRARY_PAGE, matchesSearch } from '../../features/library/browse';
 import { usageText } from '../../features/library/library-api';
 import type { LibraryEntry, SetupViewProps } from '../types';
 import type { ChallengeItem, ChallengesSetup } from './types';
@@ -51,6 +52,8 @@ export function SetupView({
 }: SetupViewProps<ChallengesSetup, ChallengeItem>) {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [search, setSearch] = useState('');
+  const [limit, setLimit] = useState(LIBRARY_PAGE);
   const current: ChallengesSetup = {
     equipment: setup?.equipment ?? {},
     leftOut: setup?.leftOut ?? [],
@@ -74,6 +77,9 @@ export function SetupView({
     .filter((entry) => !entry.archived)
     .sort((a, b) => a.item.name.localeCompare(b.item.name));
   const counts = availableCounts(current, library.items);
+  // A large library is listed a page at a time; a search covers every challenge.
+  const matching = challenges.filter((entry) => matchesSearch(entry.item.name, search));
+  const listed = matching.slice(0, limit);
   const setEquipment = (key: string, value: { available: boolean; count: number }) =>
     void send({ ...current, equipment: { ...current.equipment, [key]: value } });
   return (
@@ -137,8 +143,20 @@ export function SetupView({
       )}
       <details>
         <summary>Leave challenges out ({current.leftOut.length} left out)</summary>
+        <label>
+          Find a challenge
+          <input
+            className="field"
+            type="search"
+            value={search}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setLimit(LIBRARY_PAGE);
+            }}
+          />
+        </label>
         <ul className="plain-list">
-          {challenges.map((entry) => (
+          {listed.map((entry) => (
             <li key={entry.id}>
               <label className="checkbox">
                 <input
@@ -160,6 +178,15 @@ export function SetupView({
             </li>
           ))}
         </ul>
+        {listed.length < matching.length && (
+          <button
+            type="button"
+            className="button secondary small"
+            onClick={() => setLimit((now) => now + LIBRARY_PAGE)}
+          >
+            Show {Math.min(LIBRARY_PAGE, matching.length - listed.length)} more of {matching.length}
+          </button>
+        )}
       </details>
       {error && <p role="alert">{error}</p>}
     </section>

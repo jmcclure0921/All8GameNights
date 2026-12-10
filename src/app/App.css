@@ -693,7 +693,8 @@ h2 {
   flex: 1 1 150px;
   min-width: 0;
 }
-.library-browse select {
+.library-browse select,
+.library-browse input {
   width: 100%;
 }
 :where(input[type='file']) {

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   browse,
   fieldOptions,
+  matchesSearch,
   type FieldValue,
   type LibraryFieldRecord,
 } from '../../src/features/library/browse';
@@ -75,6 +76,13 @@ describe('library sorting', () => {
 
   it('keeps the library’s order for equal values, and reverses it with no field', () => {
     expect(ids(browse(items, fields, { ...none, sort: 'added' }))).toEqual(['b', 'c', 'd', 'a']);
+    // Newest first: c and d were added in the same moment, d after c.
+    expect(ids(browse(items, fields, { ...none, sort: 'added', descending: true }))).toEqual([
+      'a',
+      'd',
+      'c',
+      'b',
+    ]);
     expect(ids(browse(items, fields, { ...none, sort: '', descending: true }))).toEqual([
       'd',
       'c',
@@ -98,6 +106,22 @@ describe('library filters', () => {
         }),
       ),
     ).toEqual(['b']);
+  });
+
+  it('search labels by every word, ignoring case, accents and spacing', () => {
+    const labelled = [
+      { id: 'a', label: 'Géographie · 3: Which river flows through Paris?' },
+      { id: 'b', label: 'Science · 1: What is H2O?' },
+      { id: 'c', label: null },
+    ];
+    const find = (search: string) => ids(browse(labelled, fields, { ...none, sort: '', search }));
+    expect(find('')).toEqual(['a', 'b', 'c']);
+    expect(find('  ')).toEqual(['a', 'b', 'c']);
+    expect(find('geographie')).toEqual(['a']);
+    expect(find('PARIS   river')).toEqual(['a']);
+    expect(find('h2o science')).toEqual(['b']);
+    expect(find('river h2o')).toEqual([]);
+    expect(matchesSearch('Ünïcödé text', 'unicode')).toBe(true);
   });
 
   it('offer each value once, in the field’s order', () => {

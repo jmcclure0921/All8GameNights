@@ -3,6 +3,7 @@
 // final question with its settings. Every change is checked and drawn on the server; this
 // screen only sends choices.
 import { useState } from 'react';
+import { LIBRARY_PAGE, matchesSearch } from '../../features/library/browse';
 import type { LibraryEntry, SetupViewProps } from '../types';
 import { points } from './shared';
 import type { EntryMode, QuizItem, QuizSetup } from './types';
@@ -64,6 +65,7 @@ export function SetupView({
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [review, setReview] = useState(false);
+  const [finalSearch, setFinalSearch] = useState('');
   const counts = categoryCounts(library.items);
   const chosen = new Set(
     setup.rounds.flatMap((round) => round.categories.map((category) => categoryKey(category.name))),
@@ -100,6 +102,14 @@ export function SetupView({
     (entry) => !entry.used && !entry.archived && !placed.has(entry.id),
   );
   finalChoices.sort((a, b) => Number(b.item.level === 'final') - Number(a.item.level === 'final'));
+  // A large library offers its first page of matches; a search narrows them.
+  const finalMatches = finalChoices.filter((entry) =>
+    matchesSearch(
+      `${entry.item.category} ${entry.item.question} ${entry.item.answer}`,
+      finalSearch,
+    ),
+  );
+  const finalOffered = finalMatches.slice(0, LIBRARY_PAGE);
   const inPerson =
     setup.final.on && (setup.final.wagersOn === 'inPerson' || setup.final.answersOn === 'inPerson');
 
@@ -340,6 +350,15 @@ export function SetupView({
             </p>
             <div className="form-row">
               <label>
+                Find a question
+                <input
+                  className="field"
+                  type="search"
+                  value={finalSearch}
+                  onChange={(event) => setFinalSearch(event.target.value)}
+                />
+              </label>
+              <label>
                 Choose one
                 <select
                   className="field"
@@ -358,7 +377,7 @@ export function SetupView({
                   }
                 >
                   <option value="">Pick a question</option>
-                  {finalChoices.map((entry) => (
+                  {finalOffered.map((entry) => (
                     <option key={entry.id} value={entry.id}>
                       {entry.item.level === 'final' ? '★ ' : ''}
                       {entry.item.category}: {entry.item.question}
@@ -377,6 +396,12 @@ export function SetupView({
                 Draw a final question at random
               </button>
             </div>
+            {finalOffered.length < finalMatches.length && (
+              <p className="muted small-text">
+                Offering the first {finalOffered.length} of {finalMatches.length} questions, final
+                questions first; search to find another.
+              </p>
+            )}
             <label>
               Guaranteed stake (blank: the last board’s top value)
               <input

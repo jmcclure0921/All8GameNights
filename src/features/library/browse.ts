@@ -16,6 +16,8 @@ export type FieldValue = string | { text: string; sort: number } | null;
 
 export interface Browsable {
   fields?: Record<string, FieldValue | FieldValue[]>;
+  /** The item's one-line label, which a search looks in. */
+  label?: string | null;
 }
 
 export interface BrowseChoice {
@@ -24,6 +26,31 @@ export interface BrowseChoice {
   descending: boolean;
   /** By field key: the value text an item must have; '' or absent for any. */
   filters: Record<string, string>;
+  /** Words an item's label must hold, in any order, ignoring case and accents. */
+  search?: string;
+}
+
+/** How many items a library shows at first, and how many more each "Show more" adds. */
+export const LIBRARY_PAGE = 50;
+
+/** Text folded for searching: lower case, without accents, spacing collapsed. */
+export function searchKey(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLocaleLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Whether text holds every word of a search (an empty search matches everything). */
+export function matchesSearch(text: string, search: string | undefined): boolean {
+  const words = searchKey(search ?? '')
+    .split(' ')
+    .filter(Boolean);
+  if (words.length === 0) return true;
+  const folded = searchKey(text);
+  return words.every((word) => folded.includes(word));
 }
 
 const natural = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
@@ -71,15 +98,21 @@ export function fieldOptions(items: Browsable[], field: LibraryFieldRecord): str
   return [...byText.values()].sort((left, right) => compareValues(field, left, right)).map(textOf);
 }
 
-/** The items that match every filter, in the chosen order (stable for equal values). */
+/**
+ * The items that match every filter and the search, in the chosen order. Equal values keep
+ * the library's own order (oldest first), reversed when descending, so newest first puts
+ * the last of a file's rows, saved in the same moment, first.
+ */
 export function browse<T extends Browsable>(
   items: T[],
   fields: LibraryFieldRecord[],
   choice: BrowseChoice,
 ): T[] {
   const filters = Object.entries(choice.filters).filter(([, text]) => text !== '');
-  const matched = items.filter((item) =>
-    filters.every(([key, text]) => valuesOf(item, key).some((value) => textOf(value) === text)),
+  const matched = items.filter(
+    (item) =>
+      filters.every(([key, text]) => valuesOf(item, key).some((value) => textOf(value) === text)) &&
+      matchesSearch(item.label ?? '', choice.search),
   );
   const field = fields.find((entry) => entry.key === choice.sort);
   if (!field) return choice.descending ? matched.reverse() : matched;
@@ -90,7 +123,7 @@ export function browse<T extends Browsable>(
       if (left.value === undefined || right.value === undefined) {
         return compareValues(field, left.value, right.value) || left.index - right.index;
       }
-      return sign * compareValues(field, left.value, right.value) || left.index - right.index;
+      return sign * (compareValues(field, left.value, right.value) || left.index - right.index);
     })
     .map((entry) => entry.item);
 }
