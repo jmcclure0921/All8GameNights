@@ -58,9 +58,13 @@ No other file may import from an event type's folder or branch on its key. The p
 contract. ESLint enforces the import half: `eslint.config.js` has a `no-restricted-imports`
 rule that refuses any path into a folder under an `events` directory, except in the two
 registries, in the type folders themselves, and in `tests/**`.
-`tests/unit/event-boundary.test.ts` checks that rule. String keys are not linted, so do not
-write `if (typeKey === 'my-event')` anywhere outside the folders either; if the platform
-seems to need that, add an optional field to the contract instead.
+`tests/unit/event-boundary.test.ts` checks that rule, and also fails when any type's key
+appears as a quoted string (`'my-event'`, `"my-event"` or `` `my-event` ``) in `src/` or
+`supabase/functions/` outside the type folders and the registries. So never write
+`if (typeKey === 'my-event')` or `eventPlugin('my-event')` in platform code; if the platform
+needs a particular type, the registry provides it (as `tournamentTiebreakerPlugin()` provides
+the tie-breaker for a tie on the tournament's win), or add an optional field to the
+contract.
 
 Things that therefore need **no** change outside the folders:
 
@@ -307,6 +311,8 @@ returns `EventResults`:
   (`[{ ids, order }]`, `order` best first, entrants sharing an inner array level). Once
   every reported group has a `TieBreak`, return final results without `unresolved`.
 - `order?`: returned only by tie-breakers (`role: 'tiebreaker'`); their points are ignored.
+  A tied event offers every registered tie-breaker; a tie for the tournament's win uses the
+  one `tournamentTiebreakerPlugin()` in the server registry returns (the built-in one).
 
 A team event decides in `results` how team results become player points and what a late
 joiner or early leaver receives.

@@ -27,7 +27,7 @@ import {
   requirePlugin,
   rosterFrom,
 } from './engine.ts';
-import { eventPlugin, tiebreakerPlugins } from './registry.ts';
+import { eventPlugin, tiebreakerPlugins, tournamentTiebreakerPlugin } from './registry.ts';
 import type { EventPlugin, EventResults, Roster, TieBreak } from './types.ts';
 
 interface TieGroup {
@@ -474,7 +474,7 @@ async function settleTournamentTie(tx: Tx, gameNightId: string) {
 
 /**
  * Completes the tournament. Players level on the top score need a choice first: joint
- * winners, or the `host-decides` tie-breaker among them, hosted by the admin.
+ * winners, or the registry's tournament tie-breaker among them, hosted by the admin.
  */
 export async function completeTournament(
   tx: Tx,
@@ -526,8 +526,7 @@ export async function completeTournament(
       });
     }
     if (ties === 'tiebreak') {
-      const plugin = eventPlugin('host-decides');
-      if (!plugin) throw new Error('The built-in tie-breaker is missing.');
+      const plugin = tournamentTiebreakerPlugin();
       const started = await startTiebreakerEvent(
         tx,
         { ...night, game_night_id: night.id, night_status: night.status },

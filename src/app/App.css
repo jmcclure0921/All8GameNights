@@ -273,12 +273,6 @@ h2 {
   border-radius: 10px;
   background: #27314f;
 }
-.challenge-card {
-  min-height: 210px;
-  display: grid;
-  align-content: start;
-  gap: 14px;
-}
 .timer {
   font-family: 'Segoe UI', sans-serif;
   font-size: clamp(46px, 8vw, 76px);

@@ -32,6 +32,14 @@ export function addableEventPlugins(): EventPlugin[] {
   return eventPlugins().filter((plugin) => (plugin.role ?? 'event') === 'event');
 }
 
+/**
+ * The tie-breaker that settles a tie for the tournament's win, hosted by the admin: the
+ * built-in one. Tied events offer every tie-breaker (`tiebreakerPlugins`).
+ */
+export function tournamentTiebreakerPlugin(): EventPlugin {
+  return hostDecides as EventPlugin;
+}
+
 /** Tie-breaker event types, offered when an event or the tournament ends in a tie. */
 export function tiebreakerPlugins(): EventPlugin[] {
   return eventPlugins().filter((plugin) => plugin.role === 'tiebreaker');
