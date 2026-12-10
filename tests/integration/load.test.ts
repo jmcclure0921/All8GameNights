@@ -15,6 +15,7 @@ import {
   eventRoute,
   invoke,
   newDeviceId,
+  snapshot,
   startTournament,
   type CheckedInPlayer,
   type TestTournament,
@@ -25,6 +26,8 @@ const DEVICES = 30;
 const BURST = 200;
 /** How long the app waits before it reloads an event's view (useTournament). */
 const VIEW_DEBOUNCE_MS = 60;
+/** How long the app waits before it refetches the whole snapshot (useTournament). */
+const SNAPSHOT_DEBOUNCE_MS = 120;
 /** How long after a time limit the app asks the server to apply it (useTournament). */
 const TICK_GRACE_MS = 300;
 /** How long after a held-back action the app asks for its live message (useTournament). */
@@ -63,6 +66,8 @@ interface Device {
   reloads: number;
   /** How many times it asked for a held-back live message. */
   flushes: number;
+  /** How many times a `{ scope: 'all' }` message made it fetch the whole snapshot. */
+  snapshots: number;
   flushing?: ReturnType<typeof setTimeout>;
   /** When each event was first heard of with its question closed, by event id. */
   closedAt: Map<string, number>;
@@ -219,9 +224,11 @@ async function connect(code: string, eventId: () => string, player: CheckedInPla
     held: 0,
     reloads: 0,
     flushes: 0,
+    snapshots: 0,
     closedAt: new Map(),
   };
   let reload: ReturnType<typeof setTimeout> | undefined;
+  let refetch: ReturnType<typeof setTimeout> | undefined;
   const topic = `game-night:${createHash('sha256').update(code).digest('hex')}`;
   const client = createClient(
     integrationEnvironment.url as string,
@@ -231,7 +238,19 @@ async function connect(code: string, eventId: () => string, player: CheckedInPla
   device.channel = client.channel(topic, { config: { private: true } });
   device.channel.on('broadcast', { event: 'state_changed' }, ({ payload }) => {
     const at = now();
-    if (payload?.scope !== 'event') return;
+    if (payload?.scope !== 'event') {
+      // As the app does: fetch the whole snapshot, and drop an event reload still waiting.
+      if (reload) clearTimeout(reload);
+      reload = undefined;
+      if (!refetch) {
+        refetch = setTimeout(() => {
+          refetch = undefined;
+          device.snapshots += 1;
+          void snapshot(code, { playerToken: player.token }).catch(() => undefined);
+        }, SNAPSHOT_DEBOUNCE_MS);
+      }
+      return;
+    }
     const closed = payload.public?.view?.closed ?? payload.live?.closed;
     if (closed && !device.closedAt.has(payload.eventId)) {
       device.closedAt.set(payload.eventId, Date.now());
@@ -250,7 +269,7 @@ async function connect(code: string, eventId: () => string, player: CheckedInPla
       scheduleReload();
   });
   function scheduleReload() {
-    if (reload) return;
+    if (reload || refetch) return;
     reload = setTimeout(() => {
       reload = undefined;
       device.reloads += 1;
@@ -462,6 +481,7 @@ describe.skipIf(!functionsConfigured)('speed with thirty devices', () => {
         ),
       )} to accept a typical answer)`,
       `  Phones reloaded their view ${devices.reduce((sum, device) => sum + device.reloads, 0)} times and asked for held-back messages ${devices.reduce((sum, device) => sum + device.flushes, 0)} times in all.`,
+      `  Phones fetched the whole snapshot ${devices.reduce((sum, device) => sum + device.snapshots, 0)} times in all.`,
       ...(missing ? [`  ${missing} times a phone never caught up with an answer.`] : []),
       '',
     );
