@@ -21,6 +21,7 @@ import {
   loadEventPlayers,
   loadEventTeams,
   lockEvent,
+  mayNotScore,
   pluginFailure,
   recordResults,
   requireHost,
@@ -293,7 +294,9 @@ export async function breakTie(
   const team = parentPlugin.kind === 'team';
   const members = rows
     .filter(
-      (row) => !row.barred && group.ids.includes(team ? (row.team_id ?? '') : row.participant_id),
+      (row) =>
+        !mayNotScore(parentPlugin, event, event, row) &&
+        group.ids.includes(team ? (row.team_id ?? '') : row.participant_id),
     )
     .map((row) => ({
       participantId: row.participant_id,

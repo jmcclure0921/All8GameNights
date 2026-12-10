@@ -7,6 +7,8 @@ import {
   activateEvent,
   lockEvent,
   type LockedEvent,
+  type ParticipantRow,
+  playBlock,
   requirePlugin,
 } from '../_shared/events/engine.ts';
 import { HttpError, jsonResponse, readJson } from '../_shared/http.ts';
@@ -249,13 +251,18 @@ export async function beginEvent(request: Request, spectatorCode: string, eventI
       throw new HttpError(409, 'INVALID_STATE_TRANSITION', 'The teams are not named yet.');
     }
     const plugin = requirePlugin(event.type_key);
-    const present = new Set((await presentPlayers(tx, night.id)).map((row) => row.id));
-    const playing = data.members.filter(
-      (member) =>
-        present.has(member.participant_id) &&
-        !event.excluded_participant_ids.includes(member.participant_id) &&
-        !event.barred_participant_ids.includes(member.participant_id),
+    // The members who may play now (see `playBlock`): present, not left out or barred, not
+    // the admin sitting out, and not a host who may not play.
+    const participants = await tx<ParticipantRow[]>`
+      select id, display_name, player_token_hash is not null as has_device,
+             checked_in_at, away_at, removed_at
+      from public.participants where game_night_id = ${night.id}`;
+    const mayPlay = new Set(
+      participants
+        .filter((row) => playBlock(plugin, event, row, event) === null)
+        .map((row) => row.id),
     );
+    const playing = data.members.filter((member) => mayPlay.has(member.participant_id));
     const taking = new Set(playing.map((member) => member.team_id));
     if (taking.size < plugin.minTeams) {
       throw new HttpError(

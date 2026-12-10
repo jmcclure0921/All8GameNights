@@ -102,6 +102,12 @@ database, no timers.
 | `defaultAllowLateJoin`       | The add-event form's default for late arrivals.                                                                                                                                 |
 | `defaultConfig`              | The options a new event starts with.                                                                                                                                            |
 
+Who may play, and so score, is decided by the platform, never by a plugin: `playBlock` in
+`engine.ts` is applied at every way into an event (the roster at the start, the team draft,
+beginning after naming, late arrivals, returns from away), and `mayNotScore` again when
+results are recorded. It reads `hostCanPlay` and `needsPhones` from your declarations. A
+plugin only sees the players the roster gives it.
+
 ### Functions, when they are called, and what the engine guarantees
 
 The engine is `supabase/functions/_shared/events/engine.ts`; tie handling is in `ties.ts`.

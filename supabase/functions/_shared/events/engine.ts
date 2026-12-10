@@ -180,35 +180,89 @@ export function contextFor(event: EventRow, now = new Date()): EventContext<unkn
   return { config: event.config, setup: event.setup, now, random: Math.random };
 }
 
-/** Why each tournament player would or would not play a pending event. */
+/** The event fields the play rule reads. */
+export type PlayRuleEvent = Pick<
+  EventRow,
+  'excluded_participant_ids' | 'barred_participant_ids' | 'host_participant_id'
+>;
+/** The tournament fields the play rule reads. */
+export type PlayRuleNight = Pick<NightRow, 'admin_participant_id' | 'admin_sits_out'>;
+
+/**
+ * Whether this participant hosts the event now (the admin hosts when nobody else does) and
+ * the event type does not let its host play.
+ */
+export function hostsWithoutPlaying(
+  plugin: EventPlugin,
+  event: PlayRuleEvent,
+  night: PlayRuleNight,
+  participantId: string,
+): boolean {
+  if (plugin.hostCanPlay) return false;
+  return (event.host_participant_id ?? night.admin_participant_id) === participantId;
+}
+
+/**
+ * The one rule for who may play in an event, and so score in it: why this participant may
+ * not play right now, or null when they may. Every way into an event applies it: the roster
+ * at the start, the team draft and its arrivals, beginning after naming, late arrivals and
+ * returns from away. Those who may play: checked in, present and not removed; not left out
+ * of this event or barred from it (a host who stopped playing by confirmation); not the
+ * admin while the admin sits out; not the current host where the type's host cannot play
+ * (this lapses when hosting moves on, unlike a confirmed bar); with a phone where an
+ * individual event needs one.
+ */
+export function playBlock(
+  plugin: EventPlugin,
+  event: PlayRuleEvent,
+  participant: ParticipantRow,
+  night: PlayRuleNight,
+): RosterReason | null {
+  const id = participant.id;
+  if (participant.removed_at) return 'removed';
+  if (!participant.checked_in_at || participant.away_at) return 'away';
+  if (event.excluded_participant_ids.includes(id)) return 'excluded';
+  if (event.barred_participant_ids.includes(id)) return 'barred';
+  if (id === night.admin_participant_id && night.admin_sits_out) return 'admin_sitting_out';
+  if (hostsWithoutPlaying(plugin, event, night, id)) return 'barred';
+  if (plugin.kind === 'individual' && plugin.needsPhones && !hasDevice(participant)) {
+    return 'no_phone';
+  }
+  return null;
+}
+
+/**
+ * The last line of defence when results are recorded: a player row that must not score
+ * whatever the event type's results say. Barred rows and ids, players left out, and the
+ * current host where the type's host cannot play. (Presence and the admin's sit-out choice
+ * are decided when players enter the event: a player who leaves keeps their results, and
+ * sitting out applies to events that start afterwards.)
+ */
+export function mayNotScore(
+  plugin: EventPlugin,
+  event: PlayRuleEvent,
+  night: PlayRuleNight,
+  row: Pick<EventPlayerRow, 'participant_id' | 'barred'>,
+): boolean {
+  return (
+    row.barred ||
+    event.barred_participant_ids.includes(row.participant_id) ||
+    event.excluded_participant_ids.includes(row.participant_id) ||
+    hostsWithoutPlaying(plugin, event, night, row.participant_id)
+  );
+}
+
+/** Why each tournament player would or would not play a pending event (see `playBlock`). */
 export function implicitRoster(
   plugin: EventPlugin,
-  event: Pick<
-    EventRow,
-    'excluded_participant_ids' | 'barred_participant_ids' | 'host_participant_id'
-  >,
+  event: PlayRuleEvent,
   participants: ParticipantRow[],
-  night: Pick<NightRow, 'admin_participant_id' | 'admin_sits_out'>,
+  night: PlayRuleNight,
 ): { participantId: string; displayName: string; playing: boolean; reason: RosterReason | null }[] {
   return participants
     .filter((row) => row.checked_in_at)
     .map((row) => {
-      let reason: RosterReason | null = null;
-      if (row.removed_at) reason = 'removed';
-      else if (row.away_at) reason = 'away';
-      else if (event.excluded_participant_ids.includes(row.id)) reason = 'excluded';
-      else if (event.barred_participant_ids.includes(row.id)) reason = 'barred';
-      else if (row.id === night.admin_participant_id && night.admin_sits_out) {
-        reason = 'admin_sitting_out';
-      } else if (
-        row.id === night.admin_participant_id &&
-        event.host_participant_id === null &&
-        !plugin.hostCanPlay
-      ) {
-        reason = 'barred';
-      } else if (plugin.kind === 'individual' && plugin.needsPhones && !hasDevice(row)) {
-        reason = 'no_phone';
-      }
+      const reason = playBlock(plugin, event, row, night);
       return { participantId: row.id, displayName: row.display_name, playing: !reason, reason };
     });
 }
@@ -949,9 +1003,11 @@ export async function recordResults(
   results: EventResults,
   extra: Record<string, unknown> = {},
 ) {
-  // A player the results leave out gets no entry, and barred hosts get nothing.
+  // A player the results leave out gets no entry, and anyone who may not score gets nothing,
+  // whatever the results say.
   const scored = playerRows.filter(
-    (row) => !row.barred && Object.hasOwn(results.players, row.participant_id),
+    (row) =>
+      !mayNotScore(plugin, event, event, row) && Object.hasOwn(results.players, row.participant_id),
   );
   const points = (id: string) => results.players[id]?.points ?? 0;
   for (const row of scored) {
@@ -1086,21 +1142,22 @@ export async function joinRunningEvent(
   const [already] = await tx<{ left_at: string | null; barred: boolean }[]>`
     select left_at, barred from public.event_players
     where event_id = ${event.id} and participant_id = ${participantId}`;
-  if (already) {
-    // A player who left as away and has come back returns, if the event type allows it.
-    if (cameBack && already.left_at && !already.barred && plugin.returnPlayer) {
-      await returnToEvent(tx, event, plugin, participantId);
-    }
-    return;
-  }
-  if (!event.allow_late_join || plugin.kind !== 'individual') return;
   const [participant] = await tx<ParticipantRow[]>`
     select id, display_name, player_token_hash is not null as has_device,
            checked_in_at, away_at, removed_at
     from public.participants where id = ${participantId} and game_night_id = ${gameNightId}`;
   if (!participant) return;
-  const [eligible] = implicitRoster(plugin, event, [participant], event);
-  if (!eligible?.playing) return;
+  const mayPlay = playBlock(plugin, event, participant, event) === null;
+  if (already) {
+    // A player who left as away and has come back returns, if the event type allows it and
+    // they may still play in it.
+    if (cameBack && already.left_at && !already.barred && mayPlay && plugin.returnPlayer) {
+      await returnToEvent(tx, event, plugin, participantId);
+    }
+    return;
+  }
+  if (!event.allow_late_join || plugin.kind !== 'individual') return;
+  if (!mayPlay) return;
   const [{ count }] = await tx<{ count: number }[]>`
     select count(*)::int as count from public.event_players where event_id = ${event.id}`;
   if (count >= plugin.maxPlayers) return;

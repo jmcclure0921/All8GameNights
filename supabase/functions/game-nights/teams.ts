@@ -11,6 +11,8 @@ import {
   eventActor,
   lockEvent,
   type LockedEvent,
+  type ParticipantRow,
+  playBlock,
   prepareStart,
   requireHost,
 } from '../_shared/events/engine.ts';
@@ -417,12 +419,13 @@ export async function joinFormingDraft(tx: Tx, gameNightId: string, participantI
       and teamSet.stage = 'draft'`;
   if (!forming) return;
   const event = await lockEvent(tx, gameNightId, forming.id);
-  const [eligible] = await tx`
-    select 1 from public.participants
-    where id = ${participantId} and checked_in_at is not null and away_at is null
-      and removed_at is null and not (id = any(${event.excluded_participant_ids}::uuid[]))
-      and not (id = any(${event.barred_participant_ids}::uuid[]))`;
-  if (!eligible) return;
+  const plugin = eventPlugin(event.type_key);
+  if (!plugin) return;
+  const [participant] = await tx<ParticipantRow[]>`
+    select id, display_name, player_token_hash is not null as has_device,
+           checked_in_at, away_at, removed_at
+    from public.participants where id = ${participantId} and game_night_id = ${gameNightId}`;
+  if (!participant || playBlock(plugin, event, participant, event) !== null) return;
   const [smallest] = await tx<{ id: string }[]>`
     select team.id from public.set_teams as team
     left join public.set_team_members as member on member.team_id = team.id
