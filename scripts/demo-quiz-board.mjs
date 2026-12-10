@@ -19,6 +19,7 @@ import { chromium, expect as baseExpect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
+import { stripVTControlCharacters } from 'node:util';
 import { checkInPhone, openAdmin, openDisplay, uniqueName } from './lib/devices.mjs';
 import {
   api,
@@ -517,7 +518,7 @@ async function main() {
     if (options.cleanup) await cleanUp(tournament);
     else {
       console.log(
-        `The demo tournament ${tournament.code} stays, with its results; its questions stay used. Delete it in the app (admin PIN ${ADMIN_PIN}), or run the demo with --cleanup.`,
+        `The demo tournament ${tournament.code} stays, with its results; its questions stay used. To delete it, open it with that join code, take admin control with the admin PIN ${ADMIN_PIN}, and use "Delete tournament"; or run the demo with --cleanup next time.`,
       );
     }
   };
@@ -555,8 +556,7 @@ async function main() {
   } catch (error) {
     if (interrupted) return;
     // Playwright's messages carry colour codes and a long call log; the first lines say enough.
-    const detail = error.message
-      .replace(/\u001b\[[0-9;]*m/g, '')
+    const detail = stripVTControlCharacters(error.message)
       .split('\n')
       .filter((line) => line.trim())
       .slice(0, 6)

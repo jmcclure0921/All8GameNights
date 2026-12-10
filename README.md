@@ -2,6 +2,8 @@
 
 A game-night tournament app for one home network: guests check in on their phones, the host runs events one after another (a Quiz Board and Challenges played against the clock), a shared screen such as a TV shows the game, scores add up across the night, and a Hall of Fame keeps every night's results.
 
+**Adding a new kind of event?** Follow [docs/adding-an-event-type.md](docs/adding-an-event-type.md): it covers the two folders and registry lines, every plugin function, what each screen receives, testing, and a checklist. [AGENTS.md](AGENTS.md) lists the check commands.
+
 ## Requirements
 
 - Node.js LTS and npm
@@ -19,6 +21,8 @@ A game-night tournament app for one home network: guests check in on their phone
    ```
 
 Creating a tournament, and opening the libraries, asks for the organiser PIN. **Until you set your own, the organiser PIN is `1234`; change it before guests arrive**: copy `supabase/functions/.env.example` to `supabase/functions/.env`, set `ORGANISER_PIN` to 4 to 12 digits, and restart the app. While the default is in use, the app shows a notice wherever it asks for the organiser PIN. The file is ignored by git and is passed to the Edge Functions by `npm run start:local`; the PIN never reaches the browser. Leave `ENABLE_TEST_EVENTS` unset on a real night: it exists only for automated tests and makes the test-only practice event available.
+
+On Windows, run these commands in PowerShell; every npm script in this project works there as well as on macOS and Linux. To create the file in PowerShell: `Copy-Item supabase/functions/.env.example supabase/functions/.env`, then open it in a text editor.
 
 The command starts Supabase, applies any pending migrations, and writes the local URL and publishable key to the ignored `.env.local` file automatically. It does not reset the database, so local game results are preserved between runs. Vite and the Supabase Edge Functions run together in this terminal; open the address Vite prints, usually `http://localhost:5173`.
 
@@ -62,9 +66,9 @@ Live updates work like this. After each change the server sends one message on t
 
 Which policy is right depends on the machine that hosts your game nights, so measure it there with the speed test. It plays thirty phones on one throwaway tournament and checks the speed targets: 95% of changes on every phone within one second, thirty players answering at once each recorded exactly once, and a time limit applied within two seconds. It takes a minute or two and deletes everything it made, including its players' profiles. Run it when no game night is on.
 
-1. In `supabase/functions/.env`, set `ENABLE_TEST_EVENTS=1` (the speed test plays the test-only practice event).
+1. In `supabase/functions/.env`, set `ENABLE_TEST_EVENTS=1` (the speed test plays the test-only practice event). If the file does not exist yet, create it from the example first (PowerShell: `Copy-Item supabase/functions/.env.example supabase/functions/.env`; macOS or Linux: `cp supabase/functions/.env.example supabase/functions/.env`), and set `ORGANISER_PIN` there too if you use your own PIN.
 2. Start the app as usual with `npm run start:local` and leave it running.
-3. In a second terminal, in the project folder, run `npm run speedtest`. It reads your organiser PIN from `supabase/functions/.env`. At the end it prints a "Speed test" block: the typical (median) and slowest-5% time from an answer being sent to every phone showing it, whether answers were recorded exactly once, and how quickly a time limit closed, each marked `MET` or `NOT MET`. Note the numbers, and any line saying sends "were cut off by the server and sent again".
+3. In a second terminal, in the project folder, run `npm run speedtest`. It reads your organiser PIN from `supabase/functions/.env` (or from an `ORGANISER_PIN` environment variable, which takes precedence). Before it starts it checks that the app is running, that the PIN is accepted, and that the test events are on, and says what to do if not; nothing is measured until all three hold. At the end it prints a "Speed test" block: the typical (median) and slowest-5% time from an answer being sent to every phone showing it, whether answers were recorded exactly once, and how quickly a time limit closed, each marked `MET` or `NOT MET`. Note the numbers, and any line saying sends "were cut off by the server and sent again".
 4. Stop the app with `Ctrl+C`. In `supabase/config.toml` change `policy = "per_worker"` to `policy = "oneshot"`, start the app again, and run `npm run speedtest` a second time.
 5. Choose the policy:
    - If `per_worker` meets every target, or does better than `oneshot`, keep it (change the line back to `policy = "per_worker"`).
@@ -78,6 +82,25 @@ Which policy is right depends on the machine that hosts your game nights, so mea
 The speed test exits with a failure when a target is not met, so its exit status gives the same answer as the printed block.
 
 The speed test plays a small practice event. A large event view is paced more slowly, because every message carries the whole public view to every device: with thirty players a Challenges view is 12,000 to 20,000 characters (longer instructions make it larger), so its messages go at most once every five seconds. Changes a few seconds apart reach every phone at once; in a rush (many people tapping within the same few seconds) a phone can show another player's change up to about five seconds late. A player always sees their own tap at once. `npm run test:integration` includes a thirty-phone Challenges check that measures both cases (run it with `--silent=false` to see the numbers).
+
+## Quiz Board demo
+
+`npm run demo:quiz` plays a short Quiz Board game on your running app so you can watch it: three browser windows side by side, the host's screen, the TV display, and one player's phone (two more players, making the second team, play in hidden tabs). It uses Google Chrome, or Microsoft Edge, or Playwright's own Chromium if neither is installed (`npx playwright install chromium`).
+
+1. Start the app with `npm run start:local` and leave it running.
+2. In a second terminal, in the project folder, run `npm run demo:quiz`.
+
+It loads the questions in `data/quiz-board/starter-questions.txt` into the Quiz Board library through the same bulk import as **Paste many items** (lines already in the library are skipped, and anything refused is listed), creates a tournament with your organiser PIN (from `ORGANISER_PIN` in the terminal or in `supabase/functions/.env`, otherwise `1234`), and plays one round: the buzzer check, three squares with buzzing, a wrong and a right ruling, the wager square, the final question, and the winner. The windows then stay open until you press Enter or `Ctrl+C`.
+
+Options go after `--`, for example `npm run demo:quiz -- --delay=600 --cleanup`:
+
+- `--delay=MS`: the pause between steps in milliseconds (default 1200).
+- `--cleanup`: delete the demo tournament and its players at the end. Questions a tournament played stay marked as used while the tournament exists; deleting it makes them unused again. Without `--cleanup` each run uses up three categories' worth of squares and a final question; the starter file has enough for several runs, and the demo stops with a message when the library has no three categories left with an unused question at every level.
+- `--close`: close the windows at the end instead of waiting.
+- `--headless`: no windows. The demo also runs headless when no display is available.
+- `--url=ADDRESS`: where the app is served, if not `http://localhost:5173`.
+
+Without `--cleanup` the demo tournament stays in the app with its results. To delete it later, open it with the join code the demo printed, take admin control with the admin PIN `2580`, and use **Delete tournament** under "Fix or remove this tournament".
 
 ## What to check on real devices
 
