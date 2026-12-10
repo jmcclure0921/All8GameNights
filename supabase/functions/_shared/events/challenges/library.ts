@@ -96,6 +96,58 @@ export function parseAttempts(text: string): { attempts: number; passesNeeded: n
   return { attempts: Number(of[2]), passesNeeded: Number(of[1]) };
 }
 
+const QUOTING =
+  'Write an equipment name that holds a comma or starts with a quote in double quotes, ' +
+  'with any quote inside it written twice: "Super Smash Bros., Ultimate", Dice.';
+
+/**
+ * The equipment column's names. Names are separated by commas; a name holding a comma or
+ * a quote is written in double quotes with any quote inside doubled, as in a CSV file.
+ * Unquoted names keep their quotes as written (Dad's "big" pad), so plain lists read as
+ * they always have. Quoting that cannot be read is refused rather than guessed at.
+ */
+export function splitNames(text: string): string[] {
+  const names: string[] = [];
+  let index = 0;
+  while (index <= text.length) {
+    while (text[index] === ' ' || text[index] === '\t') index += 1;
+    if (text[index] === '"') {
+      let name = '';
+      index += 1;
+      for (;;) {
+        if (index >= text.length) invalid(QUOTING);
+        if (text[index] === '"') {
+          if (text[index + 1] === '"') {
+            name += '"';
+            index += 2;
+            continue;
+          }
+          index += 1;
+          break;
+        }
+        name += text[index];
+        index += 1;
+      }
+      while (text[index] === ' ' || text[index] === '\t') index += 1;
+      if (index < text.length && text[index] !== ',') invalid(QUOTING);
+      names.push(name);
+    } else {
+      const end = text.indexOf(',', index);
+      names.push(text.slice(index, end === -1 ? text.length : end));
+      index = end === -1 ? text.length : end;
+    }
+    index += 1;
+  }
+  return names;
+}
+
+/** Names as the equipment column writes them; `splitNames` reads them back. */
+export function joinNames(names: string[]): string {
+  return names
+    .map((name) => (/[,"]/.test(name) ? `"${name.replace(/"/g, '""')}"` : name))
+    .join(', ');
+}
+
 /** A pasted line's columns as the form's fields. */
 function fromPaste(raw: Record<string, unknown>): Record<string, unknown> {
   const text = (key: string) => (typeof raw[key] === 'string' ? (raw[key] as string) : '');
@@ -106,11 +158,24 @@ function fromPaste(raw: Record<string, unknown>): Record<string, unknown> {
     instructions: text('instructions'),
     form,
     sideSize,
-    equipment: text('equipment').split(','),
+    equipment: splitNames(text('equipment')),
     attempts,
     passesNeeded: passesNeeded ?? defaultPasses(form, attempts),
     timeLimitSeconds: parseTime(text('time')),
   };
+}
+
+/** Each stored challenge's name key, worked out once per request (see Quiz Board's). */
+const keyOnce = new WeakMap<object, string>();
+function storedKey(entry: LibraryEntry<ChallengeItem>): string {
+  const item = entry.item as unknown;
+  if (!item || typeof item !== 'object') return nameKey('');
+  let key = keyOnce.get(item);
+  if (key === undefined) {
+    key = nameKey(typeof entry.item.name === 'string' ? entry.item.name : '');
+    keyOnce.set(item, key);
+  }
+  return key;
 }
 
 export function validateItem(
@@ -148,7 +213,7 @@ export function validateItem(
 
   const key = nameKey(name);
   const duplicate = ctx.existing.find(
-    (entry) => entry.id !== ctx.previous?.id && nameKey(entry.item?.name ?? '') === key,
+    (entry) => entry.id !== ctx.previous?.id && storedKey(entry) === key,
   );
   if (duplicate) {
     throw new EventError(
@@ -188,7 +253,7 @@ export function exportItem(item: ChallengeItem): Record<string, string> {
     form: item.form === 'matched' ? `${item.sideSize}v${item.sideSize}` : 'solo',
     time: item.timeLimitSeconds === null ? '' : clockText(item.timeLimitSeconds),
     attempts: attemptsText(item),
-    equipment: item.equipment.join(', '),
+    equipment: joinNames(item.equipment),
     instructions: item.instructions,
   };
 }

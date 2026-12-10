@@ -6,6 +6,7 @@ import type { ChallengeItem } from '../../supabase/functions/_shared/events/chal
 import { quizBoard } from '../../supabase/functions/_shared/events/quiz-board/index.ts';
 import type { QuizItem } from '../../supabase/functions/_shared/events/quiz-board/types.ts';
 import { EventError, type EventPlugin } from '../../supabase/functions/_shared/events/types.ts';
+import { readCsvRows, writeCsvRows } from '../../src/features/library/csv-rows';
 
 function roundTrip<Item>(plugin: EventPlugin<never, never, never, never, Item>, item: Item) {
   const row = plugin.library!.exportItem!(item);
@@ -115,5 +116,95 @@ describe('Challenges in the library area', () => {
       form: 'Solo',
       time: { text: 'Event default', sort: 0 },
     });
+  });
+});
+
+/** Through a whole CSV file as the app writes and reads it, then the type's own check. */
+function throughCsv<Item>(plugin: EventPlugin<never, never, never, never, Item>, items: Item[]) {
+  const columns = plugin.library!.importColumns!;
+  const text = writeCsvRows(
+    columns,
+    items.map((item) => plugin.library!.exportItem!(item)),
+  );
+  return readCsvRows(text, columns, []).rows.map((row) =>
+    plugin.library!.validateItem(row, { existing: [], lists: {} }),
+  );
+}
+
+describe('values that are hard to carry', () => {
+  const awkward = [
+    'Super Smash Bros., Ultimate',
+    'Pad "Pro", wired',
+    '"Quoted" start',
+    'semi;colon | pipe',
+    '=SUM(A1)',
+    '+44 -1 @home',
+    '日本語のゲーム',
+    'Ü'.repeat(40),
+  ];
+
+  it('keeps Challenges equipment names with commas and quotes as one name each', () => {
+    const item: ChallengeItem = {
+      name: `=Race, "fast" | ok; ${'名'.repeat(100)}`.slice(0, 100),
+      instructions: `+Line one, "two"\nline | three; ${'x'.repeat(300)}`.slice(0, 300),
+      form: 'matched',
+      sideSize: 8,
+      equipment: awkward,
+      attempts: 9,
+      passesNeeded: 9,
+      timeLimitSeconds: 3600,
+    };
+    expect(item.name).toHaveLength(100);
+    expect(item.instructions).toHaveLength(300);
+    expect(roundTrip(chall, item)).toEqual(item);
+    expect(throughCsv(chall, [item])).toEqual([item]);
+    expect(chall.library!.exportItem!(item).equipment).toBe(
+      '"Super Smash Bros., Ultimate", "Pad ""Pro"", wired", """Quoted"" start", ' +
+        'semi;colon | pipe, =SUM(A1), +44 -1 @home, 日本語のゲーム, ' +
+        'Ü'.repeat(40),
+    );
+  });
+
+  it('reads pasted equipment as before: plain names split on commas', () => {
+    const check = (equipment: string) =>
+      chall.library!.validateItem(
+        { name: 'X', form: 'solo', time: '', attempts: '', equipment, instructions: '' },
+        { existing: [], lists: {} },
+      ).equipment;
+    expect(check('Super Smash Bros, Melee')).toEqual(['Super Smash Bros', 'Melee']);
+    expect(check(' Cards ,  Dice ,')).toEqual(['Cards', 'Dice']);
+    expect(check('Dad\'s "big" pad')).toEqual(['Dad\'s "big" pad']);
+    expect(check('"Smash, Ultimate" , Dice')).toEqual(['Smash, Ultimate', 'Dice']);
+  });
+
+  it('refuses equipment quoting it cannot read rather than guess', () => {
+    const refusal = (equipment: string) => {
+      try {
+        chall.library!.validateItem(
+          { name: 'X', form: 'solo', time: '', attempts: '', equipment, instructions: '' },
+          { existing: [], lists: {} },
+        );
+      } catch (error) {
+        return (error as EventError).message;
+      }
+      return 'accepted';
+    };
+    expect(refusal('"never closed, Dice')).toMatch(/double quotes/);
+    expect(refusal('"Pro" controller')).toMatch(/double quotes/);
+  });
+
+  it('keeps Quiz Board text with commas, quotes, pipes and formula signs', () => {
+    const items: QuizItem[] = [
+      {
+        category: '=Pipes | and, "quotes"',
+        level: 5,
+        question: `-Which one; "this" | that, or @other? ${'ß'.repeat(200)}`.slice(0, 200),
+        answer: `+The ${'答'.repeat(80)}`.slice(0, 80),
+      },
+      { category: "'=Apostrophe", level: 'final', question: '@mention?', answer: "'+1" },
+    ];
+    expect(items[0].question).toHaveLength(200);
+    expect(items[0].answer).toHaveLength(80);
+    expect(throughCsv(quiz, items)).toEqual(items);
   });
 });

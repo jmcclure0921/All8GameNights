@@ -81,20 +81,22 @@ export function parseCsv(text: string): CsvRecord[] {
   return records;
 }
 
-/** Characters that make a spreadsheet read a cell as a formula. */
-const FORMULA_START = /^[=+\-@\t\r]/;
+/** Apostrophes, then a formula sign: what `guardCell` adds an apostrophe to. */
+const GUARDED = /^'*[=+\-@\t\r]/;
 
 /**
  * A cell made safe to open in a spreadsheet: one that would start a formula gets a
  * leading apostrophe, which spreadsheets show as text. `unguardCell` takes it off again.
+ * A value that already starts with apostrophes before a formula sign gets one more, so
+ * it reads back unchanged too.
  */
 export function guardCell(value: string): string {
-  return FORMULA_START.test(value) ? `'${value}` : value;
+  return GUARDED.test(value) ? `'${value}` : value;
 }
 
 /** A cell as `guardCell` wrote it, back as it was. */
 export function unguardCell(value: string): string {
-  return value.startsWith("'") && FORMULA_START.test(value.slice(1)) ? value.slice(1) : value;
+  return value.startsWith("'") && GUARDED.test(value.slice(1)) ? value.slice(1) : value;
 }
 
 function quoteCell(value: string): string {

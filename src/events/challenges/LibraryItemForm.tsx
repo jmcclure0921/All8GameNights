@@ -3,6 +3,7 @@
 // limit. The library's equipment list itself is kept by the library page's list section.
 import { useState } from 'react';
 import type { LibraryEntry } from '../types';
+import { splitTypedNames } from './equipment-names';
 import { nameKey } from './SetupView';
 import type { ChallengeItem } from './types';
 
@@ -45,12 +46,16 @@ export function LibraryItemForm({
   const passesNeeded = Math.min(passes ?? defaultPasses(form, attempts), attempts);
 
   async function submit() {
+    const added = splitTypedNames(typed);
+    if (!added) {
+      setError(
+        'Write an equipment name that holds a comma in double quotes, with any quote inside ' +
+          'it written twice: "Super Smash Bros., Ultimate", Dice.',
+      );
+      return;
+    }
     setSaving(true);
     setError('');
-    const added = typed
-      .split(',')
-      .map((entry) => entry.trim())
-      .filter(Boolean);
     try {
       await onSave({
         name: name.trim(),
@@ -158,7 +163,7 @@ export function LibraryItemForm({
           </label>
         ))}
         <label>
-          New equipment (separate names with commas)
+          New equipment (separate names with commas; put a name holding a comma in double quotes)
           <input className="field" value={typed} onChange={(e) => setTyped(e.target.value)} />
         </label>
       </fieldset>

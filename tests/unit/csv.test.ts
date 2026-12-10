@@ -58,6 +58,10 @@ describe('writing CSV', () => {
     }
     expect(guardCell('plain')).toBe('plain');
     expect(unguardCell("'quoted on purpose")).toBe("'quoted on purpose");
+    // A value that already starts with an apostrophe before a formula sign survives too.
+    for (const value of ["'=x", "''+y", "'@z"]) {
+      expect(unguardCell(guardCell(value))).toBe(value);
+    }
     expect(writeCsv([['=HYPERLINK("x")']])).toBe('"\'=HYPERLINK(""x"")"\r\n');
   });
 
