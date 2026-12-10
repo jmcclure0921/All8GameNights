@@ -44,6 +44,15 @@ export async function lockTournament(tx: Tx, gameNightId: string): Promise<void>
   await tx`select 1 from public.game_nights where id = ${gameNightId} for update`;
 }
 
+/**
+ * Asks every screen to refetch the tournament's snapshot when `tx` commits, at most once
+ * per transaction. Changes to the tournament's own tables ask for this by trigger; use it
+ * for a change the triggers do not see.
+ */
+export async function notifyTournament(tx: Tx, gameNightId: string) {
+  await tx`select public.notify_tournament(${gameNightId}::uuid)`;
+}
+
 /** Sends a live-update message on the tournament's private channel when `tx` commits. */
 export async function sendLiveUpdate(tx: Tx, shareCodeHash: string, payload: unknown) {
   await tx`select realtime.send(${tx.json(payload as postgres.JSONValue)}, 'state_changed', ${`game-night:${shareCodeHash}`}, true)`;

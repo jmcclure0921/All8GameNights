@@ -2,7 +2,7 @@
 // the player accepts or declines on their own device, and the admin takes it back at any
 // time. Where the event type's host may not play, whoever becomes host is warned first,
 // leaves the event as a player with no points for it, and cannot rejoin it.
-import { lockTournament, sendLiveUpdate, transaction, type Tx } from '../_shared/db.ts';
+import { lockTournament, transaction, type Tx } from '../_shared/db.ts';
 import {
   barFromRunningEvent,
   implicitRoster,
@@ -109,8 +109,8 @@ async function saveHosts(
         version = version + 1
     where id = ${event.id}
     returning version`;
-  // Who hosts changes what every device is shown: everyone fetches the snapshot again.
-  await sendLiveUpdate(tx, event.share_code_hash, { scope: 'all' });
+  // Who hosts changes what every device is shown: the events trigger asks every screen to
+  // fetch the snapshot again, once for the whole transaction.
   return version;
 }
 

@@ -5,7 +5,13 @@
 // Every change happens in one transaction holding the tournament's row lock and then the
 // event's, increases the event's version, and sends a live update for it.
 import { type Viewer } from '../_shared/auth.ts';
-import { lockTournament, sendLiveUpdate, transaction, type Tx } from '../_shared/db.ts';
+import {
+  lockTournament,
+  notifyTournament,
+  sendLiveUpdate,
+  transaction,
+  type Tx,
+} from '../_shared/db.ts';
 import {
   activateEvent,
   eventActor,
@@ -398,10 +404,8 @@ export async function moveFixedTeams(request: Request, spectatorCode: string) {
       insert into public.set_team_members (team_set_id, game_night_id, participant_id, team_id)
       values (${fixed.id}, ${night.id}, ${participantId}, ${teamId})
       on conflict (team_set_id, participant_id) do update set team_id = excluded.team_id`;
-    // Fixed teams are part of the snapshot: everyone refetches it.
-    const [{ share_code_hash }] = await tx<{ share_code_hash: string }[]>`
-      select share_code_hash from public.game_nights where id = ${night.id}`;
-    await sendLiveUpdate(tx, share_code_hash, { scope: 'all' });
+    // Fixed teams are part of the snapshot, and no trigger watches them: everyone refetches.
+    await notifyTournament(tx, night.id);
   });
   return jsonResponse({ moved: true });
 }
