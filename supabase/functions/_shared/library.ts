@@ -4,10 +4,13 @@
 import type { Tx } from './db.ts';
 import { HttpError } from './errors.ts';
 import { checkFileReferences } from './files.ts';
+import { fileIdsIn } from './events/helpers.ts';
 import {
   EventError,
   type EventPlugin,
   type LibraryEntry,
+  type LibraryField,
+  type LibraryFieldValue,
   type SetupContext,
 } from './events/types.ts';
 
@@ -18,6 +21,7 @@ interface EntryRow {
   id: string;
   data: unknown;
   archived_at: string | null;
+  created_at: string | Date;
   usage: { gameNightId: string; usedAt: string }[];
 }
 
@@ -30,7 +34,7 @@ export async function loadEntries(
   const wanted = ids?.filter((id) => UUID.test(id));
   if (wanted && wanted.length === 0) return [];
   const rows = await tx<EntryRow[]>`
-    select item.id, item.data, item.archived_at,
+    select item.id, item.data, item.archived_at, item.created_at,
            coalesce(
              json_agg(
                json_build_object('gameNightId', usage.game_night_id,
@@ -52,6 +56,7 @@ export async function loadEntries(
     used: row.usage.length > 0,
     archived: row.archived_at !== null,
     usage: row.usage,
+    addedAt: new Date(row.created_at).toISOString(),
   }));
 }
 
@@ -159,6 +164,16 @@ export async function lockLibrary(tx: Tx, typeKey: string) {
   await tx`select pg_advisory_xact_lock(hashtext(${'library:' + typeKey}))`;
 }
 
+/** A refused item; `present` when the library already holds it. */
+export class ItemRefusedError extends HttpError {
+  constructor(
+    message: string,
+    readonly present: boolean,
+  ) {
+    super(409, 'ITEM_REFUSED', message);
+  }
+}
+
 /** Runs the type's item check; a refusal becomes 409 ITEM_REFUSED, anything else 400. */
 export function checkItem(
   plugin: EventPlugin,
@@ -175,7 +190,7 @@ export function checkItem(
     item = plugin.library.validateItem(input, { existing, previous, lists });
   } catch (error) {
     if (error instanceof EventError && error.code === 'ITEM_REFUSED') {
-      throw new HttpError(409, 'ITEM_REFUSED', error.message);
+      throw new ItemRefusedError(error.message, error.options.present === true);
     }
     if (error instanceof EventError || error instanceof Error) {
       throw new HttpError(400, 'VALIDATION_ERROR', error.message);
@@ -187,6 +202,50 @@ export function checkItem(
     throw new HttpError(400, 'VALIDATION_ERROR', 'That item is too large.');
   }
   return stored;
+}
+
+/**
+ * What every library can be sorted and filtered by (`used`, `added`), after the type's
+ * own fields. The values are given per item by `describeEntry`.
+ */
+export function libraryFields(plugin: EventPlugin | null): LibraryField[] {
+  return [
+    ...(plugin?.library?.fields ?? []),
+    { key: 'used', label: 'Used', order: ['Never used', 'Used'] },
+    { key: 'added', label: 'Date added', filter: false },
+  ];
+}
+
+function fieldValue(value: unknown): LibraryFieldValue {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  const pair = value as { text?: unknown; sort?: unknown } | null;
+  if (pair && typeof pair.text === 'string' && typeof pair.sort === 'number') {
+    return { text: pair.text, sort: pair.sort };
+  }
+  return null;
+}
+
+/** An item's values for `libraryFields`; a value the type cannot give is left out. */
+function entryFieldValues(plugin: EventPlugin | null, entry: LibraryEntry<unknown>) {
+  const values: Record<string, LibraryFieldValue | LibraryFieldValue[]> = {};
+  let own: Record<string, unknown> = {};
+  try {
+    own = (plugin?.library?.fieldValues?.(entry.item) as Record<string, unknown>) ?? {};
+  } catch {
+    own = {};
+  }
+  for (const field of plugin?.library?.fields ?? []) {
+    const raw = own[field.key];
+    values[field.key] = Array.isArray(raw)
+      ? raw.map(fieldValue).filter((value) => value !== null)
+      : fieldValue(raw);
+  }
+  values.used = entry.used ? 'Used' : 'Never used';
+  values.added = entry.addedAt
+    ? { text: entry.addedAt.slice(0, 10), sort: Date.parse(entry.addedAt) }
+    : null;
+  return values;
 }
 
 /** An entry as the API returns it: with a short label from the event type. */
@@ -204,7 +263,30 @@ export function describeEntry(plugin: EventPlugin | null, entry: LibraryEntry<un
     used: entry.used,
     archived: entry.archived,
     usage: entry.usage,
+    addedAt: entry.addedAt ?? null,
+    fields: entryFieldValues(plugin, entry),
   };
+}
+
+/**
+ * Columns a downloaded CSV carries after the type's import columns. They describe the
+ * item in this library and are ignored on upload, except that a row naming the `id` of an
+ * item already here, or carrying files, is not added again (files do not travel in CSV).
+ */
+export const READ_ONLY_COLUMNS = ['used', 'archived', 'added', 'files', 'id'] as const;
+
+/** One item as a CSV row: the type's import columns, then the read-only ones. */
+export function exportRow(plugin: EventPlugin, entry: LibraryEntry<unknown>) {
+  const columns = plugin.library?.importColumns ?? [];
+  const own = plugin.library?.exportItem?.(entry.item) ?? {};
+  const row: Record<string, string> = {};
+  for (const column of columns) row[column] = typeof own[column] === 'string' ? own[column] : '';
+  row.used = entry.used ? 'yes' : 'no';
+  row.archived = entry.archived ? 'yes' : 'no';
+  row.added = entry.addedAt?.slice(0, 10) ?? '';
+  row.files = String(fileIdsIn(entry.item).size);
+  row.id = entry.id;
+  return row;
 }
 
 /** Adds one item to a type's library after the type's check. */
@@ -224,5 +306,12 @@ export async function addItem(tx: Tx, plugin: EventPlugin, input: unknown) {
     values (${plugin.key}, ${tx.json(data as never)})
     returning id`;
   await syncListNames(tx, plugin, data);
-  return describeEntry(plugin, { id: row.id, item: data, used: false, archived: false, usage: [] });
+  return describeEntry(plugin, {
+    id: row.id,
+    item: data,
+    used: false,
+    archived: false,
+    usage: [],
+    addedAt: new Date().toISOString(),
+  });
 }

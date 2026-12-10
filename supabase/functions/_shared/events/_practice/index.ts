@@ -402,7 +402,9 @@ function makePractice(
             readQuestion(entry.item).prompt.toLowerCase() === question.prompt.toLowerCase(),
         );
         if (duplicate)
-          throw new EventError('ITEM_REFUSED', 'That question is already in the library.');
+          throw new EventError('ITEM_REFUSED', 'That question is already in the library.', {
+            present: true,
+          });
         if (previous?.used && readQuestion(previous.item).answer !== question.answer) {
           throw new EventError(
             'ITEM_REFUSED',
@@ -412,6 +414,7 @@ function makePractice(
         return question;
       },
       importColumns: ['prompt', 'answer'],
+      exportItem: (item) => ({ prompt: item.prompt, answer: item.answer }),
       describeItem: (item) => item.prompt,
     },
 

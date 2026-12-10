@@ -3,7 +3,14 @@
 // rules. Rounds double the values; hidden wager squares and a final question let teams
 // stake their points. See specs/004-quiz-board-event/.
 import type { Attention, EventPlugin } from '../types.ts';
-import { describeItem, importColumns, validateItem } from './library.ts';
+import {
+  describeItem,
+  exportItem,
+  fields,
+  fieldValues,
+  importColumns,
+  validateItem,
+} from './library.ts';
 import { reduce } from './reduce.ts';
 import { quizResults } from './results.ts';
 import {
@@ -78,6 +85,9 @@ export const quizBoard: EventPlugin<QuizConfig, QuizSetup, QuizState, QuizView, 
   library: {
     validateItem: (input, ctx) => validateItem(input, ctx),
     importColumns,
+    exportItem,
+    fields,
+    fieldValues,
     describeItem,
   },
 

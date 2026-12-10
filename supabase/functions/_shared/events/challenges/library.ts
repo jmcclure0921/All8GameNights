@@ -1,7 +1,12 @@
 // Challenges' library rules: a challenge from the form or from a pasted line, duplicates
 // by name key (retired ones included), and equipment named from the type's equipment list,
 // which the platform keeps beside the items (see `lists` in the plugin contract).
-import { EventError, type LibraryEntry } from '../types.ts';
+import {
+  EventError,
+  type LibraryEntry,
+  type LibraryField,
+  type LibraryFieldValue,
+} from '../types.ts';
 import type { ChallengeItem, Form } from './types.ts';
 
 export const EQUIPMENT = 'equipment';
@@ -149,6 +154,7 @@ export function validateItem(
     throw new EventError(
       'ITEM_REFUSED',
       `Duplicate of “${duplicate.item.name}”${duplicate.archived ? ' (retired)' : ''}.`,
+      { present: true },
     );
   }
   return {
@@ -160,6 +166,52 @@ export function validateItem(
     attempts,
     passesNeeded,
     timeLimitSeconds,
+  };
+}
+
+/** A time limit as minutes and seconds, "1:30". */
+export function clockText(seconds: number): string {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+/** Attempts as a pasted line writes them: "3", or "2 of 3" when not the default passes. */
+export function attemptsText(item: ChallengeItem): string {
+  return item.passesNeeded === defaultPasses(item.form, item.attempts)
+    ? String(item.attempts)
+    : `${item.passesNeeded} of ${item.attempts}`;
+}
+
+/** A challenge as import columns: a downloaded CSV row. */
+export function exportItem(item: ChallengeItem): Record<string, string> {
+  return {
+    name: item.name,
+    form: item.form === 'matched' ? `${item.sideSize}v${item.sideSize}` : 'solo',
+    time: item.timeLimitSeconds === null ? '' : clockText(item.timeLimitSeconds),
+    attempts: attemptsText(item),
+    equipment: item.equipment.join(', '),
+    instructions: item.instructions,
+  };
+}
+
+/** What the library area sorts and filters challenges by. */
+export const fields: LibraryField[] = [
+  { key: 'equipment', label: 'Game or equipment' },
+  { key: 'form', label: 'Type', order: ['Solo'] },
+  { key: 'time', label: 'Time limit', order: ['Event default'] },
+  { key: 'attempts', label: 'Attempts' },
+];
+
+export function fieldValues(
+  item: ChallengeItem,
+): Record<string, LibraryFieldValue | LibraryFieldValue[]> {
+  return {
+    equipment: item.equipment.length > 0 ? item.equipment : ['None'],
+    form: item.form === 'matched' ? `${item.sideSize}v${item.sideSize}` : 'Solo',
+    time:
+      item.timeLimitSeconds === null
+        ? { text: 'Event default', sort: 0 }
+        : { text: clockText(item.timeLimitSeconds), sort: item.timeLimitSeconds },
+    attempts: { text: attemptsText(item), sort: item.attempts * 10 + item.passesNeeded },
   };
 }
 

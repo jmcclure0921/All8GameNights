@@ -6,6 +6,9 @@ import { earliestDeadline } from './clock.ts';
 import {
   describeItem,
   EQUIPMENT,
+  exportItem,
+  fields,
+  fieldValues,
   importColumns,
   listNames,
   MAX_EQUIPMENT_NAME,
@@ -64,6 +67,9 @@ export const challenges: EventPlugin<
   library: {
     validateItem,
     importColumns,
+    exportItem,
+    fields,
+    fieldValues,
     describeItem,
     lists: [{ key: EQUIPMENT, name: 'Equipment', maxLength: MAX_EQUIPMENT_NAME }],
     listNames,

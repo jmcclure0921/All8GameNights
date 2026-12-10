@@ -1,7 +1,12 @@
 // Quiz Board's library rules: what a question must hold, no repeated text or files, and a
 // played question locked except for its category.
 import { itemsUsingFile } from '../helpers.ts';
-import { EventError, type LibraryEntry } from '../types.ts';
+import {
+  EventError,
+  type LibraryEntry,
+  type LibraryField,
+  type LibraryFieldValue,
+} from '../types.ts';
 import type { FileMarker, Level, MediaKind, QuizItem, QuizMedia } from './types.ts';
 
 export const LIMITS = { category: 24, question: 200, answer: 80 } as const;
@@ -135,6 +140,7 @@ export function validateItem(
       throw new EventError(
         'ITEM_REFUSED',
         `That question is already in the library: ${describe(twin)}.`,
+        { present: true },
       );
     }
   }
@@ -159,6 +165,38 @@ export function validateItem(
 }
 
 export const importColumns = ['category', 'level', 'question', 'answer'];
+
+/** A question as import columns: a downloaded CSV row. Its files are not carried. */
+export function exportItem(item: QuizItem): Record<string, string> {
+  return {
+    category: item.category,
+    level: String(item.level),
+    question: item.question,
+    answer: item.answer,
+  };
+}
+
+const KIND_NAMES: Record<MediaKind | 'text', string> = {
+  text: 'Text',
+  image: 'Picture',
+  audio: 'Sound',
+  video: 'Video',
+};
+
+/** What the library area sorts and filters questions by. */
+export const fields: LibraryField[] = [
+  { key: 'category', label: 'Category' },
+  { key: 'difficulty', label: 'Difficulty', order: ['1', '2', '3', '4', '5', 'Final'] },
+  { key: 'kind', label: 'Kind', order: Object.values(KIND_NAMES) },
+];
+
+export function fieldValues(item: QuizItem): Record<string, LibraryFieldValue> {
+  return {
+    category: item.category,
+    difficulty: item.level === 'final' ? 'Final' : String(item.level),
+    kind: KIND_NAMES[item.media?.kind ?? 'text'],
+  };
+}
 
 export function describeItem(item: QuizItem): string {
   return `${item.category} · ${item.level === 'final' ? 'final' : item.level}: ${item.question}`;

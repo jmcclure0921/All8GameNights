@@ -15,6 +15,8 @@ export class EventError extends Error {
   constructor(
     readonly code: EventErrorCode,
     message: string,
+    /** For ITEM_REFUSED: the item is refused because the library already holds it. */
+    readonly options: { present?: boolean } = {},
   ) {
     super(message);
     this.name = 'EventError';
@@ -61,7 +63,34 @@ export interface LibraryEntry<Item> {
   used: boolean;
   archived: boolean;
   usage: { gameNightId: string; usedAt: string }[];
+  /** When the item was added to the library (ISO time); absent outside the library. */
+  addedAt?: string;
 }
+
+/**
+ * Something the library area can sort and filter a type's items by, such as a quiz
+ * question's category. The type gives each item's value with `library.fieldValues`.
+ */
+export interface LibraryField {
+  key: string;
+  /** What the library area calls it, e.g. "Difficulty". */
+  label: string;
+  /** Offer it as a filter (one value, or all); default true. */
+  filter?: boolean;
+  /** Offer it as a sort order; default true. */
+  sort?: boolean;
+  /**
+   * Values to show first, in this order, in the filter and when sorting; other values
+   * follow in natural order (so "2v2" comes after "1v1", and "10" after "9").
+   */
+  order?: string[];
+}
+
+/**
+ * An item's value for a field: text, text that sorts by a number (a time limit shown as
+ * "1:30" sorts by 90), several values (an item matches a filter by any of them), or none.
+ */
+export type LibraryFieldValue = string | { text: string; sort: number } | null;
 
 export interface SetupContext<Item> {
   phase: 'save' | 'start';
@@ -150,6 +179,16 @@ export interface EventPlugin<
       },
     ): Item;
     importColumns?: string[];
+    /**
+     * The item as import columns (the inverse of a pasted line or CSV row), for "Download
+     * CSV": importing the result into an empty library gives the same items back. Files
+     * an item refers to are not carried. Needs `importColumns`.
+     */
+    exportItem?(item: Item): Record<string, string>;
+    /** What the library area can sort and filter items by, besides use and date added. */
+    fields?: LibraryField[];
+    /** An item's value for each of `fields`, by field key. */
+    fieldValues?(item: Item): Record<string, LibraryFieldValue | LibraryFieldValue[]>;
     describeItem(item: Item): string;
     /** Name lists kept beside the items. Each can be added to, renamed, merged and pruned. */
     lists?: LibraryList[];

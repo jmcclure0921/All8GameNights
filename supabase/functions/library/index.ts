@@ -2,7 +2,8 @@
 // one type's own PIN (that type only), without any tournament. Items are checked by their
 // event type against its existing items; an item that has been used is archived, never
 // deleted. Files (pictures, sound, video) are uploaded straight to private storage through
-// signed addresses, and lines of text can be pasted in bulk with a dry run first.
+// signed addresses, and lines of text can be pasted, or a CSV file's rows uploaded, in bulk
+// with a dry run first. A library downloads as rows for a CSV file.
 import {
   libraryScopeAllows,
   requireOrganiserPin,
@@ -32,11 +33,15 @@ import {
   addItem,
   checkItem,
   describeEntry,
+  exportRow,
   itemListNames,
+  ItemRefusedError,
+  libraryFields,
   listNameKey,
   loadEntries,
   loadLists,
   lockLibrary,
+  READ_ONLY_COLUMNS,
   syncListNames,
   tidyListName,
 } from '../_shared/library.ts';
@@ -141,7 +146,10 @@ async function listTypes(request: Request) {
       available: true,
       items: counts.get(plugin.key) ?? 0,
       importColumns: plugin.library?.importColumns ?? null,
+      // A CSV download carries these after the import columns; an upload ignores them.
+      exportColumns: plugin.library?.exportItem ? [...READ_ONLY_COLUMNS] : null,
       lists: plugin.library?.lists ?? [],
+      fields: libraryFields(plugin),
     })),
     ...stored
       .filter((row) => !offered.some((plugin) => plugin.key === row.type_key))
@@ -151,7 +159,9 @@ async function listTypes(request: Request) {
         available: false,
         items: row.items,
         importColumns: null,
+        exportColumns: null,
         lists: [],
+        fields: libraryFields(null),
       })),
   ].filter((type) => libraryScopeAllows(session, type.key));
   return jsonResponse({ scope: session.scope, types });
@@ -252,20 +262,59 @@ async function updateBatch(request: Request, typeKey: string) {
   return jsonResponse({ items });
 }
 
-/**
- * POST /library/{typeKey}/import with `{ lines, dryRun }`. Each line is split on the
- * vertical bar into the type's import columns, trimmed, the last column taking the rest of
- * the line, and checked against the library and the lines before it. A refusal (such as a
- * duplicate) is `refused`, any other failure `invalid`. Without a dry run the new lines are
- * saved together.
- */
-async function importItems(request: Request, typeKey: string) {
+/** GET /library/{typeKey}/export: every item (archived ones too) as CSV rows. */
+async function exportItems(request: Request, typeKey: string) {
   const plugin = requireType(await requireSession(request), typeKey);
   const columns = plugin.library?.importColumns;
-  if (!columns || columns.length === 0) {
-    throw new HttpError(400, 'IMPORT_NOT_SUPPORTED', 'This library does not take pasted lines.');
+  if (!columns || columns.length === 0 || !plugin.library?.exportItem) {
+    throw new HttpError(400, 'EXPORT_NOT_SUPPORTED', 'This library cannot be downloaded.');
   }
-  const body = await readJson<{ lines?: unknown; dryRun?: unknown }>(request);
+  const entries = await transaction((tx) => loadEntries(tx, typeKey));
+  return jsonResponse({
+    columns: [...columns, ...READ_ONLY_COLUMNS],
+    readOnly: [...READ_ONLY_COLUMNS],
+    rows: entries.map((entry) => exportRow(plugin, entry)),
+  });
+}
+
+/** Reads the rows of an import: pasted lines, or CSV rows already matched to columns. */
+function importInputs(
+  columns: string[],
+  body: { lines?: unknown; rows?: unknown },
+): { input: Record<string, string>; empty: boolean; id?: string; files?: number }[] {
+  if (body.rows !== undefined) {
+    const rows = body.rows;
+    if (
+      !Array.isArray(rows) ||
+      rows.length < 1 ||
+      rows.length > MAX_IMPORT_LINES ||
+      !rows.every(
+        (row) =>
+          row &&
+          typeof row === 'object' &&
+          !Array.isArray(row) &&
+          Object.values(row).every(
+            (value) => typeof value === 'string' && value.length <= MAX_IMPORT_LINE,
+          ),
+      )
+    ) {
+      invalid(
+        `Upload 1 to ${MAX_IMPORT_LINES} rows of text, each cell up to ${MAX_IMPORT_LINE} characters.`,
+      );
+    }
+    return (rows as Record<string, string>[]).map((row) => {
+      const input: Record<string, string> = {};
+      for (const column of columns) input[column] = (row[column] ?? '').trim();
+      const files = Number((row.files ?? '').trim() || '0');
+      const id = (row.id ?? '').trim();
+      return {
+        input,
+        empty: columns.every((column) => input[column] === ''),
+        ...(UUID.test(id) ? { id } : {}),
+        ...(Number.isInteger(files) && files > 0 ? { files } : {}),
+      };
+    });
+  }
   const lines = body.lines;
   if (
     !Array.isArray(lines) ||
@@ -275,28 +324,66 @@ async function importItems(request: Request, typeKey: string) {
   ) {
     invalid(`Paste 1 to ${MAX_IMPORT_LINES} lines of up to ${MAX_IMPORT_LINE} characters.`);
   }
+  return (lines as string[]).map((line) => {
+    const parts = line.split('|');
+    const input: Record<string, string> = {};
+    columns.forEach((column, index) => {
+      input[column] = (
+        index === columns.length - 1 ? parts.slice(index).join('|') : (parts[index] ?? '')
+      ).trim();
+    });
+    return { input, empty: !line.trim() };
+  });
+}
+
+/**
+ * POST /library/{typeKey}/import with `{ lines, dryRun }` or `{ rows, dryRun }`. Each
+ * pasted line is split on the vertical bar into the type's import columns, trimmed, the
+ * last column taking the rest of the line; each CSV row arrives already as columns by name
+ * (read-only columns of a downloaded file included). Every row is checked against the
+ * library and the rows before it. A refusal (such as a duplicate) is `refused`, with
+ * `present` when the library already holds the item; any other failure is `invalid`. A
+ * downloaded row naming an item already here is present; one that carried files is
+ * refused, since files do not travel in CSV. Without a dry run the new rows are saved
+ * together.
+ */
+async function importItems(request: Request, typeKey: string) {
+  const plugin = requireType(await requireSession(request), typeKey);
+  const columns = plugin.library?.importColumns;
+  if (!columns || columns.length === 0) {
+    throw new HttpError(400, 'IMPORT_NOT_SUPPORTED', 'This library does not take pasted lines.');
+  }
+  const body = await readJson<{ lines?: unknown; rows?: unknown; dryRun?: unknown }>(request);
+  const inputs = importInputs(columns, body);
   const dryRun = body.dryRun !== false;
   const results = await transaction(async (tx) => {
     await lockLibrary(tx, typeKey);
     const existing = await loadEntries(tx, typeKey);
+    const ids = new Set(existing.map((entry) => entry.id));
     const lists = await loadLists(tx, typeKey, plugin);
     const outcome: {
       status: 'new' | 'refused' | 'invalid';
       reason?: string;
+      /** The library already holds this item. */
+      present?: boolean;
       item?: unknown;
       /** Names the line adds to the type's lists, by list key. */
       newNames?: Record<string, string[]>;
     }[] = [];
-    for (const line of lines as string[]) {
-      const parts = line.split('|');
-      const input: Record<string, string> = {};
-      columns.forEach((column, index) => {
-        input[column] = (
-          index === columns.length - 1 ? parts.slice(index).join('|') : (parts[index] ?? '')
-        ).trim();
-      });
-      if (!line.trim()) {
+    for (const { input, empty, id, files } of inputs) {
+      if (empty) {
         outcome.push({ status: 'invalid', reason: 'This line is empty.' });
+        continue;
+      }
+      if (id && ids.has(id)) {
+        outcome.push({ status: 'refused', present: true, reason: 'Already in the library.' });
+        continue;
+      }
+      if (files) {
+        outcome.push({
+          status: 'refused',
+          reason: `It had ${files === 1 ? 'a file' : `${files} files`} attached, which a CSV file does not carry. Add it with the form instead.`,
+        });
         continue;
       }
       try {
@@ -338,6 +425,7 @@ async function importItems(request: Request, typeKey: string) {
         outcome.push({
           status: error.code === 'ITEM_REFUSED' ? 'refused' : 'invalid',
           reason: error.message,
+          ...(error instanceof ItemRefusedError && error.present ? { present: true } : {}),
         });
       }
     }
@@ -588,6 +676,7 @@ async function handle(request: Request): Promise<Response> {
     }
     if (first === 'types' && !second) return listTypes(request);
     if (first && second === 'items' && !third) return listItems(request, first);
+    if (first && second === 'export' && !third) return exportItems(request, first);
     throw new HttpError(404, 'NOT_FOUND', 'The requested library operation was not found.');
   }
   if (request.method !== 'POST') {
