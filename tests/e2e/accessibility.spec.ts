@@ -134,6 +134,15 @@ test('phone screens meet the text, target, and contrast targets', async ({ brows
     .getByRole('button', { name: /^Practice round \(\d+\)$/ })
     .click();
   findings.library = await audit(shelf);
+  // The sort and filter choices, and the CSV file controls, on a phone (the Challenges
+  // library always has its original challenges).
+  await shelf
+    .getByRole('group', { name: 'Event types' })
+    .getByRole('button', { name: /^Challenges \(\d+\)$/ })
+    .click();
+  await shelf.getByText('CSV file', { exact: true }).click();
+  await expect(shelf.getByRole('group', { name: 'Sort and filter' })).toBeVisible();
+  findings['library tools'] = await audit(shelf);
 
   const problems = Object.entries(findings).filter(([, found]) => found.length > 0);
   expect(problems, JSON.stringify(problems, null, 1)).toEqual([]);

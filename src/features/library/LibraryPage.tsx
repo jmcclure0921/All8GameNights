@@ -1,10 +1,14 @@
 // The library area: no tournament needed. The organiser PIN opens every event type's
 // library and manages per-type PINs; a type's own PIN opens only that library. Each item
 // shows when and in which tournaments it was used; used items are archived, not deleted.
-// Types with import columns also take pasted lines, checked first and then saved.
-import { useCallback, useEffect, useState } from 'react';
+// Types with import columns also take pasted lines or a CSV file, checked first and then
+// saved, and download as a CSV file. Items can be sorted and filtered by the fields their
+// type declares, and by use and date added.
+import { useCallback, useEffect, useId, useState } from 'react';
 import { clientEventPlugin } from '../../events/registry';
 import { ApiRequestError } from '../../lib/api-client';
+import { browse, fieldOptions, type BrowseChoice, type LibraryFieldRecord } from './browse';
+import { readCsvRows, writeCsvRows } from './csv-rows';
 import {
   asEntry,
   libraryApi,
@@ -146,11 +150,57 @@ function TypePin({ typeKey, onError }: { typeKey: string; onError(text: string):
   );
 }
 
-const IMPORT_STATUS: Record<ImportLineResult['status'], string> = {
-  new: 'New',
-  refused: 'Refused',
-  invalid: 'Not valid',
-};
+/** How a checked line or row reads: new, already there, refused, or not valid. */
+function resultLabel(result: ImportLineResult): string {
+  if (result.status === 'new') return 'New';
+  if (result.status === 'invalid') return 'Not valid';
+  return result.present ? 'Already in the library' : 'Refused';
+}
+
+/** What a dry run found, then a button that saves the new items. */
+function ImportPreview({
+  name,
+  checked,
+  lists,
+  busy,
+  onSave,
+}: {
+  name: string;
+  checked: { label: string; result: ImportLineResult }[];
+  lists: { key: string; name: string }[];
+  busy: boolean;
+  onSave(): void;
+}) {
+  const fresh = checked.filter((entry) => entry.result.status === 'new').length;
+  const count = (label: string) =>
+    checked.filter((entry) => resultLabel(entry.result) === label).length;
+  return (
+    <>
+      <p className="muted">
+        {fresh} new, {count('Already in the library')} already in the library, {count('Refused')}{' '}
+        refused, {count('Not valid')} not valid.
+      </p>
+      <ul aria-label={name}>
+        {checked.map((entry, index) => (
+          <li key={index}>
+            <strong>{resultLabel(entry.result)}</strong>: {entry.label}
+            {entry.result.reason && <span className="muted"> ({entry.result.reason})</span>}
+            {Object.entries(entry.result.newNames ?? {}).map(([listKey, names]) => (
+              <span key={listKey} className="muted">
+                {' '}
+                (adds to {lists.find((list) => list.key === listKey)?.name ?? listKey}:{' '}
+                {names.join(', ')})
+              </span>
+            ))}
+          </li>
+        ))}
+      </ul>
+      <button className="button" disabled={busy || fresh === 0} onClick={onSave}>
+        Save {fresh} new item{fresh === 1 ? '' : 's'}
+      </button>
+    </>
+  );
+}
 
 /** Paste lines, see what each would do, then save the new ones. */
 function ImportLines({
@@ -227,33 +277,225 @@ function ImportLines({
         Check lines
       </button>
       {checked && (
-        <>
-          <ul aria-label="Checked lines">
-            {checked.map((entry, index) => (
-              <li key={index}>
-                <strong>{IMPORT_STATUS[entry.result.status]}</strong>: {entry.line}
-                {entry.result.reason && <span className="muted"> ({entry.result.reason})</span>}
-                {Object.entries(entry.result.newNames ?? {}).map(([listKey, names]) => (
-                  <span key={listKey} className="muted">
-                    {' '}
-                    (adds to {lists.find((list) => list.key === listKey)?.name ?? listKey}:{' '}
-                    {names.join(', ')})
-                  </span>
-                ))}
-              </li>
-            ))}
-          </ul>
-          <button
-            className="button"
-            disabled={busy || fresh.length === 0}
-            onClick={() => void save()}
-          >
-            Save {fresh.length} new item{fresh.length === 1 ? '' : 's'}
-          </button>
-        </>
+        <ImportPreview
+          name="Checked lines"
+          checked={checked.map((entry) => ({ label: entry.line, result: entry.result }))}
+          lists={lists}
+          busy={busy}
+          onSave={() => void save()}
+        />
       )}
       {status && <p role="status">{status}</p>}
     </details>
+  );
+}
+
+/**
+ * Download the library as a CSV file, or upload one: its rows are checked like pasted
+ * lines (a dry run first), then the new ones saved together.
+ */
+function CsvFile({
+  type,
+  lists,
+  onSaved,
+  onError,
+}: {
+  type: LibraryTypeSummary;
+  lists: { key: string; name: string }[];
+  onSaved(): Promise<void>;
+  onError(text: string): void;
+}) {
+  const columns = type.importColumns ?? [];
+  const readOnly = type.exportColumns ?? [];
+  const [file, setFile] = useState<{
+    name: string;
+    rows: Record<string, string>[];
+    lines: number[];
+  } | null>(null);
+  const [checked, setChecked] = useState<ImportLineResult[] | null>(null);
+  const [problem, setProblem] = useState('');
+  const [status, setStatus] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function download() {
+    setBusy(true);
+    try {
+      const exported = await libraryApi.exportRows(type.key);
+      // A byte order mark, so spreadsheets read accented letters correctly.
+      const text = '\uFEFF' + writeCsvRows(exported.columns, exported.rows);
+      const address = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+      const link = document.createElement('a');
+      link.href = address;
+      link.download = `${type.key}-library.csv`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(address), 1000);
+    } catch (cause) {
+      onError(message(cause, 'Could not download the library.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function choose(chosen: File | undefined) {
+    setFile(null);
+    setChecked(null);
+    setProblem('');
+    setStatus('');
+    if (!chosen) return;
+    setBusy(true);
+    try {
+      const read = readCsvRows(await chosen.text(), columns, readOnly);
+      setFile({ name: chosen.name, ...read });
+      const outcome = await libraryApi.importRows(type.key, read.rows, true);
+      setChecked(outcome.results);
+    } catch (cause) {
+      if (cause instanceof ApiRequestError) onError(message(cause, 'Could not check that file.'));
+      else setProblem(message(cause, 'That file could not be read.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function save() {
+    if (!file || !checked) return;
+    setBusy(true);
+    try {
+      const fresh = file.rows.filter((_row, index) => checked[index]?.status === 'new');
+      const outcome = await libraryApi.importRows(type.key, fresh, false);
+      setStatus(
+        `Saved ${outcome.saved} new item${outcome.saved === 1 ? '' : 's'} from ${file.name}.`,
+      );
+      setFile(null);
+      setChecked(null);
+      await onSaved();
+    } catch (cause) {
+      onError(message(cause, 'Could not save that file.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <details className="stack">
+      <summary>CSV file</summary>
+      <p className="muted">
+        Columns: {[...columns, ...readOnly].join(', ')}. The last {readOnly.length} describe each
+        item here and are not read back. Uploading adds new items and never changes ones already in
+        the library. Pictures, sounds and videos are not carried in CSV files.
+      </p>
+      {type.exportColumns && (
+        <button className="button secondary" disabled={busy} onClick={() => void download()}>
+          Download CSV
+        </button>
+      )}
+      <label>
+        Upload CSV
+        <input
+          type="file"
+          accept=".csv,text/csv"
+          disabled={busy}
+          onChange={(change) => {
+            void choose(change.target.files?.[0]);
+            change.target.value = '';
+          }}
+        />
+      </label>
+      {problem && <p role="alert">{problem}</p>}
+      {file && checked && (
+        <ImportPreview
+          name={`Checked rows of ${file.name}`}
+          checked={checked.map((result, index) => ({
+            label: `Line ${file.lines[index]}: ${columns
+              .map((column) => file.rows[index][column] ?? '')
+              .filter(Boolean)
+              .join(' | ')}`,
+            result,
+          }))}
+          lists={lists}
+          busy={busy}
+          onSave={() => void save()}
+        />
+      )}
+      {status && <p role="status">{status}</p>}
+    </details>
+  );
+}
+
+/** Sort by one field and filter by any of them; says how many items are shown. */
+function BrowseControls({
+  fields,
+  items,
+  choice,
+  onChange,
+  shown,
+}: {
+  fields: LibraryFieldRecord[];
+  items: LibraryItemRecord[];
+  choice: BrowseChoice;
+  onChange(next: BrowseChoice): void;
+  shown: number;
+}) {
+  const sortable = fields.filter((field) => field.sort !== false);
+  const filterable = fields.filter((field) => field.filter !== false);
+  const id = useId();
+  // Each label holds only its own words, so a select is named by them alone.
+  const choose = (
+    key: string,
+    text: string,
+    value: string,
+    options: { value: string; text: string }[],
+    change: (next: string) => void,
+  ) => (
+    <div key={key}>
+      <label htmlFor={`${id}-${key}`}>{text}</label>
+      <select id={`${id}-${key}`} value={value} onChange={(event) => change(event.target.value)}>
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.text}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+  return (
+    <div className="stack">
+      <div className="library-browse" role="group" aria-label="Sort and filter">
+        {choose(
+          'sort',
+          'Sort by',
+          choice.sort,
+          sortable.map((field) => ({ value: field.key, text: field.label })),
+          (sort) => onChange({ ...choice, sort }),
+        )}
+        {choose(
+          'order',
+          'Order',
+          choice.descending ? 'descending' : 'ascending',
+          [
+            { value: 'ascending', text: 'Ascending' },
+            { value: 'descending', text: 'Descending' },
+          ],
+          (order) => onChange({ ...choice, descending: order === 'descending' }),
+        )}
+        {filterable.map((field) =>
+          choose(
+            `filter-${field.key}`,
+            field.label,
+            choice.filters[field.key] ?? '',
+            [
+              { value: '', text: 'All' },
+              ...fieldOptions(items, field).map((option) => ({ value: option, text: option })),
+            ],
+            (value) => onChange({ ...choice, filters: { ...choice.filters, [field.key]: value } }),
+          ),
+        )}
+      </div>
+      <p className="muted small-text" aria-live="polite">
+        Showing {shown} of {items.length} item{items.length === 1 ? '' : 's'}.
+      </p>
+    </div>
   );
 }
 
@@ -415,6 +657,11 @@ function TypeLibrary({
   const [lists, setLists] = useState<LibraryListRecord[]>([]);
   const [editing, setEditing] = useState<string | 'new' | null>(null);
   const [showArchived, setShowArchived] = useState(false);
+  const [choice, setChoice] = useState<BrowseChoice>({
+    sort: 'added',
+    descending: false,
+    filters: {},
+  });
   const load = useCallback(async () => {
     try {
       const library = await libraryApi.items(type.key);
@@ -440,7 +687,9 @@ function TypeLibrary({
   const Form = type.available ? plugin?.LibraryItemForm : undefined;
   const ListTools = type.available ? plugin?.LibraryView : undefined;
   const entries = (items ?? []).map((record) => asEntry(record));
-  const shown = (items ?? []).filter((record) => showArchived || !record.archived);
+  const fields = type.fields ?? [];
+  const listed = (items ?? []).filter((record) => showArchived || !record.archived);
+  const shown = browse(listed, fields, choice);
   const listNames = listNamesByKey(lists);
   return (
     <section className="panel stack" aria-label={`${type.name} library`}>
@@ -476,6 +725,9 @@ function TypeLibrary({
           onError={onError}
         />
       )}
+      {type.available && type.importColumns && type.importColumns.length > 0 && (
+        <CsvFile type={type} lists={lists} onSaved={load} onError={onError} />
+      )}
       {type.available &&
         lists.map((list) => (
           <NameList
@@ -506,10 +758,21 @@ function TypeLibrary({
         />
         Show archived items
       </label>
+      {items && listed.length > 0 && fields.length > 0 && (
+        <BrowseControls
+          fields={fields}
+          items={listed}
+          choice={choice}
+          onChange={setChoice}
+          shown={shown.length}
+        />
+      )}
       {items === null ? (
         <p className="muted">Loading…</p>
-      ) : shown.length === 0 ? (
+      ) : listed.length === 0 ? (
         <p className="muted">No items yet.</p>
+      ) : shown.length === 0 ? (
+        <p className="muted">No items match these filters.</p>
       ) : (
         <ul className="team-list" aria-label={`Items in ${type.name}`}>
           {shown.map((record) => (

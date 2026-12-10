@@ -1,7 +1,10 @@
 import { expect, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import {
+  challengesLibrary,
   checkInPhone,
   createTournamentViaApi,
+  libraryToken,
   openAdmin,
   stackEnvironment,
   uniqueName,
@@ -109,7 +112,7 @@ test('the organiser pastes many questions after checking them, and attaches a pi
   await library.getByRole('button', { name: 'Check lines' }).click();
   const checked = library.getByRole('list', { name: 'Checked lines' });
   await expect(checked.getByRole('listitem').nth(0)).toContainText('New');
-  await expect(checked.getByRole('listitem').nth(1)).toContainText('Refused');
+  await expect(checked.getByRole('listitem').nth(1)).toContainText('Already in the library');
   await expect(checked.getByRole('listitem').nth(2)).toContainText('Not valid');
   await library.getByRole('button', { name: 'Save 1 new item' }).click();
   await expect(library.getByRole('status')).toContainText('Saved 1 new item.');
@@ -132,5 +135,97 @@ test('the organiser pastes many questions after checking them, and attaches a pi
   await form.getByRole('button', { name: 'Save question' }).click();
   await expect(library.getByRole('listitem', { name: `${tag} picture?` })).toBeVisible();
 
+  await organiser.close();
+});
+
+test('the organiser uploads challenges from a CSV file, sorts and filters them, and downloads them', async ({
+  browser,
+}) => {
+  const tag = uniqueName('Csv').replace(/\W+/g, '');
+  const game = `Console ${tag}`;
+  // As a spreadsheet saves it: a byte order mark, CRLF, columns in another order, quoted
+  // commas and quotes, and empty columns at the end.
+  const file = [
+    '\uFEFFName,Equipment,Form,Time,Attempts,Instructions,,',
+    `"Race, fast ${tag}",${game},solo,10:00,1 of 3,"Say ""go"" first.",,`,
+    `Duel ${tag},${game},1v1,1:30,,,,`,
+    `Quiz ${tag},Cards ${tag},solo,5:00,,,,`,
+    '',
+  ].join('\r\n');
+  const organiser = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const shelf = await organiser.newPage();
+  await shelf.goto('/');
+  await shelf.getByRole('button', { name: 'Libraries' }).click();
+  const open = shelf.getByRole('form', { name: 'Open the libraries' });
+  await open.getByLabel('PIN', { exact: true }).fill(stackEnvironment().organiserPin);
+  await open.getByRole('button', { name: 'Open' }).click();
+  await shelf
+    .getByRole('group', { name: 'Event types' })
+    .getByRole('button', { name: /^Challenges \(\d+\)$/ })
+    .click();
+  const library = shelf.getByRole('region', { name: 'Challenges library' });
+
+  // Upload: every row checked first, by line, then the new ones saved together.
+  await library.getByText('CSV file', { exact: true }).click();
+  const upload = () =>
+    library.getByLabel('Upload CSV').setInputFiles({
+      name: 'challenges.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(file, 'utf8'),
+    });
+  await upload();
+  const checked = library.getByRole('list', { name: 'Checked rows of challenges.csv' });
+  await expect(checked.getByRole('listitem')).toHaveCount(3);
+  await expect(checked.getByRole('listitem').nth(0)).toContainText(
+    `New: Line 2: Race, fast ${tag}`,
+  );
+  await expect(checked.getByRole('listitem').nth(2)).toContainText('Line 4');
+  await library.getByRole('button', { name: 'Save 3 new items' }).click();
+  await expect(library.getByRole('status')).toContainText('Saved 3 new items from challenges.csv.');
+
+  // The same file again: everything is already there.
+  await upload();
+  await expect(checked.getByRole('listitem').nth(0)).toContainText('Already in the library');
+  await expect(library.getByText('0 new, 3 already in the library')).toBeVisible();
+  await expect(library.getByRole('button', { name: 'Save 0 new items' })).toBeDisabled();
+
+  // Filter by the game, then sort by time limit.
+  const browse = library.getByRole('group', { name: 'Sort and filter' });
+  await browse.getByLabel('Game or equipment').selectOption(game);
+  const items = library.getByRole('list', { name: 'Items in Challenges' }).getByRole('listitem');
+  await expect(items).toHaveCount(2);
+  await expect(library.getByText(/^Showing 2 of \d+ items\.$/)).toBeVisible();
+  await browse.getByLabel('Sort by').selectOption({ label: 'Time limit' });
+  await expect(items.nth(0)).toHaveAccessibleName(`Duel ${tag} (1v1)`);
+  await expect(items.nth(1)).toHaveAccessibleName(`Race, fast ${tag}`);
+  await browse.getByLabel('Order').selectOption('descending');
+  await expect(items.nth(0)).toHaveAccessibleName(`Race, fast ${tag}`);
+  await browse.getByLabel('Type').selectOption('1v1');
+  await expect(items).toHaveCount(1);
+  await browse.getByLabel('Game or equipment').selectOption('');
+  await browse.getByLabel('Type').selectOption('');
+
+  // Download: the type's columns, then the read-only ones, formulas kept as text.
+  const downloading = shelf.waitForEvent('download');
+  await library.getByRole('button', { name: 'Download CSV' }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe('challenges-library.csv');
+  const text = readFileSync((await download.path()) as string, 'utf8');
+  expect(
+    text.startsWith(
+      '\uFEFFname,form,time,attempts,equipment,instructions,used,archived,added,files,id\r\n',
+    ),
+  ).toBe(true);
+  expect(text).toContain(`"Race, fast ${tag}",solo,10:00,3,${game},"Say ""go"" first.",no,no,`);
+
+  // Tidy up: the challenges were never used, so they can be deleted.
+  const token = await libraryToken();
+  const listed = await challengesLibrary<{ items: { id: string; data: { name: string } }[] }>(
+    token,
+    'items',
+  );
+  for (const item of listed.body.items.filter((entry) => entry.data.name.includes(tag))) {
+    await challengesLibrary(token, `items/${item.id}/delete`, {});
+  }
   await organiser.close();
 });

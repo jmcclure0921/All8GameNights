@@ -3,6 +3,7 @@ import { fileAddress } from '../../lib/files';
 import { sha256Hex } from '../../lib/sha256';
 import { createToken, credentials, tokenHash } from '../../lib/device';
 import type { LibraryEntry } from '../../events/types';
+import type { FieldValue, LibraryFieldRecord } from './browse';
 
 /** One library item as the API returns it. */
 export interface LibraryItemRecord {
@@ -12,6 +13,10 @@ export interface LibraryItemRecord {
   used: boolean;
   archived: boolean;
   usage: { gameNightId: string; usedAt: string }[];
+  /** When it was added to the library. */
+  addedAt?: string | null;
+  /** Its value for each of the type's fields, by field key. */
+  fields?: Record<string, FieldValue | FieldValue[]>;
 }
 
 export interface LibraryTypeSummary {
@@ -21,6 +26,10 @@ export interface LibraryTypeSummary {
   items: number;
   /** Column names for pasted lines, or null when the type takes none. */
   importColumns?: string[] | null;
+  /** Columns a CSV download adds after the import columns, or null when it cannot download. */
+  exportColumns?: string[] | null;
+  /** What its items can be sorted and filtered by. */
+  fields?: LibraryFieldRecord[];
   /** The type's name lists, such as equipment. */
   lists?: { key: string; name: string; maxLength?: number }[];
 }
@@ -42,6 +51,8 @@ export function listNamesByKey(lists: LibraryListRecord[] | undefined): Record<s
 export interface ImportLineResult {
   status: 'new' | 'refused' | 'invalid';
   reason?: string;
+  /** Refused because the library already holds it. */
+  present?: boolean;
   item?: unknown;
   /** Names the line would add to the type's lists, by list key. */
   newNames?: Record<string, string[]>;
@@ -123,6 +134,20 @@ export const libraryApi = {
       lines,
       dryRun,
     }),
+
+  /** Checks a CSV file's rows, matched to columns by name (`dryRun`), or saves them. */
+  importRows: (typeKey: string, rows: Record<string, string>[], dryRun: boolean) =>
+    post<{ dryRun: boolean; results: ImportLineResult[]; saved: number }>(`${typeKey}/import`, {
+      rows,
+      dryRun,
+    }),
+
+  /** Every item (archived ones too) as rows of a CSV file. */
+  exportRows: (typeKey: string) =>
+    apiRequest<{ columns: string[]; readOnly: string[]; rows: Record<string, string>[] }>(
+      `library/${typeKey}/export`,
+      { library: true },
+    ),
 
   /**
    * Uploads a file for this type's items and returns its id; an identical file already

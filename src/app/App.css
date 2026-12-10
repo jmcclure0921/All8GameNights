@@ -681,3 +681,22 @@ h2 {
   min-height: 44px;
 }
 
+/* A library's sort and filter choices: as many to a row as fit, one to a row on a phone. */
+.library-browse {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.library-browse > div {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 150px;
+  min-width: 0;
+}
+.library-browse select {
+  width: 100%;
+}
+:where(input[type='file']) {
+  min-height: 44px;
+}
+
