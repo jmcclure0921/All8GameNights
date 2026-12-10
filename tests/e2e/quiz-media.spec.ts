@@ -3,7 +3,8 @@
 // tapped; the display shows the picture and the answer's picture, and its sound follows the
 // host's play and pause; the host's device and the phones never play it.
 import { deflateSync } from 'node:zlib';
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, type Locator } from '@playwright/test';
+import { test } from './fixtures';
 import {
   checkInPhone,
   createTournamentViaApi,

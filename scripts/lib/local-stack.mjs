@@ -5,6 +5,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { notePending, recordResponse } from './test-ledger.mjs';
 
 const projectRoot = path.resolve(process.cwd());
 
@@ -64,8 +65,12 @@ export async function api(pathname, options = {}) {
   if (options.adminToken) headers.Authorization = `Bearer ${options.adminToken}`;
   if (options.playerToken) headers['X-Player-Token'] = options.playerToken;
   if (options.libraryToken) headers['X-Library-Token'] = options.libraryToken;
+  const method = options.method ?? (options.body === undefined ? 'GET' : 'POST');
+  // During a test run, library items made here are noted so the run can take them out.
+  const ledger = process.env.TEST_LIBRARY_LEDGER;
+  const pending = notePending(ledger, pathname, method, options.body);
   const response = await fetch(`${url}/functions/v1/${pathname}`, {
-    method: options.method ?? (options.body === undefined ? 'GET' : 'POST'),
+    method,
     headers,
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
   });
@@ -76,6 +81,7 @@ export async function api(pathname, options = {}) {
   } catch {
     body = null;
   }
+  recordResponse(ledger, pathname, method, response.status, body, options.body, pending);
   return { status: response.status, body };
 }
 

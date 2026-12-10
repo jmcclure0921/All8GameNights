@@ -1,6 +1,7 @@
 // A Quiz Board game from setup to results, with a host, three phones in two teams, and the
 // shared display. Every question is original sample text made up for the test.
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './fixtures';
 import {
   checkInPhone,
   createTournamentViaApi,
@@ -54,6 +55,7 @@ test('a host runs a Quiz Board game for three phones in two teams and a display'
   await expect(breads).toContainText(seeded.answer(2, 5));
   await breads.getByRole('button', { name: 'Make wager square' }).click();
   await expect(breads).toContainText('(wager square)');
+  await setup.getByLabel('Find a question').fill(seeded.final.question);
   await setup
     .getByLabel('Choose one')
     .selectOption({ label: `★ ${seeded.final.category}: ${seeded.final.question}` });

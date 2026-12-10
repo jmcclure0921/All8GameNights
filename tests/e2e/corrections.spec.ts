@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './fixtures';
 import { checkInPhone, createTournamentViaApi, openAdmin, uniqueName } from './harness';
 
 test('the admin corrects a result, ends the night, reopens it with the PIN, and deletes it', async ({

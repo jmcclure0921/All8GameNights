@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './fixtures';
 import { createTournamentViaApi, openAdmin } from './harness';
 
 test('the admin adjusts a score and every screen shows the total and its breakdown', async ({

@@ -1,5 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import pg from 'pg';
+import { inject } from 'vitest';
+import { notePending, recordResponse } from '../../scripts/lib/test-ledger.mjs';
 import { integrationEnvironment } from './setup';
 
 const configured = Boolean(integrationEnvironment.url && integrationEnvironment.publishableKey);
@@ -47,6 +49,9 @@ export async function invoke<T>(
   if (options.libraryToken) headers.set('X-Library-Token', options.libraryToken);
   const method = options.method ?? 'GET';
   const retries = method === 'GET' || options.retryWhenCut ? CUT_OFF_RETRIES : 0;
+  // Library items this run creates are noted, to be taken out when it ends.
+  const ledger = inject('libraryLedger');
+  const pending = notePending(ledger, path, method, options.body);
   for (let attempt = 0; ; attempt += 1) {
     let status = 0;
     let text = '';
@@ -64,6 +69,7 @@ export async function invoke<T>(
       if (status >= 500 && (!body || typeof body !== 'object' || !('error' in body))) {
         throw new Error('The serving layer answered instead of the function.');
       }
+      recordResponse(ledger, path, method, status, body, options.body, pending);
       return { status, body, attempts: attempt + 1 };
     } catch (cause) {
       const cutOff = status === 0 || status >= 500;

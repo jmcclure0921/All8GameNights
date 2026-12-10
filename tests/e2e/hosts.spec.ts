@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './fixtures';
 import { checkInPhone, createTournamentViaApi, openAdmin, uniqueName } from './harness';
 
 test('the admin hands an event to a player, sees a player’s view, and takes it back', async ({

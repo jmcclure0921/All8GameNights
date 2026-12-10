@@ -2,7 +2,8 @@
 // targets at least 44 px tall, and text contrast of at least 4.5:1 against the background
 // behind it. Run on the admin's, a player's, and the library's screens with an event
 // running, on a phone-sized window.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './fixtures';
 import {
   checkInPhone,
   createTournamentViaApi,

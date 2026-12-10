@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './fixtures';
 import { checkInPhone, createTournamentViaApi, openAdmin, uniqueName } from './harness';
 
 test('a completed tournament appears in the Hall of Fame with its joint winners', async ({

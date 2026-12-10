@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './fixtures';
 import { checkInPhone, createTournamentViaApi, openDisplay, uniqueName } from './harness';
 
 test('a device takes admin control by PIN, the admin plays by default, and each role has its screen', async ({

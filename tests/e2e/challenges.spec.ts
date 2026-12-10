@@ -1,7 +1,8 @@
 // A Challenges event from setup to results, with a host, four phones in two teams, a player
 // without a phone, and the shared display; and the library's equipment list. Every
 // challenge is original sample text made up for the test.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './fixtures';
 import {
   challengesLibrary,
   checkInPhone,

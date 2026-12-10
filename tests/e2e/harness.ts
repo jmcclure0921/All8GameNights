@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { expect, type Locator } from '@playwright/test';
 import { libraryToken, newToken, stackEnvironment } from '../../scripts/lib/local-stack.mjs';
+import { notePending, recordResponse } from '../../scripts/lib/test-ledger.mjs';
 
 export {
   api,
@@ -74,6 +75,8 @@ export async function seedQuizLibrary(): Promise<SeededQuiz> {
     answer: `Closing reply ${tag}`,
   };
   const add = async (data: Record<string, unknown>) => {
+    const ledger = process.env.TEST_LIBRARY_LEDGER;
+    const pending = notePending(ledger, 'library/quiz-board/items', 'POST', { data });
     const response = await fetch(
       `${stackEnvironment().url}/functions/v1/library/quiz-board/items`,
       {
@@ -86,8 +89,17 @@ export async function seedQuizLibrary(): Promise<SeededQuiz> {
         body: JSON.stringify({ data }),
       },
     );
-    if (response.status !== 201)
-      throw new Error(`Could not add a question: ${await response.text()}`);
+    const text = await response.text();
+    if (response.status !== 201) throw new Error(`Could not add a question: ${text}`);
+    recordResponse(
+      ledger,
+      'library/quiz-board/items',
+      'POST',
+      response.status,
+      JSON.parse(text),
+      { data },
+      pending,
+    );
   };
   for (let category = 0; category < 3; category += 1) {
     for (let level = 1; level <= 5; level += 1) {
@@ -107,10 +119,13 @@ export async function seedQuizLibrary(): Promise<SeededQuiz> {
 
 /** Calls the Challenges library as the library page does. */
 export async function challengesLibrary<T>(token: string, route: string, body?: unknown) {
+  const ledger = process.env.TEST_LIBRARY_LEDGER;
+  const method = body === undefined ? 'GET' : 'POST';
+  const pending = notePending(ledger, `library/challenges/${route}`, method, body);
   const response = await fetch(
     `${stackEnvironment().url}/functions/v1/library/challenges/${route}`,
     {
-      method: body === undefined ? 'GET' : 'POST',
+      method,
       headers: {
         apikey: stackEnvironment().publishableKey,
         'Content-Type': 'application/json',
@@ -119,7 +134,17 @@ export async function challengesLibrary<T>(token: string, route: string, body?: 
       body: body === undefined ? undefined : JSON.stringify(body),
     },
   );
-  return { status: response.status, body: (await response.json()) as T };
+  const parsed = (await response.json()) as T;
+  recordResponse(
+    ledger,
+    `library/challenges/${route}`,
+    method,
+    response.status,
+    parsed,
+    body,
+    pending,
+  );
+  return { status: response.status, body: parsed };
 }
 
 /** Five solo challenges unique to this run, archived again by `archive`. */
@@ -152,6 +177,9 @@ export async function leaveOutAllBut(setup: Locator, tag: string): Promise<void>
   await setup.getByText(/^Leave challenges out/).click();
   const boxes = setup.getByRole('checkbox', { name: /^Leave out / });
   await expect(boxes.first()).toBeVisible();
+  // A long library lists a page at a time: list every challenge first.
+  const more = setup.getByRole('button', { name: /^Show \d+ more of \d+$/ });
+  while ((await more.count()) > 0) await more.click();
   const labels = await boxes.evaluateAll((inputs) =>
     inputs.map((input) => input.parentElement?.textContent?.trim() ?? ''),
   );
