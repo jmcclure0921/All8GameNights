@@ -243,7 +243,12 @@ export function useTournament(spectatorCode: string, display = false) {
       return;
     }
 
+    // A snapshot about to be fetched carries every event's latest view too, so it replaces
+    // any event reload still waiting: a change that moves an event to another status sends
+    // both kinds of message, and one fetch per screen is enough.
     const refetchSnapshot = () => {
+      for (const timer of eventTimers.values()) clearTimeout(timer);
+      eventTimers.clear();
       if (snapshotTimer) return;
       snapshotTimer = setTimeout(() => {
         snapshotTimer = undefined;
@@ -258,7 +263,7 @@ export function useTournament(spectatorCode: string, display = false) {
     };
 
     const refetchEvent = (eventId: string) => {
-      if (eventTimers.has(eventId)) return;
+      if (snapshotTimer || eventTimers.has(eventId)) return;
       eventTimers.set(
         eventId,
         setTimeout(() => {
